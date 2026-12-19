@@ -15,7 +15,7 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 | 3 | Text — text overlays, fonts, colours, drag on the preview, timing | Done |
 | 4 | Export — MP4 or WebM file, recorded in real time | Done |
 | 5 | Audio — original volume and mute, background music with fade out | Done |
-| 6 | Auto-captions | Planned |
+| 6 | Auto-captions — Whisper runs in the browser, no server | Done |
 | 7 | Polish | Planned |
 
 ## Files
@@ -29,11 +29,17 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 - `js/overlayRenderer.js` — draws text overlays on a canvas (reused by export)
 - `js/exporter.js` — records the timeline to a video file with MediaRecorder
 - `js/audioMix.js` — music position, fade and volume maths (pure)
+- `js/timelineAudio.js` — turns the clips into one mono 16 kHz array (pure part)
+- `js/captionBuilder.js` — recognised words into short cues (pure)
+- `js/captionWorker.js` — Whisper in a worker, using the vendored library
 - `js/deviceCheck.js` — capability check
 - `tests/project.test.mjs` — tests for `js/project.js`
 - `tests/overlayRenderer.test.mjs` — tests for `js/overlayRenderer.js`
 - `tests/exporter.test.mjs` — tests for the export helpers
 - `tests/audioMix.test.mjs` — tests for the music maths
+- `tests/captionBuilder.test.mjs` — tests for the cue rules
+- `tests/timelineAudio.test.mjs` — tests for the audio slicing
+- `vendor/` — the one external library (transformers.js), see `vendor/README.md`
 - `manifest.json`, `sw.js`, `icons/` — installable app (PWA)
 
 ## Tests
@@ -45,7 +51,28 @@ node tests/project.test.mjs
 node tests/overlayRenderer.test.mjs
 node tests/exporter.test.mjs
 node tests/audioMix.test.mjs
+node tests/captionBuilder.test.mjs
+node tests/timelineAudio.test.mjs
 ```
+
+## How captions work
+
+"Captions" reads the speech in your timeline with Whisper, running entirely in
+the browser (transformers.js with ONNX Runtime, both served from this site). It
+decodes each clip's audio, lays it out in timeline order (respecting trims,
+splits and order, ignoring the music), and sends it to a worker. The worker
+processes the audio in 30 second chunks with a 5 second overlap, then the
+results become short cues of at most 6 words and 2.8 seconds.
+
+The model weights are **not** part of this site: the first run downloads them
+from huggingface.co (about 40 MB for Tiny, 75 MB for Base) and the browser
+caches them, so later runs work offline. Use Wi-Fi the first time. Hindi and
+Marathi are less accurate on the Tiny model.
+
+Captions are drawn with the same code as text overlays, so they appear in the
+preview and in the exported file, and they are never part of the editor UI.
+If you edit the clips after generating, the panel warns you that the timing may
+be wrong; nothing is moved or deleted automatically.
 
 ## How export works
 

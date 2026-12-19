@@ -641,4 +641,177 @@ test('the audio copy does not leak the inner music object', () => {
   assert.equal(project.getAudio().music.volume, 0.6);
 });
 
+// --- captions ----------------------------------------------------------
+
+const SAMPLE_CUES = [
+  { start: 0, end: 1.5, text: 'hello there' },
+  { start: 1.5, end: 3, text: 'this is a test' },
+];
+
+function projectWithCaptions() {
+  const { project, source, segment } = projectWithClip(10);
+  const cues = project.setCaptions(SAMPLE_CUES, project.currentSignature());
+  assert.equal(cues.length, 2);
+  return { project, source, segment, cues };
+}
+
+test('captions start empty with the default style', () => {
+  const project = createProject();
+  const captions = project.getCaptions();
+  assert.equal(captions.cues.length, 0);
+  assert.equal(captions.signature, '');
+  assert.equal(captions.style.family, 'sans-serif');
+  assert.equal(captions.style.size, 80);
+  assert.equal(captions.style.color, '#ffffff');
+  assert.equal(captions.style.bold, true);
+  assert.equal(captions.style.italic, false);
+  assert.equal(captions.style.outline, true);
+  assert.equal(captions.style.box, false);
+  assert.equal(captions.style.y, 0.78);
+});
+
+test('setCaptions stores the cues in time order with ids', () => {
+  const { project } = projectWithClip(10);
+  const cues = project.setCaptions([
+    { start: 4, end: 5, text: 'second' },
+    { start: 0, end: 1, text: 'first' },
+  ], 'sig-1');
+  assert.equal(cues.length, 2);
+  assert.equal(cues[0].text, 'first');
+  assert.equal(cues[1].text, 'second');
+  assert.ok(cues[0].id);
+  assert.equal(project.getCaptions().signature, 'sig-1');
+});
+
+test('setCaptions drops empty or backwards cues', () => {
+  const { project } = projectWithClip(10);
+  const cues = project.setCaptions([
+    { start: 0, end: 1, text: '   ' },
+    { start: 3, end: 2, text: 'backwards' },
+    { start: 1, end: 2, text: 'fine' },
+  ], 'sig');
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].text, 'fine');
+});
+
+test('cueAt finds the cue on screen', () => {
+  const { project } = projectWithCaptions();
+  assert.equal(project.cueAt(0.5).text, 'hello there');
+  assert.equal(project.cueAt(1.5).text, 'this is a test');
+  assert.equal(project.cueAt(2.99).text, 'this is a test');
+  assert.equal(project.cueAt(3.5), null);
+  assert.equal(project.cueAt(-1), null);
+});
+
+test('updateCue edits text and times', () => {
+  const { project, cues } = projectWithCaptions();
+  assert.equal(project.updateCue(cues[0].id, { text: 'changed' }), true);
+  assert.equal(project.getCaptions().cues[0].text, 'changed');
+
+  assert.equal(project.updateCue(cues[0].id, { start: 0.2 }), true);
+  assert.equal(project.getCaptions().cues[0].start, 0.2);
+
+  assert.equal(project.updateCue(cues[0].id, { end: 0.1 }), false); // end before start
+  assert.equal(project.updateCue('missing', { text: 'x' }), false);
+});
+
+test('deleteCue removes one cue', () => {
+  const { project, cues } = projectWithCaptions();
+  assert.equal(project.deleteCue(cues[0].id), true);
+  assert.equal(project.getCaptions().cues.length, 1);
+  assert.equal(project.getCaptions().cues[0].id, cues[1].id);
+  assert.equal(project.deleteCue('missing'), false);
+});
+
+test('updateCaptionStyle clamps size and position', () => {
+  const { project } = projectWithCaptions();
+  project.updateCaptionStyle({ size: 5 });
+  assert.equal(project.getCaptions().style.size, 24);
+  project.updateCaptionStyle({ size: 900 });
+  assert.equal(project.getCaptions().style.size, 200);
+  project.updateCaptionStyle({ y: 0.01 });
+  assert.equal(project.getCaptions().style.y, 0.1);
+  project.updateCaptionStyle({ y: 2 });
+  assert.equal(project.getCaptions().style.y, 0.95);
+  project.updateCaptionStyle({ color: '#0f0' });
+  assert.equal(project.getCaptions().style.color, '#00ff00');
+  project.updateCaptionStyle({ family: 'serif', bold: false, box: true });
+  const style = project.getCaptions().style;
+  assert.equal(style.family, 'serif');
+  assert.equal(style.bold, false);
+  assert.equal(style.box, true);
+  project.updateCaptionStyle({ family: 'nonsense' });
+  assert.equal(project.getCaptions().style.family, 'serif');
+});
+
+test('the timeline signature changes when the clips change', () => {
+  const { project, segment } = projectWithClip(10);
+  const before = project.currentSignature();
+  assert.ok(before.length > 0);
+  project.split(segment.id, 5);
+  const after = project.currentSignature();
+  assert.notEqual(before, after);
+
+  // The same timeline always gives the same signature.
+  assert.equal(project.currentSignature(), project.currentSignature());
+  // Trimming changes it as well.
+  const trimmed = projectWithClip(10);
+  const beforeTrim = trimmed.project.currentSignature();
+  trimmed.project.setTrimEnd(trimmed.segment.id, 4);
+  assert.notEqual(trimmed.project.currentSignature(), beforeTrim);
+});
+
+test('undo covers captions and their style', () => {
+  const { project, cues } = projectWithCaptions();
+  project.updateCue(cues[0].id, { text: 'edited' });
+  assert.equal(project.getCaptions().cues[0].text, 'edited');
+  assert.equal(project.undo(), true);
+  assert.equal(project.getCaptions().cues[0].text, 'hello there');
+
+  project.updateCaptionStyle({ color: '#ff0000' });
+  assert.equal(project.getCaptions().style.color, '#ff0000');
+  assert.equal(project.undo(), true);
+  assert.equal(project.getCaptions().style.color, '#ffffff');
+});
+
+test('undo brings removed captions back', () => {
+  const { project } = projectWithCaptions();
+  project.clearCaptions();
+  assert.equal(project.getCaptions().cues.length, 0);
+  assert.equal(project.undo(), true);
+  assert.equal(project.getCaptions().cues.length, 2);
+});
+
+test('captions survive clip edits but keep their own signature', () => {
+  const { project, segment } = projectWithCaptions();
+  const signature = project.getCaptions().signature;
+  project.split(segment.id, 5);
+  assert.equal(project.getCaptions().cues.length, 2);         // not deleted
+  assert.equal(project.getCaptions().signature, signature);   // but now stale
+  assert.notEqual(project.currentSignature(), signature);
+});
+
+test('clearAll resets captions and the style', () => {
+  const { project } = projectWithCaptions();
+  project.updateCaptionStyle({ color: '#00ff00', size: 120 });
+  project.clearAll();
+  const captions = project.getCaptions();
+  assert.equal(captions.cues.length, 0);
+  assert.equal(captions.signature, '');
+  assert.equal(captions.style.color, '#ffffff');
+  assert.equal(captions.style.size, 80);
+});
+
+test('a caption edit session is one undo step', () => {
+  const { project, cues } = projectWithCaptions();
+  project.beginUndoGroup();
+  project.updateCue(cues[0].id, { text: 'h' });
+  project.updateCue(cues[0].id, { text: 'he' });
+  project.updateCue(cues[0].id, { text: 'hel' });
+  project.endUndoGroup();
+  assert.equal(project.getCaptions().cues[0].text, 'hel');
+  assert.equal(project.undo(), true);
+  assert.equal(project.getCaptions().cues[0].text, 'hello there');
+});
+
 console.log('\n' + count + ' tests passed');

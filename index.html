@@ -14,7 +14,7 @@
 <body>
   <header class="topbar">
     <h1>Shorts Editor</h1>
-    <span class="badge">Phase 5</span>
+    <span class="badge">Phase 6</span>
   </header>
 
   <main class="main">
@@ -44,6 +44,7 @@
           <div class="tl-blocks" id="tlBlocks"></div>
           <div class="tl-texts" id="tlTexts"></div>
           <div class="tl-audio" id="tlAudio"></div>
+          <div class="tl-cues" id="tlCues"></div>
           <div class="tl-playhead" id="tlPlayhead" hidden></div>
         </div>
       </div>
@@ -57,6 +58,7 @@
       </div>
       <div class="row">
         <button id="audioBtn" class="btn" type="button">Audio</button>
+        <button id="captionsBtn" class="btn" type="button">Captions</button>
         <button id="exportBtn" class="btn" type="button" disabled>Export</button>
       </div>
       <div class="row">
@@ -186,6 +188,109 @@
       <input id="musicFileInput" type="file" accept="audio/*" hidden>
     </section>
 
+    <!-- Captions panel: generate with Whisper, edit cues, style them. -->
+    <section class="captions-panel" id="captionsPanel" hidden>
+      <h2>Captions</h2>
+
+      <div class="row">
+        <label class="field grow">
+          <span class="field-label">Model</span>
+          <select id="captionModel">
+            <option value="tiny" selected>Tiny (fast, ~40 MB)</option>
+            <option value="base">Base (better, ~75 MB)</option>
+          </select>
+        </label>
+        <label class="field grow">
+          <span class="field-label">Language</span>
+          <select id="captionLanguage">
+            <option value="auto" selected>Auto</option>
+            <option value="en">English</option>
+            <option value="hi">Hindi</option>
+            <option value="mr">Marathi</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="row">
+        <button id="translateBtn" class="btn small toggle" type="button" aria-pressed="false">Translate to English</button>
+      </div>
+
+      <p class="note">First time downloads the model. Use Wi-Fi. Later runs work offline.</p>
+      <p class="note" id="captionTinyNote">Hindi and Marathi are less accurate on the Tiny model.</p>
+
+      <div class="row">
+        <button id="generateCaptionsBtn" class="btn primary" type="button" disabled>Generate captions</button>
+        <button id="cancelCaptionsBtn" class="btn danger" type="button" hidden>Cancel</button>
+      </div>
+
+      <div id="captionProgress" hidden>
+        <div class="progress"><div class="progress-bar" id="captionProgressBar"></div></div>
+        <p class="progress-text" id="captionProgressText">0%</p>
+        <p class="note" id="captionStatus"></p>
+      </div>
+
+      <p class="captions-error" id="captionError" hidden></p>
+      <p class="note warn" id="captionStale" hidden>You changed the clips after making captions. The timing may be wrong. Generate again.</p>
+
+      <div id="captionListWrap" hidden>
+        <h3 class="sub">Cues</h3>
+        <ul class="cue-list" id="cueList"></ul>
+      </div>
+
+      <div id="captionStyleWrap" hidden>
+        <h3 class="sub">Style</h3>
+        <div class="row">
+          <label class="field grow">
+            <span class="field-label">Font</span>
+            <select id="captionFont">
+              <option value="sans-serif">Sans</option>
+              <option value="serif">Serif</option>
+              <option value="monospace">Mono</option>
+              <option value="cursive">Handwriting</option>
+            </select>
+          </label>
+          <label class="field grow">
+            <span class="field-label">Colour</span>
+            <input type="color" id="captionColor" value="#ffffff">
+          </label>
+        </div>
+
+        <div class="swatches" id="captionSwatches">
+          <button class="swatch" type="button" data-color="#ffffff" style="--swatch:#ffffff" aria-label="White"></button>
+          <button class="swatch" type="button" data-color="#ffd60a" style="--swatch:#ffd60a" aria-label="Yellow"></button>
+          <button class="swatch" type="button" data-color="#ff3b30" style="--swatch:#ff3b30" aria-label="Red"></button>
+          <button class="swatch" type="button" data-color="#34c759" style="--swatch:#34c759" aria-label="Green"></button>
+          <button class="swatch" type="button" data-color="#32d0e0" style="--swatch:#32d0e0" aria-label="Cyan"></button>
+          <button class="swatch" type="button" data-color="#000000" style="--swatch:#000000" aria-label="Black"></button>
+        </div>
+
+        <label class="field">
+          <span class="field-label">Size <output id="captionSizeOut">80</output></span>
+          <input type="range" id="captionSize" min="24" max="200" step="1" value="80">
+        </label>
+
+        <label class="field">
+          <span class="field-label">Position <output id="captionYOut">0.78</output></span>
+          <input type="range" id="captionY" min="10" max="95" step="1" value="78">
+        </label>
+
+        <div class="row">
+          <button id="captionBoldBtn" class="btn small toggle" type="button" aria-pressed="true">Bold</button>
+          <button id="captionItalicBtn" class="btn small toggle" type="button" aria-pressed="false">Italic</button>
+          <button id="captionOutlineBtn" class="btn small toggle" type="button" aria-pressed="true">Outline</button>
+          <button id="captionBoxBtn" class="btn small toggle" type="button" aria-pressed="false">Box</button>
+        </div>
+
+        <div class="row">
+          <button id="presetClassic" class="btn small" type="button">Classic</button>
+          <button id="presetBoxed" class="btn small" type="button">Boxed</button>
+          <button id="presetHighlight" class="btn small" type="button">Highlight</button>
+        </div>
+
+        <button id="removeCaptionsBtn" class="btn small danger" type="button">Remove all captions</button>
+      </div>
+    </section>
+
     <!-- Export panel: quality, progress, and the finished file. -->
     <section class="export-panel" id="exportPanel" hidden>
       <h2>Export video</h2>
@@ -231,7 +336,7 @@
   </main>
 
   <footer class="foot">
-    <span id="buildStamp">Phase 5 &middot; build 1</span>
+    <span id="buildStamp">Phase 6 &middot; build 1</span>
   </footer>
 
   <script type="module" src="./js/app.js"></script>

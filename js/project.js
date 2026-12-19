@@ -40,6 +40,22 @@ export function createProject() {
   const overlays = [];  // { id, text, start, end, x, y, size, color, family, bold, italic, outline, box }
   const history = [];   // snapshots of segments, overlays and audio, oldest first
 
+  // Captions: timed cues plus one style for all of them.
+  const captions = {
+    cues: [],   // { id, start, end, text }
+    style: {
+      family: 'sans-serif',
+      size: 80,
+      color: '#ffffff',
+      bold: true,
+      italic: false,
+      outline: true,
+      box: false,
+      y: 0.78,
+    },
+    signature: '', // which timeline these captions were made for
+  };
+
   // Audio settings for the whole project.
   const audio = {
     originalVolume: 1,
@@ -89,6 +105,11 @@ export function createProject() {
         originalMuted: audio.originalMuted,
         music: audio.music ? { ...audio.music } : null,
       },
+      captions: {
+        cues: captions.cues.map((c) => ({ ...c })),
+        style: { ...captions.style },
+        signature: captions.signature,
+      },
     });
     if (history.length > MAX_HISTORY) history.shift();
   }
@@ -103,6 +124,12 @@ export function createProject() {
       audio.originalVolume = snapshot.audio.originalVolume;
       audio.originalMuted = snapshot.audio.originalMuted;
       audio.music = snapshot.audio.music ? { ...snapshot.audio.music } : null;
+    }
+
+    if (snapshot.captions) {
+      captions.cues = snapshot.captions.cues.map((c) => ({ ...c }));
+      captions.style = { ...snapshot.captions.style };
+      captions.signature = snapshot.captions.signature;
     }
   }
 
@@ -413,6 +440,136 @@ export function createProject() {
     };
   }
 
+  // --- captions --------------------------------------------------------
+
+  // A short string that changes whenever the clips change.
+  function timelineSignature(list) {
+    return (list || [])
+      .map((seg) => seg.sourceId + ':' + seg.inPoint.toFixed(2) + '-' + seg.outPoint.toFixed(2))
+      .join('|');
+  }
+
+  // Replaces every cue. The signature records which timeline they fit.
+  function setCaptions(cues, signature) {
+    const clean = [];
+    for (const cue of cues || []) {
+      const start = Math.max(0, Number(cue.start) || 0);
+      const end = Math.max(start, Number(cue.end) || start);
+      const text = String(cue.text || '').trim();
+      if (!text || !(end > start)) continue;
+      clean.push({ id: makeId('cue'), start, end, text });
+    }
+    clean.sort((a, b) => a.start - b.start);
+
+    pushHistory();
+    captions.cues = clean;
+    captions.signature = String(signature || '');
+    return captions.cues.map((c) => ({ ...c }));
+  }
+
+  function updateCue(cueId, patch) {
+    const cue = captions.cues.find((c) => c.id === cueId);
+    if (!cue || !patch || typeof patch !== 'object') return false;
+
+    const next = { ...cue };
+    let changed = false;
+    const set = (key, value) => {
+      if (next[key] !== value) {
+        next[key] = value;
+        changed = true;
+      }
+    };
+
+    if ('text' in patch) set('text', String(patch.text).slice(0, MAX_TEXT));
+    if ('start' in patch) {
+      const value = Number(patch.start);
+      if (Number.isFinite(value)) set('start', Math.max(0, value));
+    }
+    if ('end' in patch) {
+      const value = Number(patch.end);
+      if (Number.isFinite(value)) set('end', Math.max(0, value));
+    }
+    if (next.end <= next.start) return false;
+
+    if (!changed) return true;
+    pushHistory();
+    Object.assign(cue, next);
+    return true;
+  }
+
+  function deleteCue(cueId) {
+    const index = captions.cues.findIndex((c) => c.id === cueId);
+    if (index < 0) return false;
+    pushHistory();
+    captions.cues.splice(index, 1);
+    return true;
+  }
+
+  function updateCaptionStyle(patch) {
+    if (!patch || typeof patch !== 'object') return false;
+
+    const next = { ...captions.style };
+    let changed = false;
+    const set = (key, value) => {
+      if (next[key] !== value) {
+        next[key] = value;
+        changed = true;
+      }
+    };
+
+    if ('family' in patch && FAMILIES.includes(patch.family)) set('family', patch.family);
+    if ('size' in patch) {
+      const size = Math.round(Number(patch.size) || captions.style.size);
+      set('size', clamp(size, MIN_OVERLAY_SIZE, MAX_OVERLAY_SIZE));
+    }
+    if ('color' in patch) {
+      const color = normalizeColor(patch.color);
+      if (color) set('color', color);
+    }
+    if ('y' in patch) {
+      const value = Number(patch.y);
+      if (Number.isFinite(value)) set('y', clamp(value, 0.1, 0.95));
+    }
+    for (const key of ['bold', 'italic', 'outline', 'box']) {
+      if (key in patch) set(key, !!patch[key]);
+    }
+
+    if (!changed) return true;
+    pushHistory();
+    captions.style = next;
+    return true;
+  }
+
+  function clearCaptions() {
+    if (!captions.cues.length && !captions.signature) return false;
+    pushHistory();
+    captions.cues = [];
+    captions.signature = '';
+    return true;
+  }
+
+  function getCaptions() {
+    return {
+      cues: captions.cues.map((c) => ({ ...c })),
+      style: { ...captions.style },
+      signature: captions.signature,
+    };
+  }
+
+  // The cue on screen at this timeline time, if any.
+  function cueAt(timelineTime) {
+    const t = Number(timelineTime);
+    if (!Number.isFinite(t)) return null;
+    for (const cue of captions.cues) {
+      if (cue.start <= t && t < cue.end) return { ...cue };
+    }
+    return null;
+  }
+
+  function currentSignature() {
+    return timelineSignature(segments);
+  }
+
   // --- undo ------------------------------------------------------------
 
   // Start one undo step for a burst of changes (typing, dragging a slider).
@@ -487,6 +644,18 @@ export function createProject() {
     audio.originalVolume = 1;
     audio.originalMuted = false;
     audio.music = null;
+    captions.cues = [];
+    captions.signature = '';
+    captions.style = {
+      family: 'sans-serif',
+      size: 80,
+      color: '#ffffff',
+      bold: true,
+      italic: false,
+      outline: true,
+      box: false,
+      y: 0.78,
+    };
     grouping = false;
     groupSnapshotTaken = false;
   }
@@ -517,6 +686,16 @@ export function createProject() {
     updateMusic,
     removeMusic,
     getAudio,
+    // captions
+    setCaptions,
+    updateCue,
+    deleteCue,
+    updateCaptionStyle,
+    clearCaptions,
+    getCaptions,
+    cueAt,
+    timelineSignature,
+    currentSignature,
     // undo
     undo,
     canUndo,

@@ -1,7 +1,7 @@
 // sw.js - caches the app files so it can be installed and opened offline.
 // Fetch is network first, so new code reaches the phone without a cache bump.
 
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v7';
 const CACHE_NAME = 'shorts-editor-' + CACHE_VERSION;
 
 const APP_FILES = [
@@ -15,6 +15,9 @@ const APP_FILES = [
   './js/overlayRenderer.js',
   './js/exporter.js',
   './js/audioMix.js',
+  './js/timelineAudio.js',
+  './js/captionBuilder.js',
+  './js/captionWorker.js',
   './js/deviceCheck.js',
   './manifest.json',
   './icons/icon-192.png',

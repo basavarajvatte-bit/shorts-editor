@@ -1,7 +1,7 @@
 // player.js - plays the timeline. There is one hidden <video> per source, and
 // only the active one plays. Frames and text overlays are drawn on the canvas.
 
-import { drawOverlays, drawSelection } from './overlayRenderer.js';
+import { drawOverlay, drawOverlays, drawSelection } from './overlayRenderer.js';
 import { musicGainAt, musicPositionAt, originalGain } from './audioMix.js';
 
 const FIT = 'fit';
@@ -76,8 +76,11 @@ export function createPlayer(canvas, project, handlers = {}) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (hasFrame) ctx.drawImage(frameCanvas, 0, 0);
 
-    // Text goes on top of the video, at the current timeline time.
+    // Captions first, then the text overlays on top of them.
     const time = currentTime();
+    const caption = captionOverlay(time);
+    if (caption) drawOverlay(ctx, caption, canvas.width, canvas.height);
+
     drawOverlays(ctx, project.getOverlays(), time, canvas.width, canvas.height);
 
     // The dashed box is drawn here only, never inside drawOverlays.
@@ -93,6 +96,26 @@ export function createPlayer(canvas, project, handlers = {}) {
 
     // While exporting, every frame also goes to the clean canvas.
     if (exportSink) drawCleanFrame(exportSink);
+  }
+
+  // The caption on screen right now, shaped like a text overlay so the same
+  // drawing code can be used.
+  function captionOverlay(time) {
+    const cue = project.cueAt(time);
+    if (!cue) return null;
+    const style = project.getCaptions().style;
+    return {
+      text: cue.text,
+      x: 0.5,
+      y: style.y,
+      size: style.size,
+      color: style.color,
+      family: style.family,
+      bold: style.bold,
+      italic: style.italic,
+      outline: style.outline,
+      box: style.box,
+    };
   }
 
   // The frame that goes into the exported file: video + text, no UI at all.
@@ -122,7 +145,10 @@ export function createPlayer(canvas, project, handlers = {}) {
     // Text is laid out for 1080x1920 and scaled, so it keeps its size ratio.
     sctx.save();
     sctx.scale(w / 1080, h / 1920);
-    drawOverlays(sctx, project.getOverlays(), currentTime(), 1080, 1920);
+    const time = currentTime();
+    const caption = captionOverlay(time);
+    if (caption) drawOverlay(sctx, caption, 1080, 1920);
+    drawOverlays(sctx, project.getOverlays(), time, 1080, 1920);
     sctx.restore();
   }
 

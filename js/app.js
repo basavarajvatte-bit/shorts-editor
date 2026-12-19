@@ -6,6 +6,8 @@ import { createPlayer } from './player.js';
 import { createTimeline } from './timeline.js';
 import { overlayBox } from './overlayRenderer.js';
 import { createExporter, makeFileName, formatBytes, formatDurationText, formatLabel } from './exporter.js';
+import { buildTimelineSamples, decodeSourceToMono, SAMPLE_RATE } from './timelineAudio.js';
+import { buildCues, chunksToWords } from './captionBuilder.js';
 import { runDeviceCheck } from './deviceCheck.js';
 
 const $ = (id) => document.getElementById(id);
@@ -47,6 +49,39 @@ const rangeLabel = $('rangeLabel');
 const centerBtn = $('centerBtn');
 const deleteTextBtn = $('deleteTextBtn');
 const swatches = $('swatches');
+
+const captionsBtn = $('captionsBtn');
+const captionsPanel = $('captionsPanel');
+const captionModel = $('captionModel');
+const captionLanguage = $('captionLanguage');
+const translateBtn = $('translateBtn');
+const generateCaptionsBtn = $('generateCaptionsBtn');
+const cancelCaptionsBtn = $('cancelCaptionsBtn');
+const captionProgress = $('captionProgress');
+const captionProgressBar = $('captionProgressBar');
+const captionProgressText = $('captionProgressText');
+const captionStatus = $('captionStatus');
+const captionError = $('captionError');
+const captionStale = $('captionStale');
+const captionListWrap = $('captionListWrap');
+const cueList = $('cueList');
+const captionStyleWrap = $('captionStyleWrap');
+const captionFont = $('captionFont');
+const captionColor = $('captionColor');
+const captionSwatches = $('captionSwatches');
+const captionSize = $('captionSize');
+const captionSizeOut = $('captionSizeOut');
+const captionY = $('captionY');
+const captionYOut = $('captionYOut');
+const captionBoldBtn = $('captionBoldBtn');
+const captionItalicBtn = $('captionItalicBtn');
+const captionOutlineBtn = $('captionOutlineBtn');
+const captionBoxBtn = $('captionBoxBtn');
+const presetClassic = $('presetClassic');
+const presetBoxed = $('presetBoxed');
+const presetHighlight = $('presetHighlight');
+const removeCaptionsBtn = $('removeCaptionsBtn');
+const captionTinyNote = $('captionTinyNote');
 
 const audioBtn = $('audioBtn');
 const audioPanel = $('audioPanel');
@@ -103,6 +138,10 @@ let quality = 'high';       // 'high' 1080x1920 or 'light' 720x1280
 let blobUrl = null;         // current download URL
 let lastFile = null;        // last exported file, for sharing
 let audioOpen = false;      // the Audio panel is collapsible
+let captionsOpen = false;   // the Captions panel is collapsible
+let generating = false;     // Whisper is running
+let captionWorker = null;
+let renderedCueIds = '';
 const musicUrls = new Set(); // every music file URL this session, revoked on Clear all
 
 const player = createPlayer(canvas, project, {
@@ -116,6 +155,7 @@ const timeline = createTimeline({
   blocks: $('tlBlocks'),
   texts: $('tlTexts'),
   audio: $('tlAudio'),
+  captions: $('tlCues'),
   playhead: $('tlPlayhead'),
   project,
   onSeek: (t) => seekTo(t),
@@ -126,6 +166,7 @@ const timeline = createTimeline({
   },
   onSelectOverlay: (id) => selectOverlay(id),
   onSelectMusic: () => openAudioPanel(),
+  onSelectCaptions: () => openCaptionsPanel(),
 });
 
 const exporter = createExporter({
@@ -251,7 +292,8 @@ function updateButtons() {
   moveRightBtn.disabled = !segment || index < 0 || index >= segments.length - 1;
   undoBtn.disabled = !project.canUndo();
   clearBtn.disabled = empty && project.getSources().length === 0 && !project.getOverlays().length;
-  exportBtn.disabled = empty;
+  exportBtn.disabled = empty || generating;
+  generateCaptionsBtn.disabled = empty || generating || exporting;
 
   // While exporting, the timeline must not change.
   if (exporting) {
@@ -270,12 +312,28 @@ function updateButtons() {
     exportBtn.disabled = true;
     fitBtn.disabled = true;
     audioBtn.disabled = true;
+    captionsBtn.disabled = true;
     setAudioControlsDisabled(true);
+    setCaptionControlsDisabled(true);
   } else {
     fitBtn.disabled = false;
     addClipBtn.disabled = false;
     audioBtn.disabled = false;
+    captionsBtn.disabled = false;
     setAudioControlsDisabled(false);
+    setCaptionControlsDisabled(false);
+    generateCaptionsBtn.disabled = empty || generating;
+  }
+}
+
+function setCaptionControlsDisabled(disabled) {
+  for (const control of [
+    captionModel, captionLanguage, translateBtn, generateCaptionsBtn,
+    captionFont, captionColor, captionSize, captionY,
+    captionBoldBtn, captionItalicBtn, captionOutlineBtn, captionBoxBtn,
+    presetClassic, presetBoxed, presetHighlight, removeCaptionsBtn,
+  ]) {
+    control.disabled = disabled;
   }
 }
 
@@ -305,6 +363,7 @@ function refreshAll() {
   updateButtons();
   renderPanel();
   syncAudio();
+  renderCaptionsPanel();
   player.setSelectedOverlay(selectedOverlayId);
   emptyHint.hidden = segments.length > 0;
   timeLabel.textContent = formatTime(playheadT) + ' / ' + formatTime(total);
@@ -938,6 +997,392 @@ startMusicHereBtn.addEventListener('click', () => {
   if (!project.getAudio().music) return;
   project.updateMusic({ startAt: playheadT });
   refreshAll();
+});
+
+
+// --- captions ----------------------------------------------------------
+
+const CAPTION_MODELS = {
+  tiny: 'Xenova/whisper-tiny',   // multilingual, ~40 MB quantised
+  base: 'Xenova/whisper-base',   // multilingual, ~75 MB quantised
+};
+
+function openCaptionsPanel() {
+  captionsOpen = true;
+  captionsPanel.hidden = false;
+  renderCaptionsPanel();
+  captionsPanel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+function closeCaptionsPanel() {
+  captionsOpen = false;
+  captionsPanel.hidden = true;
+}
+
+function toggleCaptionsPanel() {
+  if (captionsOpen) closeCaptionsPanel();
+  else openCaptionsPanel();
+}
+
+function showCaptionError(message) {
+  captionError.textContent = message;
+  captionError.hidden = false;
+}
+
+function setCaptionProgress(percent, text) {
+  const value = Math.min(100, Math.max(0, Math.round(percent)));
+  captionProgressBar.style.width = value + '%';
+  captionProgressText.textContent = value + '%';
+  if (text !== undefined) captionStatus.textContent = text;
+}
+
+// Draw the panel from the project.
+function renderCaptionsPanel() {
+  const captions = project.getCaptions();
+  const style = captions.style;
+  const hasCues = captions.cues.length > 0;
+
+  translateBtn.setAttribute('aria-pressed', translateToEnglish ? 'true' : 'false');
+  captionTinyNote.hidden = captionModel.value !== 'tiny';
+
+  captionListWrap.hidden = !hasCues;
+  captionStyleWrap.hidden = !hasCues;
+  removeCaptionsBtn.hidden = !hasCues;
+
+  captionStale.hidden = !(hasCues && captions.signature !== project.currentSignature());
+
+  captionFont.value = style.family;
+  captionColor.value = style.color;
+  captionSize.value = String(style.size);
+  captionSizeOut.textContent = String(style.size);
+  captionY.value = String(Math.round(style.y * 100));
+  captionYOut.textContent = style.y.toFixed(2);
+  captionBoldBtn.setAttribute('aria-pressed', style.bold ? 'true' : 'false');
+  captionItalicBtn.setAttribute('aria-pressed', style.italic ? 'true' : 'false');
+  captionOutlineBtn.setAttribute('aria-pressed', style.outline ? 'true' : 'false');
+  captionBoxBtn.setAttribute('aria-pressed', style.box ? 'true' : 'false');
+
+  if (hasCues) renderCueList(captions.cues);
+}
+
+let translateToEnglish = false;
+
+// The cue rows. Rebuilt only when the set of cues changes, so typing is safe.
+function renderCueList(cues) {
+  const ids = cues.map((cue) => cue.id).join(',');
+  const sameRows = ids === renderedCueIds && cueList.children.length === cues.length;
+
+  if (sameRows) {
+    cues.forEach((cue, index) => {
+      const row = cueList.children[index];
+      const input = row && row.querySelector('.cue-text');
+      if (input && document.activeElement !== input) input.value = cue.text;
+      const time = row && row.querySelector('.cue-time');
+      if (time) time.textContent = formatSeconds(cue.start);
+    });
+    return;
+  }
+
+  renderedCueIds = ids;
+  cueList.replaceChildren();
+
+  for (const cue of cues) {
+    const row = document.createElement('li');
+    row.className = 'cue-row';
+    row.dataset.cueId = cue.id;
+
+    const time = document.createElement('button');
+    time.type = 'button';
+    time.className = 'cue-time';
+    time.textContent = formatSeconds(cue.start);
+    time.addEventListener('click', () => seekTo(cue.start));
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'cue-text';
+    input.value = cue.text;
+    input.addEventListener('focus', () => project.beginUndoGroup());
+    input.addEventListener('input', () => {
+      project.updateCue(cue.id, { text: input.value });
+      timeline.render(selectedId, selectedOverlayId);
+      player.refresh();
+    });
+    input.addEventListener('blur', () => project.endUndoGroup());
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'cue-delete';
+    remove.textContent = 'Delete';
+    remove.addEventListener('click', () => {
+      project.deleteCue(cue.id);
+      renderedCueIds = '';
+      refreshAll();
+      player.refresh();
+    });
+
+    row.append(time, input, remove);
+    cueList.append(row);
+  }
+}
+
+// Reads every clip's audio once and lays it on the timeline.
+async function buildTimelineAudio() {
+  const segments = project.getSegments();
+  const sources = project.getSources();
+  const used = new Set(segments.map((segment) => segment.sourceId));
+  const byId = {};
+  let silent = 0;
+
+  let done = 0;
+  for (const source of sources) {
+    if (!used.has(source.id)) continue;
+    done++;
+    setCaptionProgress((done / Math.max(used.size + 1, 1)) * 40, 'Reading the audio of ' + (source.file ? source.file.name : 'a clip') + '...');
+    try {
+      const buffer = await source.file.arrayBuffer();
+      const samples = await decodeSourceToMono(buffer, SAMPLE_RATE);
+      if (samples) byId[source.id] = samples;
+      else silent++;
+    } catch (err) {
+      silent++; // no audio track, or a codec the browser cannot read
+    }
+  }
+
+  const samples = buildTimelineSamples(segments, byId, SAMPLE_RATE);
+  return { samples, silent };
+}
+
+function stopCaptionWorker() {
+  if (captionWorker) {
+    captionWorker.terminate();
+    captionWorker = null;
+  }
+  generating = false;
+  cancelCaptionsBtn.hidden = true;
+  captionProgress.hidden = true;
+  updateButtons();
+}
+
+function cancelCaptions() {
+  stopCaptionWorker();
+  captionStatus.textContent = 'Cancelled.';
+  renderCaptionsPanel();
+}
+
+async function generateCaptions() {
+  if (generating || exporting) return;
+
+  const segments = project.getSegments();
+  if (!segments.length) {
+    showCaptionError('Add a clip first.');
+    return;
+  }
+
+  captionError.hidden = true;
+  generating = true;
+  cancelCaptionsBtn.hidden = false;
+  captionProgress.hidden = false;
+  setCaptionProgress(0, 'Getting ready...');
+  updateButtons();
+
+  try {
+    // Memory care: say so before a long job.
+    const total = project.totalDuration();
+    const bigFile = project.getSources().some((source) => source.file && source.file.size > 150 * 1024 * 1024);
+    if (total > 180 || bigFile) {
+      const reason = total > 180 ? 'This video is longer than 3 minutes.' : 'One clip is larger than 150 MB.';
+      if (!confirm(reason + ' Captions may take a long time and use a lot of memory. Continue?')) {
+        stopCaptionWorker();
+        return;
+      }
+    }
+
+    const { samples, silent } = await buildTimelineAudio();
+    if (!generating) return; // cancelled while reading
+
+    if (silent) {
+      captionStatus.textContent = silent + ' clip had no readable audio and was treated as silence.';
+    }
+
+    setCaptionProgress(45, 'Starting the speech model...');
+
+    captionWorker = new Worker('./js/captionWorker.js', { type: 'module' });
+
+    const worker = captionWorker;
+    worker.onmessage = (event) => {
+      const msg = event.data || {};
+      if (worker !== captionWorker) return;
+
+      if (msg.type === 'progress') {
+        if (msg.phase === 'download') {
+          const percent = 40 + (msg.progress || 0) * 0.4;
+          const mb = msg.total ? Math.round(msg.loaded / 1048576) + ' of ' + Math.round(msg.total / 1048576) + ' MB' : '';
+          setCaptionProgress(percent, 'Downloading the model... ' + mb);
+        } else if (msg.phase === 'transcribe') {
+          setCaptionProgress(80 + (msg.progress || 0) * 0.2, 'Listening... ' + formatSeconds(msg.seconds || 0));
+        }
+        return;
+      }
+
+      if (msg.type === 'status') {
+        captionStatus.textContent = msg.text;
+        return;
+      }
+
+      if (msg.type === 'ready') {
+        setCaptionProgress(80, 'Listening...');
+        worker.postMessage({
+          type: 'run',
+          audio: samples,
+          sampleRate: SAMPLE_RATE,
+          language: captionLanguage.value === 'auto' ? null : captionLanguage.value,
+          task: translateToEnglish ? 'translate' : 'transcribe',
+        }, [samples.buffer]);
+        return;
+      }
+
+      if (msg.type === 'result') {
+        const words = msg.wordLevel
+          ? msg.words.map((word) => ({ text: word.text, start: word.start, end: word.end }))
+          : chunksToWords(msg.words.map((chunk) => ({ text: chunk.text, timestamp: [chunk.start, chunk.end] })));
+
+        const cues = buildCues(words, { timelineDuration: project.totalDuration() });
+        if (!cues.length) {
+          stopCaptionWorker();
+          showCaptionError('No speech was found in this video.');
+          return;
+        }
+
+        project.setCaptions(cues, project.currentSignature());
+        renderedCueIds = '';
+        stopCaptionWorker();
+        setCaptionProgress(100, 'Done.');
+        captionProgress.hidden = true;
+        refreshAll();
+        player.refresh();
+        return;
+      }
+
+      if (msg.type === 'error') {
+        stopCaptionWorker();
+        showCaptionError(msg.message || 'Something went wrong while making captions.');
+      }
+    };
+
+    worker.onerror = () => {
+      stopCaptionWorker();
+      showCaptionError('The speech model could not start. Check your connection and try again.');
+    };
+
+    worker.postMessage({
+      type: 'load',
+      model: CAPTION_MODELS[captionModel.value] || CAPTION_MODELS.tiny,
+      device: navigator.gpu ? 'webgpu' : 'wasm',
+    });
+  } catch (err) {
+    stopCaptionWorker();
+    showCaptionError('Could not read the audio from your clips.');
+  }
+}
+
+captionsBtn.addEventListener('click', () => {
+  toggleCaptionsPanel();
+});
+
+generateCaptionsBtn.addEventListener('click', () => {
+  generateCaptions();
+});
+
+cancelCaptionsBtn.addEventListener('click', () => {
+  cancelCaptions();
+});
+
+translateBtn.addEventListener('click', () => {
+  translateToEnglish = !translateToEnglish;
+  renderCaptionsPanel();
+});
+
+captionModel.addEventListener('change', () => renderCaptionsPanel());
+captionLanguage.addEventListener('change', () => renderCaptionsPanel());
+
+captionFont.addEventListener('change', () => {
+  project.updateCaptionStyle({ family: captionFont.value });
+  renderCaptionsPanel();
+  player.refresh();
+});
+
+captionColor.addEventListener('input', () => {
+  project.beginUndoGroup();
+  project.updateCaptionStyle({ color: captionColor.value });
+  renderCaptionsPanel();
+  player.refresh();
+});
+
+captionColor.addEventListener('change', () => project.endUndoGroup());
+
+captionSwatches.addEventListener('click', (event) => {
+  const button = event.target.closest('.swatch');
+  if (!button) return;
+  project.updateCaptionStyle({ color: button.dataset.color });
+  renderCaptionsPanel();
+  player.refresh();
+});
+
+captionSize.addEventListener('input', () => {
+  project.beginUndoGroup();
+  project.updateCaptionStyle({ size: Number(captionSize.value) });
+  renderCaptionsPanel();
+  player.refresh();
+});
+
+captionSize.addEventListener('change', () => project.endUndoGroup());
+
+captionY.addEventListener('input', () => {
+  project.beginUndoGroup();
+  project.updateCaptionStyle({ y: Number(captionY.value) / 100 });
+  renderCaptionsPanel();
+  player.refresh();
+});
+
+captionY.addEventListener('change', () => project.endUndoGroup());
+
+function toggleCaptionStyle(key, button) {
+  const style = project.getCaptions().style;
+  project.updateCaptionStyle({ [key]: !style[key] });
+  renderCaptionsPanel();
+  player.refresh();
+}
+
+captionBoldBtn.addEventListener('click', () => toggleCaptionStyle('bold', captionBoldBtn));
+captionItalicBtn.addEventListener('click', () => toggleCaptionStyle('italic', captionItalicBtn));
+captionOutlineBtn.addEventListener('click', () => toggleCaptionStyle('outline', captionOutlineBtn));
+captionBoxBtn.addEventListener('click', () => toggleCaptionStyle('box', captionBoxBtn));
+
+presetClassic.addEventListener('click', () => {
+  project.updateCaptionStyle({ color: '#ffffff', outline: true, box: false, bold: true });
+  renderCaptionsPanel();
+  player.refresh();
+});
+
+presetBoxed.addEventListener('click', () => {
+  project.updateCaptionStyle({ color: '#ffffff', box: true, outline: false, bold: true });
+  renderCaptionsPanel();
+  player.refresh();
+});
+
+presetHighlight.addEventListener('click', () => {
+  project.updateCaptionStyle({ color: '#ffd60a', bold: true, outline: true, box: false });
+  renderCaptionsPanel();
+  player.refresh();
+});
+
+removeCaptionsBtn.addEventListener('click', () => {
+  if (!project.getCaptions().cues.length) return;
+  if (!confirm('Remove all captions?')) return;
+  project.clearCaptions();
+  renderedCueIds = '';
+  refreshAll();
+  player.refresh();
 });
 
 // --- export ------------------------------------------------------------

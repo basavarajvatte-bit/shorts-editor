@@ -16,7 +16,7 @@ function shortText(text) {
   return first.length > 12 ? first.slice(0, 12) + '\u2026' : first;
 }
 
-export function createTimeline({ blocks, texts, audio, playhead, project, onSeek, onSelect, onSelectOverlay, onSelectMusic }) {
+export function createTimeline({ blocks, texts, audio, captions, playhead, project, onSeek, onSelect, onSelectOverlay, onSelectMusic, onSelectCaptions }) {
   const scroller = blocks.closest('.tl-scroll');
 
   let widths = [];  // px width of each video block
@@ -84,6 +84,7 @@ export function createTimeline({ blocks, texts, audio, playhead, project, onSeek
 
     renderTexts(selectedOverlayId);
     renderMusic();
+    renderCaptions();
     setPlayhead(lastTime);
   }
 
@@ -130,6 +131,29 @@ export function createTimeline({ blocks, texts, audio, playhead, project, onSeek
     bar.style.width = Math.max(28, x2 - x1) + 'px';
     bar.textContent = shortName(music.name);
     audio.append(bar);
+  }
+
+  // Small bars for the caption cues, on the same time-to-x mapping.
+  function renderCaptions() {
+    if (!captions) return;
+    captions.replaceChildren();
+
+    const cues = project.getCaptions().cues;
+    const total = project.totalDuration();
+    if (!cues.length || !(total > 0)) return;
+
+    for (const cue of cues) {
+      const x1 = positionOf(cue.start);
+      const x2 = positionOf(Math.min(cue.end, total));
+      const bar = document.createElement('button');
+      bar.type = 'button';
+      bar.className = 'tl-cue';
+      bar.dataset.cue = '1';
+      bar.style.left = x1 + 'px';
+      bar.style.width = Math.max(6, x2 - x1) + 'px';
+      bar.title = cue.text;
+      captions.append(bar);
+    }
   }
 
   function shortName(name) {
@@ -215,6 +239,13 @@ export function createTimeline({ blocks, texts, audio, playhead, project, onSeek
       if (!widths.length) return;
       dragging = true;
       scroller.setPointerCapture(event.pointerId);
+
+      // Tapping a caption bar opens the Captions panel.
+      const cueBar = event.target.closest('.tl-cue');
+      if (cueBar && onSelectCaptions) {
+        onSelectCaptions();
+        return;
+      }
 
       // Tapping the music bar opens the Audio panel.
       const musicBar = event.target.closest('.tl-music');
