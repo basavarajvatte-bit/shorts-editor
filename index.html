@@ -14,7 +14,7 @@
 <body>
   <header class="topbar">
     <h1>Shorts Editor</h1>
-    <span class="badge">Phase 3</span>
+    <span class="badge">Phase 4</span>
   </header>
 
   <main class="main">
@@ -53,6 +53,7 @@
       <div class="row">
         <button id="addClipBtn" class="btn primary" type="button">Add clip</button>
         <button id="addTextBtn" class="btn primary" type="button" disabled>Add text</button>
+        <button id="exportBtn" class="btn" type="button" disabled>Export</button>
       </div>
       <div class="row">
         <button id="splitBtn" class="btn small" type="button" disabled>Split</button>
@@ -127,6 +128,43 @@
       </div>
     </section>
 
+    <!-- Export panel: quality, progress, and the finished file. -->
+    <section class="export-panel" id="exportPanel" hidden>
+      <h2>Export video</h2>
+
+      <div id="exportSetup">
+        <div class="row">
+          <button id="qualityHigh" class="btn small toggle" type="button" aria-pressed="true">High 1080x1920</button>
+          <button id="qualityLight" class="btn small toggle" type="button" aria-pressed="false">Light 720x1280</button>
+        </div>
+        <p class="note">Keep this app open and the screen on. Export takes about as long as the video.</p>
+        <p class="note warn" id="exportLongWarn" hidden>This video is longer than 3 minutes. Export will take a while.</p>
+        <div class="row">
+          <button id="startExportBtn" class="btn primary" type="button">Start export</button>
+          <button id="closeExportBtn" class="btn" type="button">Close</button>
+        </div>
+      </div>
+
+      <div id="exportRunning" hidden>
+        <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+        <p class="progress-text" id="progressText">0%</p>
+        <p class="note">Recording now. Keep the app open.</p>
+        <button id="cancelExportBtn" class="btn danger" type="button">Cancel</button>
+      </div>
+
+      <div id="exportDone" hidden>
+        <p class="export-info" id="exportInfo">MP4 &middot; 12.4 MB &middot; 0:05</p>
+        <p class="note warn" id="exportWebmNote" hidden>Some apps do not accept WebM files. MP4 is safer.</p>
+        <div class="row">
+          <a id="saveLink" class="btn primary" download>Save video</a>
+          <button id="shareBtn" class="btn" type="button" hidden>Share</button>
+        </div>
+        <button id="exportAgainBtn" class="btn small" type="button">Export again</button>
+      </div>
+
+      <p class="export-error" id="exportError" hidden></p>
+    </section>
+
     <section class="card">
       <h2>Device check</h2>
       <ul class="checks" id="deviceList"></ul>
@@ -135,7 +173,7 @@
   </main>
 
   <footer class="foot">
-    <span id="buildStamp">Phase 3 &middot; build 1</span>
+    <span id="buildStamp">Phase 4 &middot; build 1</span>
   </footer>
 
   <script type="module" src="./js/app.js"></script>

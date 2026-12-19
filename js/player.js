@@ -18,6 +18,13 @@ export function createPlayer(canvas, project, handlers = {}) {
   let activeSegmentId = null;
   let hasFrame = false;      // true once a real video frame is on the canvas
   let selectedOverlayId = null;
+  let exportSink = null;     // clean canvas that the exporter records
+  let sinkRaf = null;
+  let lastSinkAt = 0;
+
+  // Web Audio graph: every clip plays through the speaker gain node and into
+  // the recorder destination at the same time.
+  let audio = null;
 
   // Offscreen copy of the last video frame, so the text can be redrawn on top
   // without waiting for the video again.
@@ -77,6 +84,125 @@ export function createPlayer(canvas, project, handlers = {}) {
         drawSelection(ctx, selected, canvas.width, canvas.height);
       }
     }
+
+    // While exporting, every frame also goes to the clean canvas.
+    if (exportSink) drawCleanFrame(exportSink);
+  }
+
+  // The frame that goes into the exported file: video + text, no UI at all.
+  function drawCleanFrame(sink) {
+    const sctx = sink.getContext('2d');
+    const w = sink.width;
+    const h = sink.height;
+
+    sctx.fillStyle = '#000';
+    sctx.fillRect(0, 0, w, h);
+
+    const video = activeVideo;
+    if (video && video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const scale = mode === FIT
+        ? Math.min(w / vw, h / vh)
+        : Math.max(w / vw, h / vh);
+      const dw = vw * scale;
+      const dh = vh * scale;
+      sctx.drawImage(video, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    } else if (hasFrame) {
+      // Keep the last picture instead of a black frame.
+      sctx.drawImage(frameCanvas, 0, 0, w, h);
+    }
+
+    // Text is laid out for 1080x1920 and scaled, so it keeps its size ratio.
+    sctx.save();
+    sctx.scale(w / 1080, h / 1920);
+    drawOverlays(sctx, project.getOverlays(), currentTime(), 1080, 1920);
+    sctx.restore();
+  }
+
+  // Record at a steady rate even when the video frame has not changed.
+  function startSinkLoop() {
+    if (sinkRaf !== null) return;
+    lastSinkAt = 0;
+    const step = (now) => {
+      if (!exportSink) {
+        sinkRaf = null;
+        return;
+      }
+      if (now - lastSinkAt >= 33) {
+        lastSinkAt = now;
+        drawCleanFrame(exportSink);
+      }
+      sinkRaf = requestAnimationFrame(step);
+    };
+    sinkRaf = requestAnimationFrame(step);
+  }
+
+  function stopSinkLoop() {
+    if (sinkRaf !== null) cancelAnimationFrame(sinkRaf);
+    sinkRaf = null;
+  }
+
+  function setExportSink(sink) {
+    exportSink = sink || null;
+    if (exportSink) {
+      drawCleanFrame(exportSink);
+      startSinkLoop();
+    } else {
+      stopSinkLoop();
+    }
+  }
+
+  // --- audio -----------------------------------------------------------
+
+  function ensureAudio() {
+    if (audio) return audio;
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return null;
+
+    const ctx = new AudioCtor();
+    const speaker = ctx.createGain();
+    speaker.gain.value = 1;
+    speaker.connect(ctx.destination);
+
+    const recorderDest = ctx.createMediaStreamDestination();
+
+    audio = { ctx, speaker, recorderDest, attached: new Set() };
+    return audio;
+  }
+
+  // Called once per clip: the element feeds the speaker and the recorder.
+  function attachAudio(sourceId, video) {
+    const graph = ensureAudio();
+    if (!graph) return;
+    if (graph.attached.has(sourceId)) return;
+    try {
+      const node = graph.ctx.createMediaElementSource(video);
+      node.connect(graph.speaker);
+      node.connect(graph.recorderDest);
+      graph.attached.add(sourceId);
+    } catch (err) {
+      // Already attached to another context: nothing to do.
+    }
+  }
+
+  function resumeAudio() {
+    const graph = ensureAudio();
+    if (graph && graph.ctx.state === 'suspended') {
+      graph.ctx.resume().catch(() => {});
+    }
+    return graph;
+  }
+
+  function setSpeakerMuted(muted) {
+    if (!audio) return;
+    audio.speaker.gain.value = muted ? 0 : 1;
+  }
+
+  function getRecorderAudioStream() {
+    if (!audio) return null;
+    const stream = audio.recorderDest.stream;
+    return stream.getAudioTracks().length ? stream : null;
   }
 
   function setSelectedOverlay(overlayId) {
@@ -270,6 +396,7 @@ export function createPlayer(canvas, project, handlers = {}) {
   function play() {
     const segments = project.getSegments();
     if (!segments.length) return;
+    resumeAudio();
 
     const total = project.totalDuration();
     let t = currentTime();
@@ -406,6 +533,7 @@ export function createPlayer(canvas, project, handlers = {}) {
   // Start using a source that the project already holds.
   function register(source, video) {
     videos.set(source.id, video);
+    attachAudio(source.id, video);
 
     video.addEventListener('error', () => {
       if (handlers.onSourceError) handlers.onSourceError(source.id);
@@ -470,6 +598,10 @@ export function createPlayer(canvas, project, handlers = {}) {
     getMode: () => mode,
     setMode,
     setSelectedOverlay,
+    setExportSink,
+    resumeAudio,
+    setSpeakerMuted,
+    getRecorderAudioStream,
     draw,
     refresh: draw,
   };

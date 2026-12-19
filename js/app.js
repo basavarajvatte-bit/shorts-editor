@@ -5,6 +5,7 @@ import { createProject, MAX_SOURCES, MIN_SEGMENT, MIN_OVERLAY } from './project.
 import { createPlayer } from './player.js';
 import { createTimeline } from './timeline.js';
 import { overlayBox } from './overlayRenderer.js';
+import { createExporter, makeFileName, formatBytes, formatDurationText, formatLabel } from './exporter.js';
 import { runDeviceCheck } from './deviceCheck.js';
 
 const $ = (id) => document.getElementById(id);
@@ -47,6 +48,26 @@ const centerBtn = $('centerBtn');
 const deleteTextBtn = $('deleteTextBtn');
 const swatches = $('swatches');
 
+const exportBtn = $('exportBtn');
+const exportPanel = $('exportPanel');
+const exportSetup = $('exportSetup');
+const exportRunning = $('exportRunning');
+const exportDone = $('exportDone');
+const qualityHigh = $('qualityHigh');
+const qualityLight = $('qualityLight');
+const startExportBtn = $('startExportBtn');
+const closeExportBtn = $('closeExportBtn');
+const cancelExportBtn = $('cancelExportBtn');
+const progressBar = $('progressBar');
+const progressText = $('progressText');
+const exportInfo = $('exportInfo');
+const exportWebmNote = $('exportWebmNote');
+const saveLink = $('saveLink');
+const shareBtn = $('shareBtn');
+const exportAgainBtn = $('exportAgainBtn');
+const exportError = $('exportError');
+const exportLongWarn = $('exportLongWarn');
+
 const project = createProject();
 
 let selectedId = null;          // selected video segment
@@ -57,6 +78,10 @@ let lastUiAt = 0;
 let busy = false;
 let toastTimer = null;
 let drag = null;
+let exporting = false;      // true while recording
+let quality = 'high';       // 'high' 1080x1920 or 'light' 720x1280
+let blobUrl = null;         // current download URL
+let lastFile = null;        // last exported file, for sharing
 
 const player = createPlayer(canvas, project, {
   onFrame: (t) => showTime(t),
@@ -77,6 +102,21 @@ const timeline = createTimeline({
     updateButtons();
   },
   onSelectOverlay: (id) => selectOverlay(id),
+});
+
+const exporter = createExporter({
+  player,
+  project,
+  getAudioStream: () => player.getRecorderAudioStream(),
+  onProgress: (percent) => updateProgress(percent),
+  onDone: (result) => showExportResult(result),
+  onError: (message) => showExportError(message),
+  onCancelled: () => {
+    exporting = false;
+    updateButtons();
+    showExportSection('setup');
+    showToast('Export cancelled.');
+  },
 });
 
 // --- small helpers -----------------------------------------------------
@@ -187,6 +227,28 @@ function updateButtons() {
   moveRightBtn.disabled = !segment || index < 0 || index >= segments.length - 1;
   undoBtn.disabled = !project.canUndo();
   clearBtn.disabled = empty && project.getSources().length === 0 && !project.getOverlays().length;
+  exportBtn.disabled = empty;
+
+  // While exporting, the timeline must not change.
+  if (exporting) {
+    playBtn.disabled = true;
+    seek.disabled = true;
+    addClipBtn.disabled = true;
+    addTextBtn.disabled = true;
+    splitBtn.disabled = true;
+    trimStartBtn.disabled = true;
+    trimEndBtn.disabled = true;
+    deleteBtn.disabled = true;
+    moveLeftBtn.disabled = true;
+    moveRightBtn.disabled = true;
+    undoBtn.disabled = true;
+    clearBtn.disabled = true;
+    exportBtn.disabled = true;
+    fitBtn.disabled = true;
+  } else {
+    fitBtn.disabled = false;
+    addClipBtn.disabled = false;
+  }
 }
 
 // Redraw everything that depends on the project.
@@ -458,6 +520,7 @@ canvas.addEventListener('pointercancel', endDrag);
 // --- adding clips ------------------------------------------------------
 
 addClipBtn.addEventListener('click', () => {
+  player.resumeAudio(); // a tap is needed before any sound can be recorded
   if (project.getSources().length >= MAX_SOURCES) {
     showToast('You can add up to ' + MAX_SOURCES + ' clips.');
     return;
@@ -615,6 +678,166 @@ clearBtn.addEventListener('click', () => {
   canvas.classList.remove('can-drag');
   refreshAll();
   showTime(0, true);
+});
+
+
+// --- export ------------------------------------------------------------
+
+const QUALITY = {
+  high: { width: 1080, height: 1920, bitrate: 10000000 },
+  light: { width: 720, height: 1280, bitrate: 5000000 },
+};
+
+function showExportSection(which) {
+  exportSetup.hidden = which !== 'setup';
+  exportRunning.hidden = which !== 'running';
+  exportDone.hidden = which !== 'done';
+}
+
+function releaseBlobUrl() {
+  if (blobUrl) URL.revokeObjectURL(blobUrl);
+  blobUrl = null;
+  saveLink.removeAttribute('href');
+}
+
+function openExportPanel() {
+  exportPanel.hidden = false;
+  exportError.hidden = true;
+  showExportSection('setup');
+
+  const total = project.totalDuration();
+  exportLongWarn.hidden = !(total > 180);
+
+  // A tap here also unlocks audio, so the recording can carry sound.
+  player.resumeAudio();
+
+  exportPanel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+function closeExportPanel() {
+  exportPanel.hidden = true;
+  exportError.hidden = true;
+  releaseBlobUrl();
+  lastFile = null;
+  showExportSection('setup');
+}
+
+function updateProgress(percent) {
+  const value = Math.min(100, Math.max(0, Math.round(percent)));
+  progressBar.style.width = value + '%';
+  progressText.textContent = value + '%';
+}
+
+function showExportError(message) {
+  exporting = false;
+  updateButtons();
+  exportRunning.hidden = true;
+  exportSetup.hidden = true;
+  exportDone.hidden = true;
+  exportError.textContent = message;
+  exportError.hidden = false;
+}
+
+function showExportResult(result) {
+  exporting = false;
+  updateButtons();
+  releaseBlobUrl();
+
+  const extension = result.extension || 'webm';
+  const name = makeFileName(new Date(), extension);
+
+  blobUrl = URL.createObjectURL(result.blob);
+  saveLink.href = blobUrl;
+  saveLink.download = name;
+  saveLink.textContent = 'Save video';
+
+  lastFile = new File([result.blob], name, { type: result.mimeType });
+
+  exportInfo.textContent = formatLabel(result.mimeType)
+    + ' \u00b7 ' + formatBytes(result.blob.size)
+    + ' \u00b7 ' + formatDurationText(result.duration)
+    + ' \u00b7 ' + result.width + 'x' + result.height;
+
+  exportWebmNote.hidden = formatLabel(result.mimeType) !== 'WebM';
+
+  // Sharing only when the browser says it can share this file.
+  let canShare = false;
+  try {
+    canShare = !!(navigator.canShare && navigator.canShare({ files: [lastFile] }));
+  } catch (err) {
+    canShare = false;
+  }
+  shareBtn.hidden = !canShare;
+
+  showExportSection('done');
+  exportPanel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+exportBtn.addEventListener('click', () => {
+  if (!project.getSegments().length) {
+    showToast('Add a clip first.');
+    return;
+  }
+  openExportPanel();
+});
+
+closeExportBtn.addEventListener('click', () => {
+  closeExportPanel();
+});
+
+qualityHigh.addEventListener('click', () => {
+  quality = 'high';
+  qualityHigh.setAttribute('aria-pressed', 'true');
+  qualityLight.setAttribute('aria-pressed', 'false');
+});
+
+qualityLight.addEventListener('click', () => {
+  quality = 'light';
+  qualityHigh.setAttribute('aria-pressed', 'false');
+  qualityLight.setAttribute('aria-pressed', 'true');
+});
+
+startExportBtn.addEventListener('click', () => {
+  if (exporting) return;
+  if (!project.getSegments().length) {
+    showExportError('Add a clip first, then export.');
+    return;
+  }
+
+  // The dashed selection box must never be part of the recording.
+  selectedOverlayId = null;
+  canvas.classList.remove('can-drag');
+  player.setSelectedOverlay(null);
+  renderPanel();
+  timeline.render(selectedId, null);
+
+  exporting = true;
+  updateButtons();
+
+  exportError.hidden = true;
+  showExportSection('running');
+  updateProgress(0);
+
+  const settings = QUALITY[quality] || QUALITY.high;
+  exporter.start(settings);
+});
+
+cancelExportBtn.addEventListener('click', () => {
+  exporter.cancel();
+});
+
+exportAgainBtn.addEventListener('click', () => {
+  releaseBlobUrl();
+  lastFile = null;
+  showExportSection('setup');
+  startExportBtn.click();
+});
+
+shareBtn.addEventListener('click', () => {
+  if (!lastFile || !navigator.share) return;
+  navigator.share({ files: [lastFile], title: 'Shorts Editor video' }).catch(() => {
+    // The user closed the share sheet: nothing to report.
+  });
 });
 
 // --- playback controls -------------------------------------------------

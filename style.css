@@ -387,6 +387,88 @@ input[type="color"] {
   cursor: move;
 }
 
+/* ---- export panel ---- */
+.export-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.export-panel[hidden] { display: none; }
+
+.export-panel h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+#exportSetup,
+#exportRunning,
+#exportDone {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#exportSetup[hidden],
+#exportRunning[hidden],
+#exportDone[hidden] { display: none; }
+
+.progress {
+  height: 14px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.progress-bar {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.15s linear;
+}
+
+.progress-text {
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.export-info {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.export-error {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: #ffb3b6;
+}
+
+.export-error[hidden] { display: none; }
+
+.note.warn { color: var(--wait); }
+
+/* The save link is an <a>, so it needs the button layout by hand. */
+a.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  min-height: 48px;
+}
+
 /* ---- device check card ---- */
 .card {
   width: 100%;
