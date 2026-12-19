@@ -120,6 +120,14 @@ export function createPlayer(video, canvas, handlers = {}) {
   video.addEventListener('seeked', drawSoon);
   video.addEventListener('play', startLoop);
   video.addEventListener('pause', stopLoop);
+
+  // The browser could not open the file: wrong format, or a codec it cannot read.
+  video.addEventListener('error', () => {
+    stopLoop();
+    paintBlack();
+    if (handlers.onLoadError) handlers.onLoadError(video.error);
+  });
+
   video.addEventListener('ended', () => {
     stopLoop();
     if (handlers.onState) handlers.onState();

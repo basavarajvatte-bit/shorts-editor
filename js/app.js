@@ -19,14 +19,36 @@ const deviceList = $('deviceList');
 
 const player = createPlayer(video, canvas, {
   onError: (err) => {
-    // Show the reason instead of failing silently.
+    // Playback was blocked (not a broken file). Show the reason.
     emptyHint.hidden = false;
     emptyHint.textContent = 'Could not play this video: ' + (err && err.message ? err.message : 'unknown reason');
   },
+  onLoadError: () => showLoadError(),
 });
 
 let hasVideo = false;
 let lastSeekAt = 0;
+
+// Remember the first-run hint so it can be put back later.
+const defaultHintHTML = emptyHint.innerHTML;
+
+// The file could not be opened (unsupported format or codec).
+function showLoadError() {
+  hasVideo = false;
+  emptyHint.hidden = false;
+  emptyHint.textContent = 'This video could not be opened. Try an MP4 (H.264) video.';
+  playBtn.disabled = true;
+  playBtn.textContent = 'Play';
+  seek.disabled = true;
+  seek.value = '0';
+  timeLabel.textContent = '0:00 / 0:00';
+}
+
+// A new video opened fine, so clear any old error message.
+function clearLoadError() {
+  emptyHint.innerHTML = defaultHintHTML;
+  emptyHint.hidden = true;
+}
 
 // 7 -> "0:07", 72 -> "1:12"
 function formatTime(seconds) {
@@ -88,6 +110,8 @@ seek.addEventListener('input', () => {
 });
 
 // --- video events ---
+video.addEventListener('loadeddata', clearLoadError);
+
 video.addEventListener('loadedmetadata', () => {
   seek.value = '0';
   updateTimeLabel();

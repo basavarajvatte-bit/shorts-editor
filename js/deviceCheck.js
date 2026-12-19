@@ -1,20 +1,9 @@
 // deviceCheck.js - runs a capability check and writes plain-language rows.
 // Every row is: green tick = works here, red cross = does not work here.
 
-// The codec string the brief asks for: H.264 baseline, level 3.1.
+// H.264 baseline, level 4.0 - the smallest level that covers 1080x1920.
 const H264_CONFIG = {
-  codec: 'avc1.42001f',
-  width: 1080,
-  height: 1920,
-  bitrate: 5000000,
-  framerate: 30,
-};
-
-// Level 3.1 tops out at 1280x720, so 1080x1920 can never pass the check above
-// on any device. This second check uses the same size at level 4.0, which is
-// what a phone actually needs, so a red cross is not read as "no H.264 here".
-const H264_CONFIG_LEVEL4 = {
-  codec: 'avc1.42002a', // H.264 baseline, level 4.0
+  codec: 'avc1.42002a',
   width: 1080,
   height: 1920,
   bitrate: 5000000,
@@ -84,23 +73,11 @@ export async function runDeviceCheck(listEl) {
   try {
     const result = await VideoEncoder.isConfigSupported(H264_CONFIG);
     if (result && result.supported) {
-      setRow(row, 'ok', 'This phone can make H.264 videos at 1080x1920, 30 fps.');
+      setRow(row, 'ok', 'This phone can make H.264 videos at 1080x1920, 30 fps. Export can work here.');
     } else {
-      setRow(row, 'bad', 'This exact setting is not supported. That is expected on most phones, because level 3.1 is too small for 1080x1920. See the line below.');
+      setRow(row, 'bad', 'This phone cannot make H.264 at 1080x1920, 30 fps. Export will not work on this device.');
     }
   } catch (err) {
     setRow(row, 'bad', 'The check failed: ' + (err && err.message ? err.message : String(err)));
-  }
-
-  const row4 = addRow(listEl, 'H.264 at 1080x1920, 30 fps (level 4.0)', 'wait', 'Checking...');
-  try {
-    const result = await VideoEncoder.isConfigSupported(H264_CONFIG_LEVEL4);
-    if (result && result.supported) {
-      setRow(row4, 'ok', 'This phone can make H.264 videos at 1080x1920, 30 fps. Export can work here.');
-    } else {
-      setRow(row4, 'bad', 'This phone cannot make H.264 at 1080x1920, 30 fps. Export will not work on this device.');
-    }
-  } catch (err) {
-    setRow(row4, 'bad', 'The check failed: ' + (err && err.message ? err.message : String(err)));
   }
 }

@@ -1,7 +1,7 @@
 // sw.js - caches the app files so it can be installed and opened offline.
-// Change CACHE_VERSION whenever the files change.
+// Fetch is network first, so new code reaches the phone without a cache bump.
 
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const CACHE_NAME = 'shorts-editor-' + CACHE_VERSION;
 
 const APP_FILES = [
@@ -40,17 +40,23 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   if (new URL(request.url).origin !== self.location.origin) return;
 
+  // Network first: always try the real file, and keep the cache fresh.
+  // no-store skips the browser HTTP cache, which GitHub Pages keeps for 10 minutes.
   event.respondWith(
-    caches.match(request, { ignoreSearch: true }).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((response) => {
+    fetch(request, { cache: 'no-store' })
+      .then((response) => {
         // Only cache good, same-origin responses.
         if (response.ok) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
         }
         return response;
-      });
-    })
+      })
+      .catch(() => {
+        // No network: serve the saved copy.
+        return caches.match(request)
+          .then((cached) => cached || caches.match('./index.html'))
+          .then((cached) => cached || Response.error());
+      })
   );
 });
