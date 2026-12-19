@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0f">
+  <meta name="description" content="A simple mobile editor for 9:16 vertical videos.">
+  <title>Shorts Editor</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css?v=1">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Shorts Editor</h1>
+    <span class="badge">Phase 1</span>
+  </header>
+
+  <main class="main">
+    <!-- 9:16 preview. Canvas is 1080x1920 inside, CSS makes it fit the phone. -->
+    <section class="stage">
+      <canvas id="preview" width="1080" height="1920" aria-label="Video preview"></canvas>
+      <p class="hint" id="emptyHint">Tap <strong>Import video</strong> to start.</p>
+    </section>
+
+    <section class="controls">
+      <div class="row">
+        <button id="importBtn" class="btn primary" type="button">Import video</button>
+        <button id="fitBtn" class="btn" type="button" aria-pressed="false">Fit</button>
+        <button id="playBtn" class="btn" type="button" disabled>Play</button>
+      </div>
+
+      <input id="seek" class="seek" type="range" min="0" max="1000" step="1" value="0"
+             aria-label="Seek" disabled>
+      <p class="time" id="timeLabel">0:00 / 0:00</p>
+
+      <input id="fileInput" type="file" accept="video/*" hidden>
+    </section>
+
+    <section class="card">
+      <h2>Device check</h2>
+      <ul class="checks" id="deviceList"></ul>
+      <p class="note">These results are from this browser, checked when the page loaded.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span id="buildStamp">Phase 1 &middot; build 1</span>
+  </footer>
+
+  <!-- Hidden player. Kept in the page (not display:none) so frames keep decoding. -->
+  <video id="video" playsinline preload="metadata" class="hidden-video"></video>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>
