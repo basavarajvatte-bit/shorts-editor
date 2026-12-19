@@ -1573,10 +1573,74 @@ showTime(0, true);
 updatePlayButton();
 runDeviceCheck(deviceList);
 
+// --- offline banner ----------------------------------------------------
+
+const appBanner = $('appBanner');
+const appBannerText = $('appBannerText');
+const appBannerAction = $('appBannerAction');
+const appBannerClose = $('appBannerClose');
+
+let bannerAction = null;
+
+function hideBanner() {
+  appBanner.hidden = true;
+  bannerAction = null;
+}
+
+// Show the bottom banner. `action` is optional: a label and what to do.
+function showBanner(message, actionLabel, action, closable = true) {
+  appBannerText.textContent = message;
+  appBannerAction.textContent = actionLabel || 'OK';
+  appBannerAction.hidden = !actionLabel;
+  appBannerClose.hidden = !closable;
+  bannerAction = action || null;
+  appBanner.hidden = false;
+}
+
+appBannerAction.addEventListener('click', () => {
+  const action = bannerAction;
+  hideBanner();
+  if (action) action();
+});
+
+appBannerClose.addEventListener('click', () => {
+  hideBanner();
+});
+
+// --- service worker ----------------------------------------------------
+
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
+  window.addEventListener('load', async () => {
+    try {
+      const registration = await navigator.serviceWorker.register('./sw.js');
+
+      // An update that is already waiting for us.
+      if (registration.waiting && navigator.serviceWorker.controller) {
+        showUpdateBanner();
+      }
+
+      registration.addEventListener('updatefound', () => {
+        const worker = registration.installing;
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state !== 'installed') return;
+          if (navigator.serviceWorker.controller) {
+            // A new version replaced an old one: offer to reload.
+            showUpdateBanner();
+          } else {
+            // First install: the app now works without a connection.
+            showBanner('Offline ready. The app now works without internet.', 'OK', null);
+          }
+        });
+      });
+    } catch (err) {
       console.warn('Service worker did not register:', err);
-    });
+    }
+  });
+}
+
+function showUpdateBanner() {
+  showBanner('Update available.', 'Reload', () => {
+    window.location.reload();
   });
 }
