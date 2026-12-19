@@ -1628,8 +1628,8 @@ if ('serviceWorker' in navigator) {
             // A new version replaced an old one: offer to reload.
             showUpdateBanner();
           } else {
-            // First install: the app now works without a connection.
-            showBanner('Offline ready. The app now works without internet.', 'OK', null);
+            // First install: the app opens without a connection.
+            showBanner('App ready. It opens without internet.', 'OK', null);
           }
         });
       });

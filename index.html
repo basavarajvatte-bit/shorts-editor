@@ -14,8 +14,15 @@
 <body>
   <header class="topbar">
     <h1>Shorts Editor</h1>
-    <span class="badge">Phase 6</span>
+    <span class="badge">Phase 7</span>
   </header>
+
+  <!-- Banner under the header: "app ready" and "update available". -->
+  <div class="app-banner" id="appBanner" hidden>
+    <span class="app-banner-text" id="appBannerText">App ready</span>
+    <button id="appBannerAction" class="btn small primary" type="button">Reload</button>
+    <button id="appBannerClose" class="btn small" type="button" aria-label="Dismiss">Close</button>
+  </div>
 
   <main class="main">
     <!-- 9:16 preview. Canvas is 1080x1920 inside, CSS makes it fit the phone.
@@ -335,15 +342,8 @@
     </section>
   </main>
 
-  <!-- Small banner for "Offline ready" and "Update available". -->
-  <div class="app-banner" id="appBanner" hidden>
-    <span class="app-banner-text" id="appBannerText">Offline ready</span>
-    <button id="appBannerAction" class="btn small primary" type="button">Reload</button>
-    <button id="appBannerClose" class="btn small" type="button" aria-label="Dismiss">Close</button>
-  </div>
-
   <footer class="foot">
-    <span id="buildStamp">Phase 6 &middot; build 1</span>
+    <span id="buildStamp">Phase 7 &middot; build 2</span>
   </footer>
 
   <script type="module" src="./js/app.js"></script>

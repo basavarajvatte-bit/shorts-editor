@@ -69,6 +69,10 @@ from huggingface.co (about 40 MB for Tiny, 75 MB for Base) and the browser
 caches them, so later runs work offline. Use Wi-Fi the first time. Hindi and
 Marathi are less accurate on the Tiny model.
 
+Captions work offline only after the first successful Captions run on Wi-Fi:
+the model files are saved by the browser during that run, and from then on the
+phone can make captions with no connection at all.
+
 Captions are drawn with the same code as text overlays, so they appear in the
 preview and in the exported file, and they are never part of the editor UI.
 If you edit the clips after generating, the panel warns you that the timing may

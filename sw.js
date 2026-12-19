@@ -2,13 +2,15 @@
 //
 // Two caches on purpose:
 //   APP_CACHE     small files, wiped and refilled on every version bump
-//   VENDOR_CACHE  the big library files, filled once and kept across versions
-//                 so a new version never re-downloads the 28 MB .wasm file.
+//   VENDOR_CACHE  the big library files, saved the first time the Captions
+//                 worker asks for them and kept across versions, so the
+//                 28 MB .wasm is downloaded once and never again.
 //
+// Install only fetches the small app files, so the first visit is light.
 // Fetch: app files are network-first (new code arrives straight away), the
 // library files are cache-first (they never change for a given version).
 
-const CACHE_VERSION = 'v8';
+const CACHE_VERSION = 'v9';
 const APP_CACHE = 'shorts-editor-app-' + CACHE_VERSION;
 const VENDOR_CACHE = 'shorts-editor-vendor-v1'; // do NOT bump with the app version
 
@@ -33,7 +35,8 @@ const APP_FILES = [
   './icons/icon-maskable-512.png',
 ];
 
-// Large, never-changing files from vendor/. Saved once, then reused.
+// Large, never-changing files from vendor/. NOT downloaded at install time:
+// the first use of Captions pulls them in and they stay in VENDOR_CACHE.
 const VENDOR_FILES = [
   './vendor/transformers.js',
   './vendor/ort-wasm-simd-threaded.jsep.mjs',
@@ -44,23 +47,10 @@ const VENDOR_FILES = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    // 1. The app files for this version, always fresh.
+    // Only the small app files. The big library files are saved on first use
+    // of Captions, so nobody downloads 28 MB just by opening the app.
     const appCache = await caches.open(APP_CACHE);
     await appCache.addAll(APP_FILES);
-
-    // 2. The library files, but only the ones that are not saved yet.
-    const vendorCache = await caches.open(VENDOR_CACHE);
-    await Promise.all(VENDOR_FILES.map(async (file) => {
-      try {
-        const saved = await vendorCache.match(file);
-        if (saved) return; // already here from an earlier version
-        const response = await fetch(file, { cache: 'no-store' });
-        if (response && response.ok) await vendorCache.put(file, response);
-      } catch (err) {
-        // Offline or the file is missing: the page will fetch it when needed.
-      }
-    }));
-
     await self.skipWaiting();
   })());
 });
