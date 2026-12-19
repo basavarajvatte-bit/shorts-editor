@@ -1,5 +1,7 @@
 // player.js - plays the timeline. There is one hidden <video> per source, and
-// only the active one plays. Frames are drawn on the preview canvas.
+// only the active one plays. Frames and text overlays are drawn on the canvas.
+
+import { drawOverlays, drawSelection } from './overlayRenderer.js';
 
 const FIT = 'fit';
 const FILL = 'fill';
@@ -14,32 +16,30 @@ export function createPlayer(canvas, project, handlers = {}) {
   let activeVideo = null;
   let activeSourceId = null;
   let activeSegmentId = null;
-  let hasFrame = false;      // true once a real frame is on the canvas
+  let hasFrame = false;      // true once a real video frame is on the canvas
+  let selectedOverlayId = null;
+
+  // Offscreen copy of the last video frame, so the text can be redrawn on top
+  // without waiting for the video again.
+  const frameCanvas = document.createElement('canvas');
+  frameCanvas.width = canvas.width;
+  frameCanvas.height = canvas.height;
+  const frameCtx = frameCanvas.getContext('2d');
   let loopId = 0;
   let frameHandle = null;
   let rafHandle = null;
 
   // --- drawing ---------------------------------------------------------
 
-  function draw() {
+  // Puts the current video frame on the offscreen canvas (fit or fill).
+  function drawVideoFrame(target) {
     const video = activeVideo;
-    const ready = !!video && video.readyState >= 2 && video.videoWidth && video.videoHeight;
-
-    // While a new frame is being prepared, keep the old picture on screen
-    // instead of flashing black at every segment change.
-    if (!ready) {
-      if (!hasFrame) {
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      }
-      return;
-    }
-
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
     const vw = video.videoWidth;
     const vh = video.videoHeight;
+
+    target.fillStyle = '#000';
+    target.fillRect(0, 0, canvas.width, canvas.height);
+    if (!vw || !vh) return;
 
     // Fit = whole frame with black bars. Fill = cover the canvas, centre crop.
     const scale = mode === FIT
@@ -48,8 +48,40 @@ export function createPlayer(canvas, project, handlers = {}) {
 
     const dw = vw * scale;
     const dh = vh * scale;
-    ctx.drawImage(video, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
-    hasFrame = true;
+    target.drawImage(video, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+  }
+
+  function draw() {
+    const video = activeVideo;
+    const ready = !!video && video.readyState >= 2 && video.videoWidth && video.videoHeight;
+
+    if (ready) {
+      drawVideoFrame(frameCtx);
+      hasFrame = true;
+    }
+
+    // While a new frame is being prepared the last one stays on screen, so the
+    // preview does not flash black at every segment change.
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (hasFrame) ctx.drawImage(frameCanvas, 0, 0);
+
+    // Text goes on top of the video, at the current timeline time.
+    const time = currentTime();
+    drawOverlays(ctx, project.getOverlays(), time, canvas.width, canvas.height);
+
+    // The dashed box is drawn here only, never inside drawOverlays.
+    if (selectedOverlayId) {
+      const selected = project.getOverlays().find((o) => o.id === selectedOverlayId);
+      if (selected && selected.start <= time && time < selected.end) {
+        drawSelection(ctx, selected, canvas.width, canvas.height);
+      }
+    }
+  }
+
+  function setSelectedOverlay(overlayId) {
+    selectedOverlayId = overlayId;
+    draw();
   }
 
   // Draw again once the browser has the frame ready (after a load or a seek).
@@ -437,6 +469,7 @@ export function createPlayer(canvas, project, handlers = {}) {
     isPlaying,
     getMode: () => mode,
     setMode,
+    setSelectedOverlay,
     draw,
     refresh: draw,
   };

@@ -2,7 +2,13 @@
 // Run with: node tests/project.test.mjs
 
 import assert from 'node:assert/strict';
-import { createProject, MIN_SEGMENT, MAX_SOURCES } from '../js/project.js';
+import {
+  createProject,
+  MIN_SEGMENT,
+  MIN_OVERLAY,
+  MAX_SOURCES,
+  FAMILIES,
+} from '../js/project.js';
 
 let count = 0;
 
@@ -264,6 +270,202 @@ test('totalDuration adds every segment', () => {
   project.addSegment(source.id);
   project.addSegment(source.id);
   assert.equal(round(project.totalDuration()), 7.5);
+});
+
+// --- text overlays -----------------------------------------------------
+
+function projectWithText() {
+  const { project, source, segment } = projectWithClip(10);
+  const overlay = project.addOverlay(2);
+  assert.ok(overlay, 'overlay should be added');
+  return { project, source, segment, overlay };
+}
+
+test('addOverlay uses the defaults and the given start', () => {
+  const { overlay } = projectWithText();
+  assert.equal(overlay.text, 'Your text');
+  assert.equal(overlay.start, 2);
+  assert.equal(overlay.end, 5);            // 3 s default
+  assert.equal(overlay.x, 0.5);
+  assert.equal(overlay.y, 0.5);
+  assert.equal(overlay.size, 72);
+  assert.equal(overlay.color, '#ffffff');
+  assert.equal(overlay.family, 'sans-serif');
+  assert.equal(overlay.bold, false);
+  assert.equal(overlay.italic, false);
+  assert.equal(overlay.outline, true);
+  assert.equal(overlay.box, false);
+});
+
+test('addOverlay clamps the end to the timeline end', () => {
+  const { project } = projectWithClip(4);
+  const overlay = project.addOverlay(3);   // 3 + 3 s would pass the 4 s end
+  assert.equal(overlay.start, 3);
+  assert.equal(overlay.end, 4);
+});
+
+test('addOverlay keeps at least MIN_OVERLAY at the very end', () => {
+  const { project } = projectWithClip(4);
+  const overlay = project.addOverlay(4);   // right at the end
+  assert.equal(round(overlay.end - overlay.start), MIN_OVERLAY);
+  assert.equal(round(overlay.end), 4);
+  assert.equal(round(overlay.start), 3.5);
+});
+
+test('addOverlay needs a timeline', () => {
+  const project = createProject();
+  assert.equal(project.addOverlay(0), false);
+});
+
+test('updateOverlay changes fields and clamps the size', () => {
+  const { project, overlay } = projectWithText();
+  assert.equal(project.updateOverlay(overlay.id, { text: '\u0928\u092e\u0938\u094d\u0924\u0947 Hello' }), true);
+  assert.equal(project.getOverlays()[0].text, '\u0928\u092e\u0938\u094d\u0924\u0947 Hello');
+
+  project.updateOverlay(overlay.id, { size: 5 });
+  assert.equal(project.getOverlays()[0].size, 24);
+  project.updateOverlay(overlay.id, { size: 900 });
+  assert.equal(project.getOverlays()[0].size, 200);
+
+  project.updateOverlay(overlay.id, { color: '#f00' });
+  assert.equal(project.getOverlays()[0].color, '#ff0000');
+
+  project.updateOverlay(overlay.id, { family: 'serif' });
+  assert.equal(project.getOverlays()[0].family, 'serif');
+  project.updateOverlay(overlay.id, { family: 'comic' });
+  assert.equal(project.getOverlays()[0].family, 'serif'); // bad value ignored
+
+  project.updateOverlay(overlay.id, { bold: true, italic: true, outline: false, box: true });
+  const changed = project.getOverlays()[0];
+  assert.equal(changed.bold, true);
+  assert.equal(changed.italic, true);
+  assert.equal(changed.outline, false);
+  assert.equal(changed.box, true);
+
+  project.updateOverlay(overlay.id, { x: 2, y: -1 });
+  assert.equal(project.getOverlays()[0].x, 1);
+  assert.equal(project.getOverlays()[0].y, 0);
+
+  assert.equal(project.updateOverlay('missing', { text: 'x' }), false);
+});
+
+test('updateOverlay refuses a shorter-than-minimum range', () => {
+  const { project, overlay } = projectWithText();
+  assert.equal(project.updateOverlay(overlay.id, { start: 4.8 }), false); // 0.2 s left
+  assert.equal(project.updateOverlay(overlay.id, { end: 2.2 }), false);   // 0.2 s long
+  assert.equal(project.getOverlays()[0].start, 2);
+  assert.equal(project.getOverlays()[0].end, 5);
+  // exactly MIN_OVERLAY is fine
+  assert.equal(project.updateOverlay(overlay.id, { end: 2.5 }), true);
+  assert.equal(round(project.getOverlays()[0].end - project.getOverlays()[0].start), MIN_OVERLAY);
+});
+
+test('deleteOverlay removes only that overlay', () => {
+  const { project, overlay } = projectWithText();
+  const second = project.addOverlay(6);
+  assert.equal(project.getOverlays().length, 2);
+  assert.equal(project.deleteOverlay(overlay.id), true);
+  const left = project.getOverlays();
+  assert.equal(left.length, 1);
+  assert.equal(left[0].id, second.id);
+  assert.equal(project.deleteOverlay('missing'), false);
+});
+
+test('overlaysAt uses start <= time < end', () => {
+  const { project, overlay } = projectWithText(); // 2 .. 5
+  assert.equal(project.overlaysAt(1.9).length, 0);
+  assert.equal(project.overlaysAt(2).length, 1);
+  assert.equal(project.overlaysAt(4.9).length, 1);
+  assert.equal(project.overlaysAt(5).length, 0);
+  assert.equal(project.overlaysAt(2)[0].id, overlay.id);
+});
+
+test('undo covers overlays', () => {
+  const { project, overlay } = projectWithText();
+  project.updateOverlay(overlay.id, { text: 'Changed' });
+  assert.equal(project.getOverlays()[0].text, 'Changed');
+
+  assert.equal(project.undo(), true);
+  assert.equal(project.getOverlays()[0].text, 'Your text');
+
+  // undo the add itself
+  assert.equal(project.undo(), true);
+  assert.equal(project.getOverlays().length, 0);
+});
+
+test('undo covers a deleted overlay', () => {
+  const { project, overlay } = projectWithText();
+  project.deleteOverlay(overlay.id);
+  assert.equal(project.getOverlays().length, 0);
+  assert.equal(project.undo(), true);
+  assert.equal(project.getOverlays().length, 1);
+  assert.equal(project.getOverlays()[0].id, overlay.id);
+});
+
+test('an undo group is one step, not one per change', () => {
+  const { project, overlay } = projectWithText();
+  const before = project.getOverlays()[0].text;
+
+  project.beginUndoGroup();
+  project.updateOverlay(overlay.id, { text: 'H' });
+  project.updateOverlay(overlay.id, { text: 'He' });
+  project.updateOverlay(overlay.id, { text: 'Hel' });
+  project.endUndoGroup();
+
+  assert.equal(project.getOverlays()[0].text, 'Hel');
+  assert.equal(project.undo(), true);
+  assert.equal(project.getOverlays()[0].text, before);   // back to before the session
+  assert.equal(project.getOverlays().length, 1);          // the add was not undone
+});
+
+test('an empty undo group leaves no step behind', () => {
+  const { project } = projectWithText();
+  project.beginUndoGroup();
+  project.endUndoGroup();
+
+  // Two steps exist: adding the clip and adding the text.
+  assert.equal(project.undo(), true);
+  assert.equal(project.getOverlays().length, 0);
+  assert.equal(project.undo(), true);
+  assert.equal(project.getSegments().length, 0);
+  assert.equal(project.canUndo(), false); // the empty group added nothing
+});
+
+test('overlays stay put when the video is edited', () => {
+  const { project, source, segment, overlay } = projectWithText();
+  const before = JSON.stringify(project.getOverlays());
+
+  project.split(segment.id, 4);
+  project.setTrimStart(segment.id, 1);
+  project.setTrimEnd(segment.id, 3);
+  const second = project.addSegment(source.id);
+  project.moveSegment(second.id, -1);
+  project.deleteSegment(second.id);
+
+  assert.equal(JSON.stringify(project.getOverlays()), before);
+});
+
+test('overlays can sit past a shorter timeline and are still listed', () => {
+  const { project, segment, overlay } = projectWithText(); // overlay 2..5, timeline 10 s
+  project.setTrimEnd(segment.id, 3);                       // timeline now 3 s
+  const after = project.getOverlays();
+  assert.equal(after.length, 1);
+  assert.equal(after[0].id, overlay.id);
+  assert.equal(after[0].end, 5);        // not clamped: overlays keep their time
+  assert.equal(project.overlaysAt(2.5).length, 1);
+  assert.equal(project.overlaysAt(4).length, 1); // past the video end, still listed
+});
+
+test('clearAll removes overlays too', () => {
+  const { project } = projectWithText();
+  project.clearAll();
+  assert.equal(project.getOverlays().length, 0);
+  assert.equal(project.getSegments().length, 0);
+  assert.equal(project.canUndo(), false);
+});
+
+test('families list matches the font dropdown', () => {
+  assert.deepEqual(FAMILIES, ['sans-serif', 'serif', 'monospace', 'cursive']);
 });
 
 console.log('\n' + count + ' tests passed');

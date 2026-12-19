@@ -1,7 +1,8 @@
-// timeline.js - the strip of clip blocks under the preview.
-// It draws the segments, shows the playhead, and turns taps and drags into seeks.
+// timeline.js - the strip under the preview: video blocks, text bars and the
+// playhead. Both rows share one time-to-x mapping, so text lines up with video.
 
-const MIN_BLOCK_PX = 48;   // a block is never narrower than this
+const MIN_BLOCK_PX = 48;   // a video block is never narrower than this
+const MIN_BAR_PX = 16;     // a text bar is never narrower than this
 const MIN_PX_PER_SEC = 10;
 const MAX_PX_PER_SEC = 40;
 const EDGE_SCROLL = 48;    // px from the edge where dragging scrolls the strip
@@ -9,18 +10,25 @@ const EDGE_SCROLL = 48;    // px from the edge where dragging scrolls the strip
 // One dark tint per source, so clips from the same file share a colour.
 const TINTS = ['#2b2350', '#1f3a4d', '#3d2a1f', '#233d2a', '#3a2338'];
 
-export function createTimeline({ blocks, playhead, project, onSeek, onSelect }) {
+function shortText(text) {
+  const first = String(text || '').split('\n')[0].trim();
+  if (!first) return 'Text';
+  return first.length > 12 ? first.slice(0, 12) + '\u2026' : first;
+}
+
+export function createTimeline({ blocks, texts, playhead, project, onSeek, onSelect, onSelectOverlay }) {
   const scroller = blocks.closest('.tl-scroll');
 
-  let widths = [];  // px width of each block
-  let lefts = [];   // px where each block starts
-  let starts = [];  // seconds where each block starts
+  let widths = [];  // px width of each video block
+  let lefts = [];   // px where each video block starts
+  let starts = [];  // seconds where each video block starts
   let lastX = 0;
+  let lastTime = 0;   // remembered so a rebuild keeps the playhead in place
   let dragging = false;
 
   // --- drawing ---------------------------------------------------------
 
-  function render(selectedId) {
+  function render(selectedId, selectedOverlayId) {
     const segments = project.getSegments();
     const sources = project.getSources();
     const total = project.totalDuration();
@@ -74,11 +82,36 @@ export function createTimeline({ blocks, playhead, project, onSeek, onSelect }) 
       blocks.append(empty);
     }
 
-    setPlayhead(0);
+    renderTexts(selectedOverlayId);
+    setPlayhead(lastTime);
+  }
+
+  // Text bars use the same mapping as the playhead, so they stay aligned with
+  // the video blocks above even when a block is at its 48px minimum.
+  function renderTexts(selectedOverlayId) {
+    texts.replaceChildren();
+    const overlays = project.getOverlays();
+
+    for (const overlay of overlays) {
+      const x1 = positionOf(overlay.start);
+      const x2 = positionOf(overlay.end);
+
+      const bar = document.createElement('button');
+      bar.type = 'button';
+      bar.className = 'tl-text';
+      bar.dataset.overlayId = overlay.id;
+      bar.style.left = x1 + 'px';
+      bar.style.width = Math.max(MIN_BAR_PX, x2 - x1) + 'px';
+      if (overlay.id === selectedOverlayId) bar.classList.add('selected');
+      bar.textContent = shortText(overlay.text);
+
+      texts.append(bar);
+    }
   }
 
   // --- playhead --------------------------------------------------------
 
+  // Timeline seconds -> px, using the real block widths.
   function positionOf(timelineTime) {
     const segments = project.getSegments();
     if (!segments.length) return 0;
@@ -99,7 +132,26 @@ export function createTimeline({ blocks, playhead, project, onSeek, onSelect }) 
     return 0;
   }
 
+  // px -> timeline seconds (the inverse of positionOf).
+  function timeAtX(x) {
+    const segments = project.getSegments();
+    if (!segments.length) return 0;
+
+    for (let i = 0; i < segments.length; i++) {
+      const end = lefts[i] + widths[i];
+      const isLast = i === segments.length - 1;
+      if (x < end || isLast) {
+        const segment = segments[i];
+        const length = segment.outPoint - segment.inPoint;
+        const ratio = Math.min(Math.max((x - lefts[i]) / widths[i], 0), 1);
+        return starts[i] + ratio * length;
+      }
+    }
+    return 0;
+  }
+
   function setPlayhead(timelineTime) {
+    lastTime = timelineTime;
     if (!widths.length) {
       playhead.hidden = true;
       return;
@@ -125,23 +177,6 @@ export function createTimeline({ blocks, playhead, project, onSeek, onSelect }) 
 
   // --- pointer input ---------------------------------------------------
 
-  function timeAtX(x) {
-    const segments = project.getSegments();
-    if (!segments.length) return 0;
-
-    for (let i = 0; i < segments.length; i++) {
-      const end = lefts[i] + widths[i];
-      const isLast = i === segments.length - 1;
-      if (x < end || isLast) {
-        const segment = segments[i];
-        const length = segment.outPoint - segment.inPoint;
-        const ratio = Math.min(Math.max((x - lefts[i]) / widths[i], 0), 1);
-        return starts[i] + ratio * length;
-      }
-    }
-    return 0;
-  }
-
   function seekToPointer(event) {
     const rect = blocks.getBoundingClientRect();
     if (onSeek) onSeek(timeAtX(event.clientX - rect.left));
@@ -153,7 +188,17 @@ export function createTimeline({ blocks, playhead, project, onSeek, onSelect }) 
       dragging = true;
       scroller.setPointerCapture(event.pointerId);
 
-      // Tapping a block selects it and jumps to its start.
+      // Tapping a text bar selects it and jumps to its start.
+      const textBar = event.target.closest('.tl-text');
+      if (textBar && onSelectOverlay) {
+        const overlayId = textBar.dataset.overlayId;
+        const overlay = project.getOverlays().find((o) => o.id === overlayId);
+        onSelectOverlay(overlayId);
+        if (overlay && onSeek) onSeek(overlay.start);
+        return;
+      }
+
+      // Tapping a video block selects it and jumps to its start.
       const block = event.target.closest('.tl-block');
       if (block) {
         const segmentId = block.dataset.segmentId;
@@ -162,6 +207,7 @@ export function createTimeline({ blocks, playhead, project, onSeek, onSelect }) 
         if (index >= 0 && onSeek) onSeek(starts[index]);
         return;
       }
+
       seekToPointer(event);
     });
 
@@ -181,5 +227,5 @@ export function createTimeline({ blocks, playhead, project, onSeek, onSelect }) 
     scroller.addEventListener('pointercancel', stop);
   }
 
-  return { render, setPlayhead, keepPlayheadVisible };
+  return { render, setPlayhead, keepPlayheadVisible, positionOf, timeAtX };
 }

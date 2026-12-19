@@ -14,15 +14,18 @@
 <body>
   <header class="topbar">
     <h1>Shorts Editor</h1>
-    <span class="badge">Phase 2</span>
+    <span class="badge">Phase 3</span>
   </header>
 
   <main class="main">
-    <!-- 9:16 preview. Canvas is 1080x1920 inside, CSS makes it fit the phone. -->
-    <section class="stage">
-      <canvas id="preview" width="1080" height="1920" aria-label="Video preview"></canvas>
-      <p class="hint" id="emptyHint">Tap <strong>Add clip</strong> to start.</p>
-    </section>
+    <!-- 9:16 preview. Canvas is 1080x1920 inside, CSS makes it fit the phone.
+         It stays stuck to the top while the controls scroll under it. -->
+    <div class="stage-wrap">
+      <section class="stage">
+        <canvas id="preview" width="1080" height="1920" aria-label="Video preview"></canvas>
+        <p class="hint" id="emptyHint">Tap <strong>Add clip</strong> to start.</p>
+      </section>
+    </div>
 
     <section class="controls">
       <div class="row">
@@ -34,11 +37,12 @@
       <p class="time" id="timeLabel">0:00 / 0:00</p>
     </section>
 
-    <!-- Timeline: blocks in a scrollable strip, with the playhead on top. -->
+    <!-- Timeline: video blocks and text bars in one scrollable strip. -->
     <section class="timeline">
       <div class="tl-scroll" id="tlScroll">
         <div class="tl-track">
           <div class="tl-blocks" id="tlBlocks"></div>
+          <div class="tl-texts" id="tlTexts"></div>
           <div class="tl-playhead" id="tlPlayhead" hidden></div>
         </div>
       </div>
@@ -48,6 +52,9 @@
     <section class="controls">
       <div class="row">
         <button id="addClipBtn" class="btn primary" type="button">Add clip</button>
+        <button id="addTextBtn" class="btn primary" type="button" disabled>Add text</button>
+      </div>
+      <div class="row">
         <button id="splitBtn" class="btn small" type="button" disabled>Split</button>
         <button id="trimStartBtn" class="btn small" type="button" disabled>Trim start</button>
         <button id="trimEndBtn" class="btn small" type="button" disabled>Trim end</button>
@@ -63,6 +70,63 @@
       <input id="fileInput" type="file" accept="video/*" hidden>
     </section>
 
+    <!-- Text edit panel: shown only while a text overlay is selected. -->
+    <section class="text-panel" id="textPanel" hidden>
+      <label class="field">
+        <span class="field-label">Text</span>
+        <textarea id="textInput" rows="2" placeholder="Your text"></textarea>
+      </label>
+
+      <div class="row">
+        <label class="field grow">
+          <span class="field-label">Font</span>
+          <select id="fontSelect">
+            <option value="sans-serif">Sans</option>
+            <option value="serif">Serif</option>
+            <option value="monospace">Mono</option>
+            <option value="cursive">Handwriting</option>
+          </select>
+        </label>
+        <label class="field grow">
+          <span class="field-label">Colour</span>
+          <input type="color" id="colorInput" value="#ffffff">
+        </label>
+      </div>
+
+      <div class="swatches" id="swatches">
+        <button class="swatch" type="button" data-color="#ffffff" style="--swatch:#ffffff" aria-label="White"></button>
+        <button class="swatch" type="button" data-color="#ffd60a" style="--swatch:#ffd60a" aria-label="Yellow"></button>
+        <button class="swatch" type="button" data-color="#ff3b30" style="--swatch:#ff3b30" aria-label="Red"></button>
+        <button class="swatch" type="button" data-color="#34c759" style="--swatch:#34c759" aria-label="Green"></button>
+        <button class="swatch" type="button" data-color="#32d0e0" style="--swatch:#32d0e0" aria-label="Cyan"></button>
+        <button class="swatch" type="button" data-color="#000000" style="--swatch:#000000" aria-label="Black"></button>
+      </div>
+
+      <label class="field">
+        <span class="field-label">Size <output id="sizeOut">72</output></span>
+        <input type="range" id="sizeInput" min="24" max="200" step="1" value="72">
+      </label>
+
+      <div class="row">
+        <button id="boldBtn" class="btn small toggle" type="button" aria-pressed="false">Bold</button>
+        <button id="italicBtn" class="btn small toggle" type="button" aria-pressed="false">Italic</button>
+        <button id="outlineBtn" class="btn small toggle" type="button" aria-pressed="true">Outline</button>
+        <button id="boxBtn" class="btn small toggle" type="button" aria-pressed="false">Box</button>
+      </div>
+
+      <div class="row">
+        <button id="setStartBtn" class="btn small" type="button">Set start here</button>
+        <button id="setEndBtn" class="btn small" type="button">Set end here</button>
+      </div>
+
+      <p class="range-label" id="rangeLabel">Shows from 0:03.0 to 0:06.0</p>
+
+      <div class="row">
+        <button id="centerBtn" class="btn small" type="button">Center</button>
+        <button id="deleteTextBtn" class="btn small danger" type="button">Delete text</button>
+      </div>
+    </section>
+
     <section class="card">
       <h2>Device check</h2>
       <ul class="checks" id="deviceList"></ul>
@@ -71,7 +135,7 @@
   </main>
 
   <footer class="foot">
-    <span id="buildStamp">Phase 2 &middot; build 1</span>
+    <span id="buildStamp">Phase 3 &middot; build 1</span>
   </footer>
 
   <script type="module" src="./js/app.js"></script>

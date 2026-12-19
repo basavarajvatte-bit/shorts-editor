@@ -1,14 +1,16 @@
-// app.js - startup: wires the buttons, the timeline and the player together,
-// runs the device check and registers the service worker.
+// app.js - startup: wires the buttons, the timeline, the text panel and the
+// player together, runs the device check and registers the service worker.
 
-import { createProject, MAX_SOURCES, MIN_SEGMENT } from './project.js';
+import { createProject, MAX_SOURCES, MIN_SEGMENT, MIN_OVERLAY } from './project.js';
 import { createPlayer } from './player.js';
 import { createTimeline } from './timeline.js';
+import { overlayBox } from './overlayRenderer.js';
 import { runDeviceCheck } from './deviceCheck.js';
 
 const $ = (id) => document.getElementById(id);
 
 const canvas = $('preview');
+const ctx = canvas.getContext('2d');
 const playBtn = $('playBtn');
 const fitBtn = $('fitBtn');
 const seek = $('seek');
@@ -18,6 +20,7 @@ const toastEl = $('toast');
 const fileInput = $('fileInput');
 const deviceList = $('deviceList');
 const addClipBtn = $('addClipBtn');
+const addTextBtn = $('addTextBtn');
 const splitBtn = $('splitBtn');
 const trimStartBtn = $('trimStartBtn');
 const trimEndBtn = $('trimEndBtn');
@@ -27,14 +30,33 @@ const moveRightBtn = $('moveRightBtn');
 const undoBtn = $('undoBtn');
 const clearBtn = $('clearBtn');
 
+const textPanel = $('textPanel');
+const textInput = $('textInput');
+const fontSelect = $('fontSelect');
+const colorInput = $('colorInput');
+const sizeInput = $('sizeInput');
+const sizeOut = $('sizeOut');
+const boldBtn = $('boldBtn');
+const italicBtn = $('italicBtn');
+const outlineBtn = $('outlineBtn');
+const boxBtn = $('boxBtn');
+const setStartBtn = $('setStartBtn');
+const setEndBtn = $('setEndBtn');
+const rangeLabel = $('rangeLabel');
+const centerBtn = $('centerBtn');
+const deleteTextBtn = $('deleteTextBtn');
+const swatches = $('swatches');
+
 const project = createProject();
 
-let selectedId = null;   // clip selected on the timeline
-let playheadT = 0;       // playhead position in timeline seconds
+let selectedId = null;          // selected video segment
+let selectedOverlayId = null;   // selected text overlay
+let playheadT = 0;              // playhead position in timeline seconds
 let lastSeekAt = 0;
 let lastUiAt = 0;
 let busy = false;
 let toastTimer = null;
+let drag = null;
 
 const player = createPlayer(canvas, project, {
   onFrame: (t) => showTime(t),
@@ -45,14 +67,16 @@ const player = createPlayer(canvas, project, {
 
 const timeline = createTimeline({
   blocks: $('tlBlocks'),
+  texts: $('tlTexts'),
   playhead: $('tlPlayhead'),
   project,
   onSeek: (t) => seekTo(t),
   onSelect: (id) => {
     selectedId = id;
-    timeline.render(selectedId);
+    timeline.render(selectedId, selectedOverlayId);
     updateButtons();
   },
+  onSelectOverlay: (id) => selectOverlay(id),
 });
 
 // --- small helpers -----------------------------------------------------
@@ -70,11 +94,24 @@ function formatTime(seconds) {
   return m + ':' + String(s).padStart(2, '0');
 }
 
+// 3.4 -> "0:03.4", used by the "Shows from ... to ..." line
+function formatSeconds(seconds) {
+  const value = Math.max(0, Number(seconds) || 0);
+  const m = Math.floor(value / 60);
+  const s = value - m * 60;
+  return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
+}
+
 function showToast(message) {
   toastEl.textContent = message;
   toastEl.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toastEl.hidden = true; }, 3000);
+}
+
+function currentOverlay() {
+  if (!selectedOverlayId) return null;
+  return project.getOverlays().find((o) => o.id === selectedOverlayId) || null;
 }
 
 // --- showing the playhead ---------------------------------------------
@@ -105,7 +142,8 @@ function updatePlayButton() {
   playBtn.textContent = player.isPlaying() ? 'Pause' : 'Play';
 }
 
-// The clip the buttons act on: the selected one, else the one under the playhead.
+// The video clip the buttons act on: the selected one, else the one under the
+// playhead.
 function targetSegment() {
   const segments = project.getSegments();
   if (!segments.length) return null;
@@ -126,6 +164,7 @@ function updateButtons() {
 
   playBtn.disabled = empty;
   seek.disabled = empty;
+  addTextBtn.disabled = empty;
 
   let canSplit = false;
   let canTrimStart = false;
@@ -147,19 +186,26 @@ function updateButtons() {
   moveLeftBtn.disabled = !segment || index <= 0;
   moveRightBtn.disabled = !segment || index < 0 || index >= segments.length - 1;
   undoBtn.disabled = !project.canUndo();
-  clearBtn.disabled = empty && project.getSources().length === 0;
+  clearBtn.disabled = empty && project.getSources().length === 0 && !project.getOverlays().length;
 }
 
-// Redraw everything that depends on the segment list.
+// Redraw everything that depends on the project.
 function refreshAll() {
   const segments = project.getSegments();
   if (selectedId && !segments.some((s) => s.id === selectedId)) selectedId = null;
+  if (selectedOverlayId && !project.getOverlays().some((o) => o.id === selectedOverlayId)) {
+    selectedOverlayId = null;
+  }
 
   const total = project.totalDuration();
   if (playheadT > total) playheadT = total;
 
-  timeline.render(selectedId);
+  timeline.render(selectedId, selectedOverlayId);
+  // render() rebuilds the strip, so put the playhead back where it belongs.
+  timeline.setPlayhead(playheadT);
   updateButtons();
+  renderPanel();
+  player.setSelectedOverlay(selectedOverlayId);
   emptyHint.hidden = segments.length > 0;
   timeLabel.textContent = formatTime(playheadT) + ' / ' + formatTime(total);
   seek.value = total > 0 ? String(Math.round((playheadT / total) * 1000)) : '0';
@@ -182,6 +228,232 @@ function seekTo(t) {
   showTime(clamped, true);
   updateButtons();
 }
+
+// --- text overlays -----------------------------------------------------
+
+function selectOverlay(overlayId) {
+  selectedOverlayId = overlayId;
+  canvas.classList.toggle('can-drag', !!overlayId);
+  player.setSelectedOverlay(overlayId);
+  timeline.render(selectedId, selectedOverlayId);
+  renderPanel();
+  updateButtons();
+}
+
+// Fill the edit panel from the selected overlay.
+function renderPanel() {
+  const overlay = currentOverlay();
+  if (!overlay) {
+    textPanel.hidden = true;
+    return;
+  }
+
+  textPanel.hidden = false;
+
+  // Do not fight the keyboard while the user is typing.
+  if (document.activeElement !== textInput) textInput.value = overlay.text;
+
+  fontSelect.value = overlay.family;
+  colorInput.value = overlay.color;
+  sizeInput.value = String(overlay.size);
+  sizeOut.textContent = String(overlay.size);
+  boldBtn.setAttribute('aria-pressed', overlay.bold ? 'true' : 'false');
+  italicBtn.setAttribute('aria-pressed', overlay.italic ? 'true' : 'false');
+  outlineBtn.setAttribute('aria-pressed', overlay.outline ? 'true' : 'false');
+  boxBtn.setAttribute('aria-pressed', overlay.box ? 'true' : 'false');
+  rangeLabel.textContent = 'Shows from ' + formatSeconds(overlay.start)
+    + ' to ' + formatSeconds(overlay.end);
+}
+
+// Redraw after a change to the selected overlay.
+function afterOverlayChange() {
+  timeline.render(selectedId, selectedOverlayId);
+  renderPanel();
+  updateButtons();
+  player.refresh();
+}
+
+addTextBtn.addEventListener('click', () => {
+  if (!project.getSegments().length) {
+    showToast('Add a clip first.');
+    return;
+  }
+  const overlay = project.addOverlay(playheadT);
+  if (!overlay) {
+    showToast('Could not add text here.');
+    return;
+  }
+  selectedOverlayId = overlay.id;
+  refreshAll();
+  selectOverlay(overlay.id);
+  player.refresh();
+});
+
+// Typing is one undo step per editing session.
+textInput.addEventListener('focus', () => {
+  project.beginUndoGroup();
+  // The on-screen keyboard covers the panel: bring it back into view.
+  setTimeout(() => {
+    textPanel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, 300);
+});
+
+textInput.addEventListener('input', () => {
+  if (!currentOverlay()) return;
+  project.updateOverlay(selectedOverlayId, { text: textInput.value });
+  afterOverlayChange();
+});
+
+textInput.addEventListener('blur', () => {
+  project.endUndoGroup();
+});
+
+fontSelect.addEventListener('change', () => {
+  if (!currentOverlay()) return;
+  project.updateOverlay(selectedOverlayId, { family: fontSelect.value });
+  afterOverlayChange();
+});
+
+// Dragging a slider or the colour picker is also one undo step.
+colorInput.addEventListener('input', () => {
+  if (!currentOverlay()) return;
+  project.beginUndoGroup();
+  project.updateOverlay(selectedOverlayId, { color: colorInput.value });
+  afterOverlayChange();
+});
+
+colorInput.addEventListener('change', () => {
+  project.endUndoGroup();
+});
+
+sizeInput.addEventListener('input', () => {
+  if (!currentOverlay()) return;
+  project.beginUndoGroup();
+  project.updateOverlay(selectedOverlayId, { size: Number(sizeInput.value) });
+  afterOverlayChange();
+});
+
+sizeInput.addEventListener('change', () => {
+  project.endUndoGroup();
+});
+
+swatches.addEventListener('click', (event) => {
+  const button = event.target.closest('.swatch');
+  if (!button || !currentOverlay()) return;
+  const color = button.dataset.color;
+  project.updateOverlay(selectedOverlayId, { color });
+  colorInput.value = color;
+  afterOverlayChange();
+});
+
+boldBtn.addEventListener('click', () => {
+  const overlay = currentOverlay();
+  if (!overlay) return;
+  project.updateOverlay(selectedOverlayId, { bold: !overlay.bold });
+  afterOverlayChange();
+});
+
+italicBtn.addEventListener('click', () => {
+  const overlay = currentOverlay();
+  if (!overlay) return;
+  project.updateOverlay(selectedOverlayId, { italic: !overlay.italic });
+  afterOverlayChange();
+});
+
+outlineBtn.addEventListener('click', () => {
+  const overlay = currentOverlay();
+  if (!overlay) return;
+  project.updateOverlay(selectedOverlayId, { outline: !overlay.outline });
+  afterOverlayChange();
+});
+
+boxBtn.addEventListener('click', () => {
+  const overlay = currentOverlay();
+  if (!overlay) return;
+  project.updateOverlay(selectedOverlayId, { box: !overlay.box });
+  afterOverlayChange();
+});
+
+setStartBtn.addEventListener('click', () => {
+  if (!currentOverlay()) return;
+  if (!project.updateOverlay(selectedOverlayId, { start: playheadT })) {
+    showToast('Text must be at least 0.5 s long.');
+    return;
+  }
+  afterOverlayChange();
+});
+
+setEndBtn.addEventListener('click', () => {
+  if (!currentOverlay()) return;
+  if (!project.updateOverlay(selectedOverlayId, { end: playheadT })) {
+    showToast('Text must be at least 0.5 s long.');
+    return;
+  }
+  afterOverlayChange();
+});
+
+centerBtn.addEventListener('click', () => {
+  if (!currentOverlay()) return;
+  project.updateOverlay(selectedOverlayId, { x: 0.5, y: 0.5 });
+  afterOverlayChange();
+});
+
+deleteTextBtn.addEventListener('click', () => {
+  if (!currentOverlay()) return;
+  project.deleteOverlay(selectedOverlayId);
+  selectedOverlayId = null;
+  canvas.classList.remove('can-drag');
+  refreshAll();
+  player.refresh();
+});
+
+// --- dragging the text on the preview ----------------------------------
+
+canvas.addEventListener('pointerdown', (event) => {
+  const overlay = currentOverlay();
+  if (!overlay) return;
+  drag = {
+    id: overlay.id,
+    startX: event.clientX,
+    startY: event.clientY,
+    x: overlay.x,
+    y: overlay.y,
+  };
+  canvas.setPointerCapture(event.pointerId);
+  project.beginUndoGroup();
+  event.preventDefault();
+});
+
+canvas.addEventListener('pointermove', (event) => {
+  if (!drag) return;
+  const overlay = project.getOverlays().find((o) => o.id === drag.id);
+  if (!overlay) return;
+
+  const rect = canvas.getBoundingClientRect();
+  const dx = (event.clientX - drag.startX) / rect.width;
+  const dy = (event.clientY - drag.startY) / rect.height;
+
+  // Keep the whole text block inside the canvas.
+  const box = overlayBox(ctx, overlay, canvas.width, canvas.height);
+  const halfW = Math.min(box.width / 2 / canvas.width, 0.5);
+  const halfH = Math.min(box.height / 2 / canvas.height, 0.5);
+  const x = Math.min(Math.max(drag.x + dx, halfW), 1 - halfW);
+  const y = Math.min(Math.max(drag.y + dy, halfH), 1 - halfH);
+
+  project.updateOverlay(drag.id, { x, y });
+  player.refresh();
+});
+
+function endDrag() {
+  if (!drag) return;
+  drag = null;
+  project.endUndoGroup();
+  renderPanel();
+  timeline.render(selectedId, selectedOverlayId);
+}
+
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
 
 // --- adding clips ------------------------------------------------------
 
@@ -326,18 +598,21 @@ undoBtn.addEventListener('click', () => {
     return;
   }
   afterEdit();
+  player.refresh();
 });
 
 clearBtn.addEventListener('click', () => {
-  if (!project.getSegments().length && !project.getSources().length) return;
-  if (!confirm('Remove all clips? This cannot be undone.')) return;
+  if (!project.getSegments().length && !project.getSources().length && !project.getOverlays().length) return;
+  if (!confirm('Remove all clips and text? This cannot be undone.')) return;
 
   player.clear();
   for (const source of project.getSources()) URL.revokeObjectURL(source.url);
   project.clearAll();
 
   selectedId = null;
+  selectedOverlayId = null;
   playheadT = 0;
+  canvas.classList.remove('can-drag');
   refreshAll();
   showTime(0, true);
 });

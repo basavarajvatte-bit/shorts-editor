@@ -1,21 +1,48 @@
-// project.js - the timeline data model. Pure logic only: no DOM, no video
-// elements, so the tests and the Phase 4 exporter can reuse it as is.
+// project.js - the timeline data model: video segments and text overlays.
+// Pure logic only: no DOM, no video elements, so the tests and the Phase 4
+// exporter can reuse it as is.
 
-export const MIN_SEGMENT = 0.2; // seconds, shortest clip piece allowed
-export const MAX_SOURCES = 5;   // most clips you can add at once
+export const MIN_SEGMENT = 0.2;   // seconds, shortest clip piece allowed
+export const MIN_OVERLAY = 0.5;   // seconds, shortest text overlay allowed
+export const MAX_SOURCES = 5;     // most clips you can add at once
+export const DEFAULT_OVERLAY_SIZE = 72;
+export const MIN_OVERLAY_SIZE = 24;
+export const MAX_OVERLAY_SIZE = 200;
+export const FAMILIES = ['sans-serif', 'serif', 'monospace', 'cursive'];
 
-const MAX_HISTORY = 30;         // undo steps kept
-const EPS = 0.0005;             // float safety for time comparisons
+const MAX_HISTORY = 30;           // undo steps kept
+const MAX_TEXT = 300;             // characters in one overlay
+const EPS = 0.0005;               // float safety for time comparisons
 
 let idCounter = 1;
 function makeId(prefix) {
   return prefix + '-' + (idCounter++);
 }
 
+function clamp(value, low, high) {
+  return Math.min(Math.max(value, low), high);
+}
+
+// '#fff' or '#ffffff' -> '#ffffff'; anything else -> null
+function normalizeColor(value) {
+  if (typeof value !== 'string') return null;
+  const hex = value.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(hex)) return hex;
+  if (/^#[0-9a-f]{3}$/.test(hex)) {
+    return '#' + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3];
+  }
+  return null;
+}
+
 export function createProject() {
   const sources = [];   // { id, file, url, duration, width, height }
   const segments = [];  // { id, sourceId, inPoint, outPoint }
-  const history = [];   // snapshots of the segment list, oldest first
+  const overlays = [];  // { id, text, start, end, x, y, size, color, family, bold, italic, outline, box }
+  const history = [];   // snapshots of segments + overlays, oldest first
+
+  // Undo grouping: a burst of changes (typing, dragging a slider) is one step.
+  let grouping = false;
+  let groupSnapshotTaken = false;
 
   // --- helpers ---------------------------------------------------------
 
@@ -37,15 +64,28 @@ export function createProject() {
     return sources.find((s) => s.id === sourceId) || null;
   }
 
-  // A snapshot only holds the segment list. Sources stay alive.
+  function copyOverlay(overlay) {
+    return { ...overlay };
+  }
+
+  // A snapshot holds the segment list and the overlay list. Sources stay alive.
   function pushHistory() {
-    history.push(segments.map((s) => ({ ...s })));
+    if (grouping) {
+      if (groupSnapshotTaken) return;
+      groupSnapshotTaken = true;
+    }
+    history.push({
+      segments: segments.map((s) => ({ ...s })),
+      overlays: overlays.map(copyOverlay),
+    });
     if (history.length > MAX_HISTORY) history.shift();
   }
 
   function restore(snapshot) {
     segments.length = 0;
-    for (const item of snapshot) segments.push({ ...item });
+    for (const item of snapshot.segments) segments.push({ ...item });
+    overlays.length = 0;
+    for (const item of snapshot.overlays) overlays.push(copyOverlay(item));
   }
 
   // --- sources ---------------------------------------------------------
@@ -114,10 +154,9 @@ export function createProject() {
     const segment = segments[index];
     const cut = timelineTime - startOf(index);
     const newIn = segment.inPoint + cut;
-    const length = durationOf(segment);
 
     if (!Number.isFinite(cut)) return false;
-    if (newIn <= segment.inPoint + EPS) return false;          // nothing to cut
+    if (newIn <= segment.inPoint + EPS) return false;               // nothing to cut
     if (segment.outPoint - newIn < MIN_SEGMENT - EPS) return false; // too short
 
     pushHistory();
@@ -132,10 +171,9 @@ export function createProject() {
     const segment = segments[index];
     const cut = timelineTime - startOf(index);
     const newOut = segment.inPoint + cut;
-    const length = durationOf(segment);
 
     if (!Number.isFinite(cut)) return false;
-    if (newOut >= segment.outPoint - EPS) return false;         // nothing to cut
+    if (newOut >= segment.outPoint - EPS) return false;             // nothing to cut
     if (newOut - segment.inPoint < MIN_SEGMENT - EPS) return false; // too short
 
     pushHistory();
@@ -166,11 +204,118 @@ export function createProject() {
     return true;
   }
 
+  // --- overlays --------------------------------------------------------
+
+  // Adds text at a timeline time. The end is clamped to the timeline end.
+  function addOverlay(startTime, defaultDuration = 3) {
+    const total = totalDuration();
+    if (total < MIN_OVERLAY) return false;
+
+    const duration = Math.max(Number(defaultDuration) || 3, MIN_OVERLAY);
+    const start = clamp(Number(startTime) || 0, 0, Math.max(total - MIN_OVERLAY, 0));
+    const end = Math.min(start + duration, total);
+    if (end - start < MIN_OVERLAY - EPS) return false;
+
+    pushHistory();
+    const overlay = {
+      id: makeId('txt'),
+      text: 'Your text',
+      start,
+      end,
+      x: 0.5,
+      y: 0.5,
+      size: DEFAULT_OVERLAY_SIZE,
+      color: '#ffffff',
+      family: 'sans-serif',
+      bold: false,
+      italic: false,
+      outline: true,
+      box: false,
+    };
+    overlays.push(overlay);
+    return copyOverlay(overlay);
+  }
+
+  // Changes any allowed field. Returns false when the change is not allowed.
+  function updateOverlay(overlayId, patch) {
+    const overlay = overlays.find((o) => o.id === overlayId);
+    if (!overlay) return false;
+    if (!patch || typeof patch !== 'object') return false;
+
+    const next = copyOverlay(overlay);
+    let changed = false;
+
+    function set(key, value) {
+      if (next[key] !== value) {
+        next[key] = value;
+        changed = true;
+      }
+    }
+
+    if ('text' in patch) set('text', String(patch.text).slice(0, MAX_TEXT));
+    if ('x' in patch) set('x', clamp(Number(patch.x) || 0, 0, 1));
+    if ('y' in patch) set('y', clamp(Number(patch.y) || 0, 0, 1));
+    if ('size' in patch) {
+      const size = Math.round(Number(patch.size) || DEFAULT_OVERLAY_SIZE);
+      set('size', clamp(size, MIN_OVERLAY_SIZE, MAX_OVERLAY_SIZE));
+    }
+    if ('color' in patch) {
+      const color = normalizeColor(patch.color);
+      if (color) set('color', color);
+    }
+    if ('family' in patch && FAMILIES.includes(patch.family)) set('family', patch.family);
+    for (const key of ['bold', 'italic', 'outline', 'box']) {
+      if (key in patch) set(key, !!patch[key]);
+    }
+    if ('start' in patch) set('start', Math.max(0, Number(patch.start)));
+    if ('end' in patch) set('end', Math.max(0, Number(patch.end)));
+
+    if (!changed) return true;                       // nothing to do, not an error
+    if (!(next.end - next.start >= MIN_OVERLAY - EPS)) return false; // too short
+
+    pushHistory();
+    Object.assign(overlay, next);
+    return true;
+  }
+
+  function deleteOverlay(overlayId) {
+    const index = overlays.findIndex((o) => o.id === overlayId);
+    if (index < 0) return false;
+    pushHistory();
+    overlays.splice(index, 1);
+    return true;
+  }
+
+  function getOverlays() {
+    return overlays.map(copyOverlay);
+  }
+
+  // Every overlay that should be on screen at this timeline time.
+  function overlaysAt(timelineTime) {
+    return overlays
+      .filter((o) => o.start <= timelineTime && timelineTime < o.end)
+      .map(copyOverlay);
+  }
+
   // --- undo ------------------------------------------------------------
+
+  // Start one undo step for a burst of changes (typing, dragging a slider).
+  function beginUndoGroup() {
+    if (grouping) return false;
+    grouping = true;
+    groupSnapshotTaken = false;
+    return true;
+  }
+
+  function endUndoGroup() {
+    grouping = false;
+    groupSnapshotTaken = false;
+  }
 
   function undo() {
     if (!history.length) return false;
-    restore(history.pop());
+    const snapshot = history.pop();
+    restore(snapshot);
     return true;
   }
 
@@ -189,14 +334,14 @@ export function createProject() {
     if (!segments.length) return null;
     const total = totalDuration();
     let t = Number.isFinite(timelineTime) ? timelineTime : 0;
-    t = Math.min(Math.max(t, 0), total);
+    t = clamp(t, 0, total);
 
     let start = 0;
     for (let i = 0; i < segments.length; i++) {
       const length = durationOf(segments[i]);
       const isLast = i === segments.length - 1;
       if (t < start + length || isLast) {
-        const offsetInSegment = Math.min(Math.max(t - start, 0), length);
+        const offsetInSegment = clamp(t - start, 0, length);
         return {
           segment: segments[i],
           index: i,
@@ -221,7 +366,10 @@ export function createProject() {
   function clearAll() {
     sources.length = 0;
     segments.length = 0;
+    overlays.length = 0;
     history.length = 0;
+    grouping = false;
+    groupSnapshotTaken = false;
   }
 
   return {
@@ -237,9 +385,17 @@ export function createProject() {
     deleteSegment,
     moveSegment,
     getSegments: () => segments.map((s) => ({ ...s })),
+    // overlays
+    addOverlay,
+    updateOverlay,
+    deleteOverlay,
+    getOverlays,
+    overlaysAt,
     // undo
     undo,
     canUndo,
+    beginUndoGroup,
+    endUndoGroup,
     // time
     totalDuration,
     segmentAt,
