@@ -1,30 +1,47 @@
-// player.js - owns the <video> element and draws frames to the preview canvas.
-// One file URL at a time: the old one is revoked before a new video loads.
+// player.js - plays the timeline. There is one hidden <video> per source, and
+// only the active one plays. Frames are drawn on the preview canvas.
 
 const FIT = 'fit';
 const FILL = 'fill';
+const END_TOLERANCE = 0.05; // seconds before outPoint to jump to the next segment
 
-export function createPlayer(video, canvas, handlers = {}) {
+export function createPlayer(canvas, project, handlers = {}) {
   const ctx = canvas.getContext('2d');
+  const videos = new Map(); // sourceId -> <video>
+
   let mode = FIT;
-  let objectUrl = null;
-  let looping = false;
+  let playing = false;
+  let activeVideo = null;
+  let activeSourceId = null;
+  let activeSegmentId = null;
+  let hasFrame = false;      // true once a real frame is on the canvas
+  let loopId = 0;
   let frameHandle = null;
   let rafHandle = null;
 
-  function paintBlack() {
+  // --- drawing ---------------------------------------------------------
+
+  function draw() {
+    const video = activeVideo;
+    const ready = !!video && video.readyState >= 2 && video.videoWidth && video.videoHeight;
+
+    // While a new frame is being prepared, keep the old picture on screen
+    // instead of flashing black at every segment change.
+    if (!ready) {
+      if (!hasFrame) {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      return;
+    }
+
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
 
-  // Draw the current frame. Fit = whole video with black bars.
-  // Fill = video covers the canvas, cropped in the centre.
-  function draw() {
-    paintBlack();
     const vw = video.videoWidth;
     const vh = video.videoHeight;
-    if (!vw || !vh) return;
 
+    // Fit = whole frame with black bars. Fill = cover the canvas, centre crop.
     const scale = mode === FIT
       ? Math.min(canvas.width / vw, canvas.height / vh)
       : Math.max(canvas.width / vw, canvas.height / vh);
@@ -32,17 +49,170 @@ export function createPlayer(video, canvas, handlers = {}) {
     const dw = vw * scale;
     const dh = vh * scale;
     ctx.drawImage(video, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+    hasFrame = true;
   }
 
-  // Keep drawing while the video plays. requestVideoFrameCallback is
-  // cheaper and in sync with the video; requestAnimationFrame is the fallback.
+  // Draw again once the browser has the frame ready (after a load or a seek).
+  function drawSoon() {
+    requestAnimationFrame(draw);
+    const video = activeVideo;
+    if (video && typeof video.requestVideoFrameCallback === 'function') {
+      video.requestVideoFrameCallback(() => {
+        if (!playing) draw();
+      });
+    }
+  }
+
+  function setMode(next) {
+    mode = next === FILL ? FILL : FIT;
+    draw();
+  }
+
+  // --- timeline position -----------------------------------------------
+
+  function segmentIndexOf(segmentId) {
+    return project.getSegments().findIndex((s) => s.id === segmentId);
+  }
+
+  // Current playhead position on the whole timeline, in seconds.
+  function currentTime() {
+    const segments = project.getSegments();
+    const index = segmentIndexOf(activeSegmentId);
+    if (index < 0) return 0;
+    const segment = segments[index];
+
+    let sourceTime = segment.inPoint;
+    if (activeVideo) {
+      sourceTime = Math.min(Math.max(activeVideo.currentTime, segment.inPoint), segment.outPoint);
+    }
+    const t = project.timelineTimeOf(segment.id, sourceTime);
+    return t === null ? 0 : t;
+  }
+
+  function isPlaying() {
+    return playing;
+  }
+
+  // --- switching segments ----------------------------------------------
+
+  // Make segment `index` the active one and put its video at inPoint + offset.
+  function activate(index, offset, autoplay) {
+    const segments = project.getSegments();
+    const segment = segments[index];
+    if (!segment) return false;
+
+    const video = videos.get(segment.sourceId);
+    if (!video) return false;
+
+    // Only one video element plays at a time.
+    if (activeVideo && activeVideo !== video && !activeVideo.paused) {
+      activeVideo.pause();
+    }
+
+    activeVideo = video;
+    activeSourceId = segment.sourceId;
+    activeSegmentId = segment.id;
+
+    const target = Math.min(Math.max(segment.inPoint + offset, segment.inPoint), segment.outPoint);
+    seekVideo(video, target, autoplay);
+
+    if (autoplay) startLoop();
+    else {
+      cancelLoop();
+      drawSoon();
+    }
+    return true;
+  }
+
+  function seekVideo(video, time, thenPlay) {
+    const apply = () => {
+      if (Math.abs(video.currentTime - time) > 0.02) video.currentTime = time;
+      if (thenPlay) {
+        const started = video.play();
+        if (started && typeof started.catch === 'function') {
+          started.catch((err) => {
+            // Pausing straight after playing aborts the request: not an error.
+            if (err && err.name === 'AbortError') return;
+            playing = false;
+            cancelLoop();
+            if (handlers.onError) handlers.onError(err);
+          });
+        }
+      }
+    };
+    if (video.readyState >= 1) apply();
+    else video.addEventListener('loadedmetadata', apply, { once: true });
+  }
+
+  // Move to the next segment, or stop at the end of the timeline.
+  function advance() {
+    const segments = project.getSegments();
+    const index = segmentIndexOf(activeSegmentId);
+    if (index < 0) {
+      stopAtEnd();
+      return;
+    }
+    const current = segments[index];
+    const next = index + 1;
+    if (next >= segments.length) {
+      stopAtEnd();
+      return;
+    }
+
+    // A split leaves two pieces of one clip back to back: just keep playing,
+    // the video is already at the right place.
+    const following = segments[next];
+    const contiguous = following.sourceId === current.sourceId
+      && Math.abs(following.inPoint - current.outPoint) < 0.08;
+
+    if (contiguous) {
+      activeSegmentId = following.id;
+      return;
+    }
+
+    activate(next, 0, true);
+  }
+
+  function stopAtEnd() {
+    playing = false;
+    cancelLoop();
+    if (activeVideo && !activeVideo.paused) activeVideo.pause();
+    draw();
+    if (handlers.onState) handlers.onState(false);
+    if (handlers.onFrame) handlers.onFrame(project.totalDuration(), false);
+  }
+
+  // At the end of a segment: same source just seeks on, a new source swaps video.
+  function checkBoundary() {
+    const segments = project.getSegments();
+    const index = segmentIndexOf(activeSegmentId);
+    if (index < 0) {
+      stopAtEnd();
+      return;
+    }
+    const segment = segments[index];
+    const video = activeVideo;
+    if (!video) return;
+    if (video.ended || video.currentTime >= segment.outPoint - END_TOLERANCE) {
+      advance();
+    }
+  }
+
+  // --- the frame loop --------------------------------------------------
+
   function startLoop() {
-    if (looping) return;
-    looping = true;
+    cancelLoop();
+    const id = loopId;
 
     const step = () => {
-      if (!looping) return;
+      if (id !== loopId || !playing) return;
+      checkBoundary();
+      if (id !== loopId) return; // the boundary switched to another video
       draw();
+      if (handlers.onFrame) handlers.onFrame(currentTime(), true);
+
+      const video = activeVideo;
+      if (!video) return;
       if (typeof video.requestVideoFrameCallback === 'function') {
         frameHandle = video.requestVideoFrameCallback(step);
       } else {
@@ -53,87 +223,221 @@ export function createPlayer(video, canvas, handlers = {}) {
     step();
   }
 
-  function stopLoop() {
-    looping = false;
-    if (frameHandle !== null && typeof video.cancelVideoFrameCallback === 'function') {
-      video.cancelVideoFrameCallback(frameHandle);
+  function cancelLoop() {
+    loopId++;
+    if (frameHandle !== null && activeVideo && typeof activeVideo.cancelVideoFrameCallback === 'function') {
+      activeVideo.cancelVideoFrameCallback(frameHandle);
     }
     frameHandle = null;
     if (rafHandle !== null) cancelAnimationFrame(rafHandle);
     rafHandle = null;
+  }
+
+  // --- transport -------------------------------------------------------
+
+  function play() {
+    const segments = project.getSegments();
+    if (!segments.length) return;
+
+    const total = project.totalDuration();
+    let t = currentTime();
+    if (t >= total - 0.01) t = 0; // pressing Play at the very end restarts
+
+    const at = project.segmentAt(t);
+    if (!at) return;
+
+    playing = true;
+    activate(at.index, at.offsetInSegment, true);
+    if (handlers.onState) handlers.onState(true);
+  }
+
+  function pause() {
+    playing = false;
+    cancelLoop();
+    if (activeVideo && !activeVideo.paused) activeVideo.pause();
     draw();
+    if (handlers.onState) handlers.onState(false);
+    if (handlers.onFrame) handlers.onFrame(currentTime(), false);
   }
 
-  function load(file) {
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl = URL.createObjectURL(file);
-    video.src = objectUrl;
-    video.load();
-    paintBlack();
+  function toggle() {
+    if (playing) pause();
+    else play();
   }
 
-  function togglePlay() {
-    if (!video.src) return;
-    if (video.paused) {
-      const playing = video.play();
-      if (playing && typeof playing.catch === 'function') {
-        playing.catch((err) => {
-          // Playback can be blocked by the browser; tell the caller.
-          if (handlers.onError) handlers.onError(err);
+  function seek(timelineTime) {
+    const segments = project.getSegments();
+    if (!segments.length) return;
+
+    const total = project.totalDuration();
+    const clamped = Math.min(Math.max(timelineTime, 0), total);
+    const at = project.segmentAt(clamped);
+    if (!at) return;
+
+    const wasPlaying = playing;
+    if (!wasPlaying) {
+      playing = false;
+      cancelLoop();
+    }
+    activate(at.index, at.offsetInSegment, wasPlaying);
+    if (!wasPlaying) {
+      drawSoon();
+      if (handlers.onFrame) handlers.onFrame(clamped, false);
+    }
+  }
+
+  // --- sources ---------------------------------------------------------
+
+  // Opens a file and reads its duration and size. The <video> is created here,
+  // never in project.js.
+  function prepareSource(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const video = document.createElement('video');
+      video.playsInline = true;
+      video.preload = 'metadata';
+      video.className = 'hidden-video';
+      video.src = url;
+
+      let settled = false;
+
+      function cleanup() {
+        settled = true;
+        video.removeEventListener('loadedmetadata', onMeta);
+        video.removeEventListener('error', onError);
+        clearTimeout(timer);
+      }
+
+      function fail() {
+        if (settled) return;
+        cleanup();
+        video.removeAttribute('src');
+        video.load();
+        video.remove();
+        URL.revokeObjectURL(url);
+        reject(new Error('Could not open this video'));
+      }
+
+      async function onMeta() {
+        if (settled) return;
+        const duration = await readDuration(video);
+        if (settled) return;
+        if (!(duration > 0)) {
+          fail();
+          return;
+        }
+        cleanup();
+        resolve({
+          url,
+          video,
+          duration,
+          width: video.videoWidth,
+          height: video.videoHeight,
         });
       }
-    } else {
-      video.pause();
+
+      function onError() {
+        fail();
+      }
+
+      // A file that never loads should not hang the app.
+      const timer = setTimeout(fail, 15000);
+
+      video.addEventListener('loadedmetadata', onMeta);
+      video.addEventListener('error', onError);
+      document.body.append(video);
+    });
+  }
+
+  // Some files report Infinity until we seek past the end once.
+  function readDuration(video) {
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      return Promise.resolve(video.duration);
     }
+    return new Promise((resolve) => {
+      const done = () => {
+        video.removeEventListener('seeked', done);
+        clearTimeout(timer);
+        const d = Number.isFinite(video.duration) ? video.duration : 0;
+        video.currentTime = 0;
+        resolve(d);
+      };
+      const timer = setTimeout(() => {
+        video.removeEventListener('seeked', done);
+        resolve(0);
+      }, 3000);
+      video.addEventListener('seeked', done);
+      video.currentTime = 1e6;
+    });
   }
 
-  function seekToRatio(ratio) {
-    const d = video.duration;
-    if (!Number.isFinite(d) || d <= 0) return;
-    const t = Math.min(Math.max(ratio, 0), 1) * d;
-    video.currentTime = t;
+  // Start using a source that the project already holds.
+  function register(source, video) {
+    videos.set(source.id, video);
+
+    video.addEventListener('error', () => {
+      if (handlers.onSourceError) handlers.onSourceError(source.id);
+    });
+
+    video.addEventListener('ended', () => {
+      if (playing) advance();
+    });
+
+    video.addEventListener('seeked', () => {
+      if (video === activeVideo && !playing) drawSoon();
+    });
+
+    video.addEventListener('loadeddata', () => {
+      if (video === activeVideo && !playing) drawSoon();
+    });
   }
 
-  function setMode(next) {
-    mode = next === FILL ? FILL : FIT;
+  // Throw away a prepared source that the project refused.
+  function discard(prepared) {
+    if (!prepared) return;
+    if (prepared.video) {
+      prepared.video.removeAttribute('src');
+      prepared.video.load();
+      prepared.video.remove();
+    }
+    URL.revokeObjectURL(prepared.url);
+  }
+
+  // Stop everything and drop all video elements (used by Clear all).
+  function clear() {
+    playing = false;
+    cancelLoop();
+    for (const video of videos.values()) {
+      if (!video.paused) video.pause();
+      video.removeAttribute('src');
+      video.load();
+      video.remove();
+    }
+    videos.clear();
+    activeVideo = null;
+    activeSourceId = null;
+    activeSegmentId = null;
+    hasFrame = false;
     draw();
+    if (handlers.onState) handlers.onState(false);
   }
 
-  function getMode() {
-    return mode;
-  }
+  draw();
 
-  // Draw the frame once the browser actually presents it. On load and on
-  // seek the first draw can land before the frame is decoded (black), so we
-  // also ask for the next presented frame.
-  function drawSoon() {
-    requestAnimationFrame(draw);
-    if (typeof video.requestVideoFrameCallback === 'function') {
-      video.requestVideoFrameCallback(() => {
-        if (!looping) draw();
-      });
-    }
-  }
-
-  video.addEventListener('loadeddata', drawSoon);
-  video.addEventListener('canplay', drawSoon);
-  video.addEventListener('seeked', drawSoon);
-  video.addEventListener('play', startLoop);
-  video.addEventListener('pause', stopLoop);
-
-  // The browser could not open the file: wrong format, or a codec it cannot read.
-  video.addEventListener('error', () => {
-    stopLoop();
-    paintBlack();
-    if (handlers.onLoadError) handlers.onLoadError(video.error);
-  });
-
-  video.addEventListener('ended', () => {
-    stopLoop();
-    if (handlers.onState) handlers.onState();
-  });
-
-  paintBlack();
-
-  return { load, draw, togglePlay, seekToRatio, setMode, getMode, stopLoop };
+  return {
+    prepareSource,
+    register,
+    discard,
+    clear,
+    play,
+    pause,
+    toggle,
+    seek,
+    currentTime,
+    isPlaying,
+    getMode: () => mode,
+    setMode,
+    draw,
+    refresh: draw,
+  };
 }

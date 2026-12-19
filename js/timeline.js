@@ -1,0 +1,185 @@
+// timeline.js - the strip of clip blocks under the preview.
+// It draws the segments, shows the playhead, and turns taps and drags into seeks.
+
+const MIN_BLOCK_PX = 48;   // a block is never narrower than this
+const MIN_PX_PER_SEC = 10;
+const MAX_PX_PER_SEC = 40;
+const EDGE_SCROLL = 48;    // px from the edge where dragging scrolls the strip
+
+// One dark tint per source, so clips from the same file share a colour.
+const TINTS = ['#2b2350', '#1f3a4d', '#3d2a1f', '#233d2a', '#3a2338'];
+
+export function createTimeline({ blocks, playhead, project, onSeek, onSelect }) {
+  const scroller = blocks.closest('.tl-scroll');
+
+  let widths = [];  // px width of each block
+  let lefts = [];   // px where each block starts
+  let starts = [];  // seconds where each block starts
+  let lastX = 0;
+  let dragging = false;
+
+  // --- drawing ---------------------------------------------------------
+
+  function render(selectedId) {
+    const segments = project.getSegments();
+    const sources = project.getSources();
+    const total = project.totalDuration();
+    const boxWidth = scroller ? scroller.clientWidth || 320 : 320;
+
+    // Short timelines stretch to fill the strip, long ones scroll.
+    const pxPerSec = total > 0
+      ? Math.min(MAX_PX_PER_SEC, Math.max(MIN_PX_PER_SEC, boxWidth / total))
+      : MAX_PX_PER_SEC;
+
+    blocks.replaceChildren();
+    widths = [];
+    lefts = [];
+    starts = [];
+
+    let px = 0;
+    let seconds = 0;
+
+    segments.forEach((segment, index) => {
+      const length = segment.outPoint - segment.inPoint;
+      const width = Math.max(MIN_BLOCK_PX, length * pxPerSec);
+
+      const block = document.createElement('button');
+      block.type = 'button';
+      block.className = 'tl-block';
+      block.dataset.segmentId = segment.id;
+      block.style.width = width + 'px';
+
+      const sourceIndex = sources.findIndex((s) => s.id === segment.sourceId);
+      block.style.background = TINTS[Math.max(sourceIndex, 0) % TINTS.length];
+      if (segment.id === selectedId) block.classList.add('selected');
+
+      const label = document.createElement('span');
+      label.className = 'tl-label';
+      label.textContent = (index + 1) + ' \u00b7 ' + length.toFixed(1) + 's';
+      block.append(label);
+
+      blocks.append(block);
+      widths.push(width);
+      lefts.push(px);
+      starts.push(seconds);
+
+      px += width + 4; // 4px gap, matches the CSS
+      seconds += length;
+    });
+
+    if (!segments.length) {
+      const empty = document.createElement('p');
+      empty.className = 'tl-empty';
+      empty.textContent = 'No clips yet';
+      blocks.append(empty);
+    }
+
+    setPlayhead(0);
+  }
+
+  // --- playhead --------------------------------------------------------
+
+  function positionOf(timelineTime) {
+    const segments = project.getSegments();
+    if (!segments.length) return 0;
+
+    for (let i = 0; i < segments.length; i++) {
+      const segment = segments[i];
+      const length = segment.outPoint - segment.inPoint;
+      const end = starts[i] + length;
+      const isLast = i === segments.length - 1;
+
+      if (timelineTime < end || isLast) {
+        const ratio = length > 0
+          ? Math.min(Math.max((timelineTime - starts[i]) / length, 0), 1)
+          : 0;
+        return lefts[i] + ratio * widths[i];
+      }
+    }
+    return 0;
+  }
+
+  function setPlayhead(timelineTime) {
+    if (!widths.length) {
+      playhead.hidden = true;
+      return;
+    }
+    playhead.hidden = false;
+    lastX = positionOf(timelineTime);
+    playhead.style.transform = 'translateX(' + lastX + 'px)';
+  }
+
+  // Keep the playhead on screen while playing or dragging.
+  function keepPlayheadVisible() {
+    if (!scroller || !widths.length) return;
+    const margin = 36;
+    const left = scroller.scrollLeft;
+    const right = left + scroller.clientWidth;
+
+    if (lastX < left + margin) {
+      scroller.scrollLeft = Math.max(0, lastX - margin);
+    } else if (lastX > right - margin) {
+      scroller.scrollLeft = lastX - scroller.clientWidth + margin;
+    }
+  }
+
+  // --- pointer input ---------------------------------------------------
+
+  function timeAtX(x) {
+    const segments = project.getSegments();
+    if (!segments.length) return 0;
+
+    for (let i = 0; i < segments.length; i++) {
+      const end = lefts[i] + widths[i];
+      const isLast = i === segments.length - 1;
+      if (x < end || isLast) {
+        const segment = segments[i];
+        const length = segment.outPoint - segment.inPoint;
+        const ratio = Math.min(Math.max((x - lefts[i]) / widths[i], 0), 1);
+        return starts[i] + ratio * length;
+      }
+    }
+    return 0;
+  }
+
+  function seekToPointer(event) {
+    const rect = blocks.getBoundingClientRect();
+    if (onSeek) onSeek(timeAtX(event.clientX - rect.left));
+  }
+
+  if (scroller) {
+    scroller.addEventListener('pointerdown', (event) => {
+      if (!widths.length) return;
+      dragging = true;
+      scroller.setPointerCapture(event.pointerId);
+
+      // Tapping a block selects it and jumps to its start.
+      const block = event.target.closest('.tl-block');
+      if (block) {
+        const segmentId = block.dataset.segmentId;
+        if (onSelect) onSelect(segmentId);
+        const index = project.getSegments().findIndex((s) => s.id === segmentId);
+        if (index >= 0 && onSeek) onSeek(starts[index]);
+        return;
+      }
+      seekToPointer(event);
+    });
+
+    scroller.addEventListener('pointermove', (event) => {
+      if (!dragging) return;
+
+      // Dragging near an edge scrolls the strip, so long timelines are usable.
+      const view = scroller.getBoundingClientRect();
+      if (event.clientX > view.right - EDGE_SCROLL) scroller.scrollLeft += 8;
+      else if (event.clientX < view.left + EDGE_SCROLL) scroller.scrollLeft -= 8;
+
+      seekToPointer(event);
+    });
+
+    const stop = () => { dragging = false; };
+    scroller.addEventListener('pointerup', stop);
+    scroller.addEventListener('pointercancel', stop);
+  }
+
+  return { render, setPlayhead, keepPlayheadVisible };
+}

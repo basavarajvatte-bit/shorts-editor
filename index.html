@@ -14,26 +14,51 @@
 <body>
   <header class="topbar">
     <h1>Shorts Editor</h1>
-    <span class="badge">Phase 1</span>
+    <span class="badge">Phase 2</span>
   </header>
 
   <main class="main">
     <!-- 9:16 preview. Canvas is 1080x1920 inside, CSS makes it fit the phone. -->
     <section class="stage">
       <canvas id="preview" width="1080" height="1920" aria-label="Video preview"></canvas>
-      <p class="hint" id="emptyHint">Tap <strong>Import video</strong> to start.</p>
+      <p class="hint" id="emptyHint">Tap <strong>Add clip</strong> to start.</p>
     </section>
 
     <section class="controls">
       <div class="row">
-        <button id="importBtn" class="btn primary" type="button">Import video</button>
+        <button id="playBtn" class="btn primary" type="button" disabled>Play</button>
         <button id="fitBtn" class="btn" type="button" aria-pressed="false">Fit</button>
-        <button id="playBtn" class="btn" type="button" disabled>Play</button>
       </div>
-
       <input id="seek" class="seek" type="range" min="0" max="1000" step="1" value="0"
              aria-label="Seek" disabled>
       <p class="time" id="timeLabel">0:00 / 0:00</p>
+    </section>
+
+    <!-- Timeline: blocks in a scrollable strip, with the playhead on top. -->
+    <section class="timeline">
+      <div class="tl-scroll" id="tlScroll">
+        <div class="tl-track">
+          <div class="tl-blocks" id="tlBlocks"></div>
+          <div class="tl-playhead" id="tlPlayhead" hidden></div>
+        </div>
+      </div>
+      <p class="toast" id="toast" role="status" hidden></p>
+    </section>
+
+    <section class="controls">
+      <div class="row">
+        <button id="addClipBtn" class="btn primary" type="button">Add clip</button>
+        <button id="splitBtn" class="btn small" type="button" disabled>Split</button>
+        <button id="trimStartBtn" class="btn small" type="button" disabled>Trim start</button>
+        <button id="trimEndBtn" class="btn small" type="button" disabled>Trim end</button>
+      </div>
+      <div class="row">
+        <button id="deleteBtn" class="btn small" type="button" disabled>Delete</button>
+        <button id="moveLeftBtn" class="btn small" type="button" disabled>Move left</button>
+        <button id="moveRightBtn" class="btn small" type="button" disabled>Move right</button>
+        <button id="undoBtn" class="btn small" type="button" disabled>Undo</button>
+        <button id="clearBtn" class="btn small danger" type="button" disabled>Clear all</button>
+      </div>
 
       <input id="fileInput" type="file" accept="video/*" hidden>
     </section>
@@ -46,11 +71,8 @@
   </main>
 
   <footer class="foot">
-    <span id="buildStamp">Phase 1 &middot; build 2</span>
+    <span id="buildStamp">Phase 2 &middot; build 1</span>
   </footer>
-
-  <!-- Hidden player. Kept in the page (not display:none) so frames keep decoding. -->
-  <video id="video" playsinline preload="metadata" class="hidden-video"></video>
 
   <script type="module" src="./js/app.js"></script>
 </body>

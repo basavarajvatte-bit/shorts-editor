@@ -11,7 +11,7 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 | Phase | What it adds | Status |
 | --- | --- | --- |
 | 1 | Skeleton — import, 9:16 preview, Fit/Fill, play/seek, device check, PWA | Done |
-| 2 | Timeline | Planned |
+| 2 | Timeline — up to 5 clips, segments, split, trim, delete, move, undo | Done |
 | 3 | Text | Planned |
 | 4 | Export | Planned |
 | 5 | Audio | Planned |
@@ -22,7 +22,18 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 
 - `index.html` — page layout
 - `style.css` — dark theme, mobile-first styles
-- `js/app.js` — startup and button wiring
-- `js/player.js` — video element and canvas drawing
+- `js/app.js` — startup, buttons and messages
+- `js/project.js` — timeline data model (pure logic, no DOM)
+- `js/player.js` — one hidden video per clip, timeline playback, canvas drawing
+- `js/timeline.js` — the strip of clip blocks and the playhead
 - `js/deviceCheck.js` — capability check
+- `tests/project.test.mjs` — tests for `js/project.js`
 - `manifest.json`, `sw.js`, `icons/` — installable app (PWA)
+
+## Tests
+
+The data model has plain Node tests, no libraries:
+
+```
+node tests/project.test.mjs
+```

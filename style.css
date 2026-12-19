@@ -11,6 +11,7 @@
   --ok: #35c759;
   --bad: #ff5a5f;
   --wait: #f0b429;
+  --tl-pad: 8px;
 }
 
 * { box-sizing: border-box; }
@@ -60,15 +61,15 @@ body {
 .main {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   flex: 1;
 }
 
 .stage {
   position: relative;
   align-self: center;
-  width: 100%;
-  max-width: 420px;
+  /* 9:16 preview that leaves room for the timeline and buttons. */
+  width: min(100%, calc(44vh * 0.5625));
   border-radius: 14px;
   overflow: hidden;
   background: #000;
@@ -85,10 +86,10 @@ body {
 
 .hint {
   position: absolute;
-  inset: auto 12px 16px 12px;
+  inset: auto 10px 12px 10px;
   margin: 0;
   text-align: center;
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--muted);
   pointer-events: none;
 }
@@ -99,21 +100,19 @@ body {
 .controls {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  max-width: 420px;
-  align-self: center;
 }
 
 .row {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 .btn {
   flex: 1 1 0;
   min-height: 48px;
-  padding: 0 8px;
+  padding: 0 6px;
   font-size: 14.5px;
   font-weight: 600;
   color: var(--text);
@@ -134,12 +133,20 @@ body {
 }
 
 .btn.primary {
-  flex: 1.5 1 0;
   background: var(--accent);
   border-color: var(--accent);
 }
 
 .btn.primary:active { background: #5b4bd6; }
+
+.btn.small { font-size: 12.5px; }
+
+.btn.danger {
+  color: #ffb3b6;
+  border-color: #4a2a2e;
+}
+
+.btn.danger:active { background: #2a1b1e; }
 
 .seek {
   width: 100%;
@@ -160,11 +167,101 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---- timeline ---- */
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tl-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  touch-action: none; /* dragging the strip seeks */
+  -webkit-overflow-scrolling: touch;
+}
+
+.tl-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: var(--tl-pad);
+  height: 76px;
+  width: max-content;
+  min-width: 100%;
+}
+
+.tl-blocks {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+  min-height: 60px;
+}
+
+.tl-block {
+  position: relative;
+  height: 60px;
+  min-height: 60px;
+  padding: 0 6px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tl-block.selected { border-color: #ffffff; }
+
+.tl-label {
+  display: block;
+  line-height: 1.2;
+  padding-top: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tl-empty {
+  margin: 0;
+  align-self: center;
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tl-playhead {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: var(--tl-pad);
+  width: 2px;
+  background: var(--bad);
+  border-radius: 2px;
+  pointer-events: none;
+  transform: translateX(0);
+}
+
+.toast {
+  margin: 0;
+  min-height: 18px;
+  font-size: 13px;
+  color: var(--wait);
+  text-align: center;
+}
+
+.toast[hidden] { display: none; }
+
 /* ---- device check card ---- */
 .card {
   width: 100%;
-  max-width: 420px;
-  align-self: center;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -222,7 +319,7 @@ body {
   padding: 4px 0 2px;
 }
 
-/* ---- hidden video element ---- */
+/* ---- hidden video elements (one per source) ---- */
 .hidden-video {
   position: fixed;
   left: -9999px;
