@@ -717,6 +717,68 @@ a.btn {
   color: var(--muted);
 }
 
+/* ---- in-app dialog (replaces window.confirm) ---- */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.dialog-backdrop[hidden] { display: none; }
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 380px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+}
+
+.dialog-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.dialog-message {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.dialog-message[hidden] { display: none; }
+
+.dialog-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.dialog-actions .btn {
+  flex: 1 1 0;
+  min-height: 48px;
+}
+
+/* Red confirm button for things that delete work. */
+.btn.btn-danger-solid {
+  background: #d9342b;
+  border-color: #d9342b;
+  color: #ffffff;
+}
+
+.btn.btn-danger-solid:active { background: #b92a23; }
+
 /* ---- bottom banner (offline ready / update available) ---- */
 /* Sits under the header and stays in view when the page scrolls. */
 .app-banner {

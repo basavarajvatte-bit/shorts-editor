@@ -32,6 +32,7 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 - `js/timelineAudio.js` — turns the clips into one mono 16 kHz array (pure part)
 - `js/captionBuilder.js` — recognised words into short cues (pure)
 - `js/captionWorker.js` — Whisper in a worker, using the vendored library
+- `js/dialog.js` — the in-app confirm dialog
 - `js/deviceCheck.js` — capability check
 - `tests/project.test.mjs` — tests for `js/project.js`
 - `tests/overlayRenderer.test.mjs` — tests for `js/overlayRenderer.js`

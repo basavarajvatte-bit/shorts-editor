@@ -8,6 +8,7 @@ import { overlayBox } from './overlayRenderer.js';
 import { createExporter, makeFileName, formatBytes, formatDurationText, formatLabel } from './exporter.js';
 import { buildTimelineSamples, decodeSourceToMono, SAMPLE_RATE } from './timelineAudio.js';
 import { buildCues, chunksToWords } from './captionBuilder.js';
+import { showDialog } from './dialog.js';
 import { runDeviceCheck } from './deviceCheck.js';
 
 const $ = (id) => document.getElementById(id);
@@ -761,9 +762,16 @@ undoBtn.addEventListener('click', () => {
   player.refresh();
 });
 
-clearBtn.addEventListener('click', () => {
+clearBtn.addEventListener('click', async () => {
   if (!project.getSegments().length && !project.getSources().length && !project.getOverlays().length) return;
-  if (!confirm('Remove all clips and text? This cannot be undone.')) return;
+
+  const ok = await showDialog({
+    title: 'Clear everything?',
+    message: 'All clips, text, captions and music will be removed. This cannot be undone.',
+    confirmLabel: 'Clear all',
+    danger: true,
+  });
+  if (!ok) return;
 
   player.clear();
   for (const source of project.getSources()) URL.revokeObjectURL(source.url);
@@ -1191,7 +1199,12 @@ async function generateCaptions() {
     const bigFile = project.getSources().some((source) => source.file && source.file.size > 150 * 1024 * 1024);
     if (total > 180 || bigFile) {
       const reason = total > 180 ? 'This video is longer than 3 minutes.' : 'One clip is larger than 150 MB.';
-      if (!confirm(reason + ' Captions may take a long time and use a lot of memory. Continue?')) {
+      const ok = await showDialog({
+        title: 'This may be slow',
+        message: reason + ' Captions can take a long time and use a lot of memory. Continue?',
+        confirmLabel: 'Continue',
+      });
+      if (!ok) {
         stopCaptionWorker();
         return;
       }
@@ -1376,9 +1389,17 @@ presetHighlight.addEventListener('click', () => {
   player.refresh();
 });
 
-removeCaptionsBtn.addEventListener('click', () => {
+removeCaptionsBtn.addEventListener('click', async () => {
   if (!project.getCaptions().cues.length) return;
-  if (!confirm('Remove all captions?')) return;
+
+  const ok = await showDialog({
+    title: 'Remove all captions?',
+    message: 'Every caption cue will be deleted.',
+    confirmLabel: 'Remove',
+    danger: true,
+  });
+  if (!ok) return;
+
   project.clearCaptions();
   renderedCueIds = '';
   refreshAll();
