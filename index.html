@@ -14,7 +14,7 @@
 <body>
   <header class="topbar">
     <h1>Shorts Editor</h1>
-    <span class="badge">Phase 4</span>
+    <span class="badge">Phase 5</span>
   </header>
 
   <main class="main">
@@ -43,6 +43,7 @@
         <div class="tl-track">
           <div class="tl-blocks" id="tlBlocks"></div>
           <div class="tl-texts" id="tlTexts"></div>
+          <div class="tl-audio" id="tlAudio"></div>
           <div class="tl-playhead" id="tlPlayhead" hidden></div>
         </div>
       </div>
@@ -53,6 +54,9 @@
       <div class="row">
         <button id="addClipBtn" class="btn primary" type="button">Add clip</button>
         <button id="addTextBtn" class="btn primary" type="button" disabled>Add text</button>
+      </div>
+      <div class="row">
+        <button id="audioBtn" class="btn" type="button">Audio</button>
         <button id="exportBtn" class="btn" type="button" disabled>Export</button>
       </div>
       <div class="row">
@@ -128,6 +132,60 @@
       </div>
     </section>
 
+    <!-- Audio panel: original sound and background music. -->
+    <section class="audio-panel" id="audioPanel" hidden>
+      <h2>Audio</h2>
+
+      <label class="field">
+        <span class="field-label">Original sound <output id="originalVolOut">100%</output></span>
+        <input type="range" id="originalVolInput" min="0" max="100" step="1" value="100">
+      </label>
+      <div class="row">
+        <button id="muteBtn" class="btn small toggle" type="button" aria-pressed="false">Mute original</button>
+      </div>
+
+      <h3 class="sub">Music</h3>
+      <div class="row">
+        <button id="addMusicBtn" class="btn small primary" type="button">Add music</button>
+        <button id="removeMusicBtn" class="btn small danger" type="button" hidden>Remove music</button>
+      </div>
+      <p class="note" id="musicInfo">No music yet.</p>
+
+      <div id="musicControls" hidden>
+        <label class="field">
+          <span class="field-label">Music volume <output id="musicVolOut">60%</output></span>
+          <input type="range" id="musicVolInput" min="0" max="100" step="1" value="60">
+        </label>
+
+        <label class="field">
+          <span class="field-label">Start from (song position) <output id="musicFromOut">0:00</output></span>
+          <input type="range" id="musicFromInput" min="0" max="1000" step="1" value="0">
+        </label>
+
+        <div class="row">
+          <button id="loopBtn" class="btn small toggle" type="button" aria-pressed="true">Loop</button>
+          <label class="field grow">
+            <span class="field-label">Fade out</span>
+            <select id="fadeSelect">
+              <option value="0">Off</option>
+              <option value="1" selected>1 s</option>
+              <option value="2">2 s</option>
+              <option value="3">3 s</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="row">
+          <button id="startMusicHereBtn" class="btn small" type="button">Start music here</button>
+        </div>
+
+        <p class="note" id="musicStartLabel">Music starts at 0:00</p>
+      </div>
+
+      <p class="audio-error" id="audioError" hidden></p>
+      <input id="musicFileInput" type="file" accept="audio/*" hidden>
+    </section>
+
     <!-- Export panel: quality, progress, and the finished file. -->
     <section class="export-panel" id="exportPanel" hidden>
       <h2>Export video</h2>
@@ -173,7 +231,7 @@
   </main>
 
   <footer class="foot">
-    <span id="buildStamp">Phase 4 &middot; build 1</span>
+    <span id="buildStamp">Phase 5 &middot; build 1</span>
   </footer>
 
   <script type="module" src="./js/app.js"></script>

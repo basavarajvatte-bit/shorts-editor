@@ -38,7 +38,14 @@ export function createProject() {
   const sources = [];   // { id, file, url, duration, width, height }
   const segments = [];  // { id, sourceId, inPoint, outPoint }
   const overlays = [];  // { id, text, start, end, x, y, size, color, family, bold, italic, outline, box }
-  const history = [];   // snapshots of segments + overlays, oldest first
+  const history = [];   // snapshots of segments, overlays and audio, oldest first
+
+  // Audio settings for the whole project.
+  const audio = {
+    originalVolume: 1,
+    originalMuted: false,
+    music: null, // { id, name, url, duration, startAt, fromSecond, volume, loop, fadeOut }
+  };
 
   // Undo grouping: a burst of changes (typing, dragging a slider) is one step.
   let grouping = false;
@@ -77,6 +84,11 @@ export function createProject() {
     history.push({
       segments: segments.map((s) => ({ ...s })),
       overlays: overlays.map(copyOverlay),
+      audio: {
+        originalVolume: audio.originalVolume,
+        originalMuted: audio.originalMuted,
+        music: audio.music ? { ...audio.music } : null,
+      },
     });
     if (history.length > MAX_HISTORY) history.shift();
   }
@@ -86,6 +98,12 @@ export function createProject() {
     for (const item of snapshot.segments) segments.push({ ...item });
     overlays.length = 0;
     for (const item of snapshot.overlays) overlays.push(copyOverlay(item));
+
+    if (snapshot.audio) {
+      audio.originalVolume = snapshot.audio.originalVolume;
+      audio.originalMuted = snapshot.audio.originalMuted;
+      audio.music = snapshot.audio.music ? { ...snapshot.audio.music } : null;
+    }
   }
 
   // --- sources ---------------------------------------------------------
@@ -297,6 +315,104 @@ export function createProject() {
       .map(copyOverlay);
   }
 
+  // --- audio -----------------------------------------------------------
+
+  function copyMusic() {
+    return audio.music ? { ...audio.music } : null;
+  }
+
+  function setOriginalVolume(value) {
+    const next = clamp(Number(value), 0, 1);
+    if (!Number.isFinite(next)) return false;
+    if (next === audio.originalVolume) return true;
+    pushHistory();
+    audio.originalVolume = next;
+    return true;
+  }
+
+  function setOriginalMuted(muted) {
+    const next = !!muted;
+    if (next === audio.originalMuted) return true;
+    pushHistory();
+    audio.originalMuted = next;
+    return true;
+  }
+
+  // A new music file replaces the old one. Its URL stays alive until Clear all.
+  function setMusic(info) {
+    if (!info || !info.url) return false;
+    const duration = Number(info.duration) || 0;
+    if (!(duration > 0.5)) return false;
+
+    pushHistory();
+    audio.music = {
+      id: makeId('mus'),
+      name: String(info.name || 'Music'),
+      url: info.url,
+      duration,
+      startAt: 0,
+      fromSecond: 0,
+      volume: 0.6,
+      loop: true,
+      fadeOut: 1,
+    };
+    return copyMusic();
+  }
+
+  function updateMusic(patch) {
+    const music = audio.music;
+    if (!music || !patch || typeof patch !== 'object') return false;
+
+    const next = { ...music };
+    let changed = false;
+    const set = (key, value) => {
+      if (next[key] !== value) {
+        next[key] = value;
+        changed = true;
+      }
+    };
+
+    if ('startAt' in patch) {
+      const value = Number(patch.startAt);
+      if (!Number.isFinite(value)) return false;
+      set('startAt', clamp(value, 0, Math.max(0, totalDuration())));
+    }
+    if ('fromSecond' in patch) {
+      const value = Number(patch.fromSecond);
+      if (!Number.isFinite(value)) return false;
+      set('fromSecond', clamp(value, 0, Math.max(0, music.duration - 0.5)));
+    }
+    if ('volume' in patch) {
+      const value = Number(patch.volume);
+      if (Number.isFinite(value)) set('volume', clamp(value, 0, 1));
+    }
+    if ('loop' in patch) set('loop', !!patch.loop);
+    if ('fadeOut' in patch) {
+      const value = Number(patch.fadeOut);
+      if (value === 0 || value === 1 || value === 2 || value === 3) set('fadeOut', value);
+    }
+
+    if (!changed) return true;
+    pushHistory();
+    Object.assign(music, next);
+    return true;
+  }
+
+  function removeMusic() {
+    if (!audio.music) return false;
+    pushHistory();
+    audio.music = null;
+    return true;
+  }
+
+  function getAudio() {
+    return {
+      originalVolume: audio.originalVolume,
+      originalMuted: audio.originalMuted,
+      music: copyMusic(),
+    };
+  }
+
   // --- undo ------------------------------------------------------------
 
   // Start one undo step for a burst of changes (typing, dragging a slider).
@@ -368,6 +484,9 @@ export function createProject() {
     segments.length = 0;
     overlays.length = 0;
     history.length = 0;
+    audio.originalVolume = 1;
+    audio.originalMuted = false;
+    audio.music = null;
     grouping = false;
     groupSnapshotTaken = false;
   }
@@ -391,6 +510,13 @@ export function createProject() {
     deleteOverlay,
     getOverlays,
     overlaysAt,
+    // audio
+    setOriginalVolume,
+    setOriginalMuted,
+    setMusic,
+    updateMusic,
+    removeMusic,
+    getAudio,
     // undo
     undo,
     canUndo,

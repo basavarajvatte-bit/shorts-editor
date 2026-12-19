@@ -2,6 +2,7 @@
 // only the active one plays. Frames and text overlays are drawn on the canvas.
 
 import { drawOverlays, drawSelection } from './overlayRenderer.js';
+import { musicGainAt, musicPositionAt, originalGain } from './audioMix.js';
 
 const FIT = 'fit';
 const FILL = 'fill';
@@ -22,9 +23,11 @@ export function createPlayer(canvas, project, handlers = {}) {
   let sinkRaf = null;
   let lastSinkAt = 0;
 
-  // Web Audio graph: every clip plays through the speaker gain node and into
-  // the recorder destination at the same time.
+  // Web Audio graph: every clip plays through its own original-sound gain and
+  // the music through its own gain, all into the speaker and the recorder.
   let audio = null;
+  let musicEl = null;
+  let musicGain = null;
 
   // Offscreen copy of the last video frame, so the text can be redrawn on top
   // without waiting for the video again.
@@ -84,6 +87,9 @@ export function createPlayer(canvas, project, handlers = {}) {
         drawSelection(ctx, selected, canvas.width, canvas.height);
       }
     }
+
+    // Music position and fade are kept in step with the timeline every frame.
+    syncMusic(time);
 
     // While exporting, every frame also goes to the clean canvas.
     if (exportSink) drawCleanFrame(exportSink);
@@ -167,23 +173,133 @@ export function createPlayer(canvas, project, handlers = {}) {
 
     const recorderDest = ctx.createMediaStreamDestination();
 
-    audio = { ctx, speaker, recorderDest, attached: new Set() };
+    audio = { ctx, speaker, recorderDest, attached: new Set(), originals: new Map() };
     return audio;
   }
 
-  // Called once per clip: the element feeds the speaker and the recorder.
+  // Called once per clip: element -> original gain -> speaker + recorder.
   function attachAudio(sourceId, video) {
     const graph = ensureAudio();
     if (!graph) return;
     if (graph.attached.has(sourceId)) return;
     try {
       const node = graph.ctx.createMediaElementSource(video);
-      node.connect(graph.speaker);
-      node.connect(graph.recorderDest);
+      const gain = graph.ctx.createGain();
+      const settings = project.getAudio();
+      gain.gain.value = originalGain(settings.originalVolume, settings.originalMuted);
+      node.connect(gain);
+      gain.connect(graph.speaker);
+      gain.connect(graph.recorderDest);
       graph.attached.add(sourceId);
+      graph.originals.set(sourceId, gain);
     } catch (err) {
       // Already attached to another context: nothing to do.
     }
+  }
+
+  // Volume and mute of the clips themselves, applied straight away.
+  function setOriginalAudio(volume, muted) {
+    if (!audio) return;
+    const value = originalGain(volume, muted);
+    for (const gain of audio.originals.values()) gain.gain.value = value;
+  }
+
+  // The hidden music element, connected once into its own gain node.
+  function ensureMusicElement() {
+    if (musicEl) return musicEl;
+    const graph = ensureAudio();
+    if (!graph) return null;
+
+    musicEl = document.createElement('audio');
+    musicEl.preload = 'auto';
+    musicEl.className = 'hidden-video';
+    document.body.append(musicEl);
+
+    try {
+      const node = graph.ctx.createMediaElementSource(musicEl);
+      musicGain = graph.ctx.createGain();
+      musicGain.gain.value = 0;
+      node.connect(musicGain);
+      musicGain.connect(graph.speaker);
+      musicGain.connect(graph.recorderDest);
+    } catch (err) {
+      musicGain = null;
+    }
+    return musicEl;
+  }
+
+  function setMusicSource(url) {
+    if (!url) {
+      if (musicEl) {
+        musicEl.pause();
+        musicEl.removeAttribute('src');
+        musicEl.load();
+        musicEl.dataset.url = '';
+      }
+      if (musicGain) musicGain.gain.value = 0;
+      return;
+    }
+
+    const element = ensureMusicElement();
+    if (!element) return;
+    if (element.dataset.url === url) return;
+
+    element.dataset.url = url;
+    element.src = url;
+    element.load();
+  }
+
+  // Keep the music at the right place and the right volume for this moment.
+  function syncMusic(time) {
+    if (!musicGain || !musicEl) return;
+
+    const settings = project.getAudio().music;
+    if (!settings) {
+      musicGain.gain.value = 0;
+      if (!musicEl.paused) musicEl.pause();
+      return;
+    }
+
+    const total = project.totalDuration();
+    const gain = musicGainAt(time, total, settings.volume, settings.fadeOut);
+    musicGain.gain.value = gain;
+
+    const position = musicPositionAt(
+      time,
+      settings.startAt,
+      settings.fromSecond,
+      settings.duration,
+      settings.loop
+    );
+
+    // Silent while paused, and while outside the music's own range.
+    const shouldPlay = playing && position.active && gain > 0.0005;
+
+    if (!shouldPlay) {
+      if (!musicEl.paused) musicEl.pause();
+      if (position.active && Math.abs(musicEl.currentTime - position.filePosition) > 0.3) {
+        musicEl.currentTime = position.filePosition;
+      }
+      return;
+    }
+
+    if (musicEl.paused) {
+      if (Math.abs(musicEl.currentTime - position.filePosition) > 0.3) {
+        musicEl.currentTime = position.filePosition;
+      }
+      const started = musicEl.play();
+      if (started && typeof started.catch === 'function') started.catch(() => {});
+    } else if (Math.abs(musicEl.currentTime - position.filePosition) > 0.35) {
+      // Drifted (or the song looped): jump back in line.
+      musicEl.currentTime = position.filePosition;
+    }
+  }
+
+  // Called by the app after the audio settings change.
+  function applyAudioSettings() {
+    const settings = project.getAudio();
+    setOriginalAudio(settings.originalVolume, settings.originalMuted);
+    syncMusic(currentTime());
   }
 
   function resumeAudio() {
@@ -602,6 +718,9 @@ export function createPlayer(canvas, project, handlers = {}) {
     resumeAudio,
     setSpeakerMuted,
     getRecorderAudioStream,
+    setOriginalAudio,
+    setMusicSource,
+    applyAudioSettings,
     draw,
     refresh: draw,
   };

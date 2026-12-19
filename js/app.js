@@ -48,6 +48,26 @@ const centerBtn = $('centerBtn');
 const deleteTextBtn = $('deleteTextBtn');
 const swatches = $('swatches');
 
+const audioBtn = $('audioBtn');
+const audioPanel = $('audioPanel');
+const originalVolInput = $('originalVolInput');
+const originalVolOut = $('originalVolOut');
+const muteBtn = $('muteBtn');
+const addMusicBtn = $('addMusicBtn');
+const removeMusicBtn = $('removeMusicBtn');
+const musicInfo = $('musicInfo');
+const musicControls = $('musicControls');
+const musicVolInput = $('musicVolInput');
+const musicVolOut = $('musicVolOut');
+const musicFromInput = $('musicFromInput');
+const musicFromOut = $('musicFromOut');
+const loopBtn = $('loopBtn');
+const fadeSelect = $('fadeSelect');
+const startMusicHereBtn = $('startMusicHereBtn');
+const musicStartLabel = $('musicStartLabel');
+const audioError = $('audioError');
+const musicFileInput = $('musicFileInput');
+
 const exportBtn = $('exportBtn');
 const exportPanel = $('exportPanel');
 const exportSetup = $('exportSetup');
@@ -82,6 +102,8 @@ let exporting = false;      // true while recording
 let quality = 'high';       // 'high' 1080x1920 or 'light' 720x1280
 let blobUrl = null;         // current download URL
 let lastFile = null;        // last exported file, for sharing
+let audioOpen = false;      // the Audio panel is collapsible
+const musicUrls = new Set(); // every music file URL this session, revoked on Clear all
 
 const player = createPlayer(canvas, project, {
   onFrame: (t) => showTime(t),
@@ -93,6 +115,7 @@ const player = createPlayer(canvas, project, {
 const timeline = createTimeline({
   blocks: $('tlBlocks'),
   texts: $('tlTexts'),
+  audio: $('tlAudio'),
   playhead: $('tlPlayhead'),
   project,
   onSeek: (t) => seekTo(t),
@@ -102,6 +125,7 @@ const timeline = createTimeline({
     updateButtons();
   },
   onSelectOverlay: (id) => selectOverlay(id),
+  onSelectMusic: () => openAudioPanel(),
 });
 
 const exporter = createExporter({
@@ -245,9 +269,22 @@ function updateButtons() {
     clearBtn.disabled = true;
     exportBtn.disabled = true;
     fitBtn.disabled = true;
+    audioBtn.disabled = true;
+    setAudioControlsDisabled(true);
   } else {
     fitBtn.disabled = false;
     addClipBtn.disabled = false;
+    audioBtn.disabled = false;
+    setAudioControlsDisabled(false);
+  }
+}
+
+function setAudioControlsDisabled(disabled) {
+  for (const control of [
+    originalVolInput, muteBtn, addMusicBtn, removeMusicBtn,
+    musicVolInput, musicFromInput, loopBtn, fadeSelect, startMusicHereBtn,
+  ]) {
+    control.disabled = disabled;
   }
 }
 
@@ -267,6 +304,7 @@ function refreshAll() {
   timeline.setPlayhead(playheadT);
   updateButtons();
   renderPanel();
+  syncAudio();
   player.setSelectedOverlay(selectedOverlayId);
   emptyHint.hidden = segments.length > 0;
   timeLabel.textContent = formatTime(playheadT) + ' / ' + formatTime(total);
@@ -670,6 +708,9 @@ clearBtn.addEventListener('click', () => {
 
   player.clear();
   for (const source of project.getSources()) URL.revokeObjectURL(source.url);
+  player.setMusicSource(null);
+  for (const url of musicUrls) URL.revokeObjectURL(url);
+  musicUrls.clear();
   project.clearAll();
 
   selectedId = null;
@@ -680,6 +721,224 @@ clearBtn.addEventListener('click', () => {
   showTime(0, true);
 });
 
+
+
+// --- audio panel -------------------------------------------------------
+
+function openAudioPanel() {
+  audioOpen = true;
+  audioPanel.hidden = false;
+  player.resumeAudio();
+  renderAudioPanel();
+  audioPanel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+function closeAudioPanel() {
+  audioOpen = false;
+  audioPanel.hidden = true;
+  audioError.hidden = true;
+}
+
+function toggleAudioPanel() {
+  if (audioOpen) closeAudioPanel();
+  else openAudioPanel();
+}
+
+// Show the settings the project holds right now.
+function renderAudioPanel() {
+  const settings = project.getAudio();
+  const music = settings.music;
+
+  originalVolOut.textContent = Math.round(settings.originalVolume * 100) + '%';
+  if (document.activeElement !== originalVolInput) {
+    originalVolInput.value = String(Math.round(settings.originalVolume * 100));
+  }
+  muteBtn.setAttribute('aria-pressed', settings.originalMuted ? 'true' : 'false');
+  muteBtn.textContent = settings.originalMuted ? 'Original muted' : 'Mute original';
+
+  removeMusicBtn.hidden = !music;
+  musicControls.hidden = !music;
+
+  if (!music) {
+    musicInfo.textContent = 'No music yet. Add a song from your phone.';
+    return;
+  }
+
+  musicInfo.textContent = music.name + ' \u00b7 ' + formatSeconds(music.duration);
+
+  musicVolOut.textContent = Math.round(music.volume * 100) + '%';
+  if (document.activeElement !== musicVolInput) {
+    musicVolInput.value = String(Math.round(music.volume * 100));
+  }
+
+  const maxFrom = Math.max(0, music.duration - 0.5);
+  if (document.activeElement !== musicFromInput) {
+    musicFromInput.value = maxFrom > 0
+      ? String(Math.round((music.fromSecond / maxFrom) * 1000))
+      : '0';
+  }
+  musicFromOut.textContent = formatSeconds(music.fromSecond);
+
+  loopBtn.setAttribute('aria-pressed', music.loop ? 'true' : 'false');
+  fadeSelect.value = String(music.fadeOut);
+  musicStartLabel.textContent = 'Music starts at ' + formatSeconds(music.startAt);
+}
+
+// Push the audio settings into the player (gains, music file, position).
+function syncAudio() {
+  const settings = project.getAudio();
+  player.setOriginalAudio(settings.originalVolume, settings.originalMuted);
+  player.setMusicSource(settings.music ? settings.music.url : null);
+  player.applyAudioSettings();
+  renderAudioPanel();
+}
+
+audioBtn.addEventListener('click', () => {
+  toggleAudioPanel();
+});
+
+originalVolInput.addEventListener('input', () => {
+  project.beginUndoGroup();
+  project.setOriginalVolume(Number(originalVolInput.value) / 100);
+  player.applyAudioSettings();
+  renderAudioPanel();
+});
+
+originalVolInput.addEventListener('change', () => {
+  project.endUndoGroup();
+});
+
+muteBtn.addEventListener('click', () => {
+  const settings = project.getAudio();
+  project.setOriginalMuted(!settings.originalMuted);
+  player.applyAudioSettings();
+  renderAudioPanel();
+});
+
+addMusicBtn.addEventListener('click', () => {
+  player.resumeAudio();
+  musicFileInput.click();
+});
+
+// Reads the length of the chosen song before it is added.
+function loadMusicFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const element = new Audio();
+    element.preload = 'metadata';
+    let settled = false;
+
+    const timer = setTimeout(() => fail('timeout'), 15000);
+
+    function cleanup() {
+      settled = true;
+      clearTimeout(timer);
+      element.removeEventListener('loadedmetadata', done);
+      element.removeEventListener('error', fail);
+    }
+
+    function done() {
+      if (settled) return;
+      cleanup();
+      const duration = Number.isFinite(element.duration) ? element.duration : 0;
+      if (!(duration > 0.5)) {
+        URL.revokeObjectURL(url);
+        reject(new Error('too short'));
+        return;
+      }
+      resolve({ url, duration, name: file.name });
+    }
+
+    function fail() {
+      if (settled) return;
+      cleanup();
+      URL.revokeObjectURL(url);
+      reject(new Error('could not open'));
+    }
+
+    element.addEventListener('loadedmetadata', done);
+    element.addEventListener('error', fail);
+    element.src = url;
+  });
+}
+
+musicFileInput.addEventListener('change', async () => {
+  const file = musicFileInput.files && musicFileInput.files[0];
+  musicFileInput.value = '';
+  if (!file) return;
+
+  audioError.hidden = true;
+  try {
+    const loaded = await loadMusicFile(file);
+    musicUrls.add(loaded.url);
+    const added = project.setMusic({ name: loaded.name, url: loaded.url, duration: loaded.duration });
+    if (!added) {
+      showAudioError('That song is too short to use.');
+      return;
+    }
+    refreshAll();
+    player.applyAudioSettings();
+  } catch (err) {
+    // The old music stays as it was.
+    showAudioError('This audio file could not be opened. Try an MP3 or M4A file.');
+  }
+});
+
+function showAudioError(message) {
+  audioError.textContent = message;
+  audioError.hidden = false;
+}
+
+removeMusicBtn.addEventListener('click', () => {
+  if (!project.getAudio().music) return;
+  project.removeMusic();
+  refreshAll();
+});
+
+musicVolInput.addEventListener('input', () => {
+  project.beginUndoGroup();
+  project.updateMusic({ volume: Number(musicVolInput.value) / 100 });
+  player.applyAudioSettings();
+  renderAudioPanel();
+});
+
+musicVolInput.addEventListener('change', () => {
+  project.endUndoGroup();
+});
+
+musicFromInput.addEventListener('input', () => {
+  const music = project.getAudio().music;
+  if (!music) return;
+  const maxFrom = Math.max(0, music.duration - 0.5);
+  project.beginUndoGroup();
+  project.updateMusic({ fromSecond: (Number(musicFromInput.value) / 1000) * maxFrom });
+  player.applyAudioSettings();
+  renderAudioPanel();
+});
+
+musicFromInput.addEventListener('change', () => {
+  project.endUndoGroup();
+});
+
+loopBtn.addEventListener('click', () => {
+  const music = project.getAudio().music;
+  if (!music) return;
+  project.updateMusic({ loop: !music.loop });
+  player.applyAudioSettings();
+  renderAudioPanel();
+});
+
+fadeSelect.addEventListener('change', () => {
+  project.updateMusic({ fadeOut: Number(fadeSelect.value) });
+  player.applyAudioSettings();
+  renderAudioPanel();
+});
+
+startMusicHereBtn.addEventListener('click', () => {
+  if (!project.getAudio().music) return;
+  project.updateMusic({ startAt: playheadT });
+  refreshAll();
+});
 
 // --- export ------------------------------------------------------------
 

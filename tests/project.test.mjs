@@ -468,4 +468,177 @@ test('families list matches the font dropdown', () => {
   assert.deepEqual(FAMILIES, ['sans-serif', 'serif', 'monospace', 'cursive']);
 });
 
+// --- audio settings ----------------------------------------------------
+
+function projectWithMusic(duration = 10) {
+  const { project, source, segment } = projectWithClip(duration);
+  const music = project.setMusic({ name: 'song.mp3', url: 'blob:music', duration: 20 });
+  assert.ok(music, 'music should be added');
+  return { project, source, segment, music };
+}
+
+test('audio starts with full original sound and no music', () => {
+  const project = createProject();
+  const audio = project.getAudio();
+  assert.equal(audio.originalVolume, 1);
+  assert.equal(audio.originalMuted, false);
+  assert.equal(audio.music, null);
+});
+
+test('setOriginalVolume clamps to 0..1', () => {
+  const { project } = projectWithClip(5);
+  project.setOriginalVolume(0.4);
+  assert.equal(project.getAudio().originalVolume, 0.4);
+  project.setOriginalVolume(3);
+  assert.equal(project.getAudio().originalVolume, 1);
+  project.setOriginalVolume(-2);
+  assert.equal(project.getAudio().originalVolume, 0);
+  assert.equal(project.setOriginalVolume('nope'), false);
+});
+
+test('setOriginalMuted toggles the mute flag', () => {
+  const { project } = projectWithClip(5);
+  project.setOriginalMuted(true);
+  assert.equal(project.getAudio().originalMuted, true);
+  project.setOriginalMuted(false);
+  assert.equal(project.getAudio().originalMuted, false);
+});
+
+test('setMusic fills in the defaults', () => {
+  const { project, music } = projectWithMusic();
+  assert.equal(music.name, 'song.mp3');
+  assert.equal(music.url, 'blob:music');
+  assert.equal(music.duration, 20);
+  assert.equal(music.startAt, 0);
+  assert.equal(music.fromSecond, 0);
+  assert.equal(music.volume, 0.6);
+  assert.equal(music.loop, true);
+  assert.equal(music.fadeOut, 1);
+  assert.ok(music.id);
+});
+
+test('setMusic refuses a missing or too short file', () => {
+  const { project } = projectWithClip(5);
+  assert.equal(project.setMusic(null), false);
+  assert.equal(project.setMusic({ name: 'x', url: 'blob:x', duration: 0.2 }), false);
+  assert.equal(project.getAudio().music, null);
+});
+
+test('a new music file replaces the old one', () => {
+  const { project, music } = projectWithMusic();
+  const second = project.setMusic({ name: 'other.mp3', url: 'blob:other', duration: 12 });
+  assert.notEqual(second.id, music.id);
+  assert.equal(project.getAudio().music.name, 'other.mp3');
+});
+
+test('updateMusic clamps startAt, fromSecond, volume and fadeOut', () => {
+  const { project, music } = projectWithMusic(); // 20 s song, 10 s timeline
+
+  project.updateMusic({ startAt: 99 });
+  assert.equal(project.getAudio().music.startAt, 10);   // timeline length
+  project.updateMusic({ startAt: -3 });
+  assert.equal(project.getAudio().music.startAt, 0);
+
+  project.updateMusic({ fromSecond: 19.9 });
+  assert.equal(round(project.getAudio().music.fromSecond), 19.5); // duration - 0.5
+  project.updateMusic({ fromSecond: -1 });
+  assert.equal(project.getAudio().music.fromSecond, 0);
+
+  project.updateMusic({ volume: 2 });
+  assert.equal(project.getAudio().music.volume, 1);
+  project.updateMusic({ volume: -1 });
+  assert.equal(project.getAudio().music.volume, 0);
+
+  project.updateMusic({ fadeOut: 2 });
+  assert.equal(project.getAudio().music.fadeOut, 2);
+  project.updateMusic({ fadeOut: 5 });                  // not allowed, ignored
+  assert.equal(project.getAudio().music.fadeOut, 2);
+
+  project.updateMusic({ loop: false });
+  assert.equal(project.getAudio().music.loop, false);
+});
+
+test('updateMusic needs music and a patch', () => {
+  const { project } = projectWithClip(5);
+  assert.equal(project.updateMusic({ volume: 0.5 }), false);
+  const withMusic = projectWithMusic().project;
+  assert.equal(withMusic.updateMusic(null), false);
+  assert.equal(withMusic.updateMusic({}), true); // nothing to change, not an error
+});
+
+test('removeMusic clears the music but not the original sound', () => {
+  const { project } = projectWithMusic();
+  project.setOriginalVolume(0.3);
+  assert.equal(project.removeMusic(), true);
+  assert.equal(project.getAudio().music, null);
+  assert.equal(project.getAudio().originalVolume, 0.3);
+  assert.equal(project.removeMusic(), false);
+});
+
+test('undo covers the original sound settings', () => {
+  const { project } = projectWithClip(5);
+  project.setOriginalVolume(0.2);
+  assert.equal(project.getAudio().originalVolume, 0.2);
+  assert.equal(project.undo(), true);
+  assert.equal(project.getAudio().originalVolume, 1);
+});
+
+test('undo brings removed music back', () => {
+  const { project } = projectWithMusic();
+  project.removeMusic();
+  assert.equal(project.getAudio().music, null);
+  assert.equal(project.undo(), true);
+  const back = project.getAudio().music;
+  assert.ok(back, 'music should be back');
+  assert.equal(back.url, 'blob:music');
+});
+
+test('undo removes a freshly added song', () => {
+  const { project } = projectWithClip(5);
+  project.setMusic({ name: 'a.mp3', url: 'blob:a', duration: 10 });
+  assert.ok(project.getAudio().music);
+  assert.equal(project.undo(), true);
+  assert.equal(project.getAudio().music, null);
+});
+
+test('undo covers music settings changes', () => {
+  const { project } = projectWithMusic();
+  project.updateMusic({ volume: 0.1, fadeOut: 3 });
+  assert.equal(project.getAudio().music.volume, 0.1);
+  assert.equal(project.undo(), true);
+  assert.equal(project.getAudio().music.volume, 0.6);
+  assert.equal(project.getAudio().music.fadeOut, 1);
+});
+
+test('a slider drag is one undo step for audio', () => {
+  const { project } = projectWithMusic();
+  project.beginUndoGroup();
+  project.updateMusic({ volume: 0.5 });
+  project.updateMusic({ volume: 0.4 });
+  project.updateMusic({ volume: 0.3 });
+  project.endUndoGroup();
+  assert.equal(project.getAudio().music.volume, 0.3);
+  assert.equal(project.undo(), true);
+  assert.equal(project.getAudio().music.volume, 0.6);
+});
+
+test('clearAll resets the audio settings', () => {
+  const { project } = projectWithMusic();
+  project.setOriginalVolume(0.2);
+  project.setOriginalMuted(true);
+  project.clearAll();
+  const audio = project.getAudio();
+  assert.equal(audio.originalVolume, 1);
+  assert.equal(audio.originalMuted, false);
+  assert.equal(audio.music, null);
+  assert.equal(project.canUndo(), false);
+});
+
+test('the audio copy does not leak the inner music object', () => {
+  const { project } = projectWithMusic();
+  const audio = project.getAudio();
+  audio.music.volume = 0.01;
+  assert.equal(project.getAudio().music.volume, 0.6);
+});
+
 console.log('\n' + count + ' tests passed');

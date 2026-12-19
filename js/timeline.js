@@ -16,7 +16,7 @@ function shortText(text) {
   return first.length > 12 ? first.slice(0, 12) + '\u2026' : first;
 }
 
-export function createTimeline({ blocks, texts, playhead, project, onSeek, onSelect, onSelectOverlay }) {
+export function createTimeline({ blocks, texts, audio, playhead, project, onSeek, onSelect, onSelectOverlay, onSelectMusic }) {
   const scroller = blocks.closest('.tl-scroll');
 
   let widths = [];  // px width of each video block
@@ -83,6 +83,7 @@ export function createTimeline({ blocks, texts, playhead, project, onSeek, onSel
     }
 
     renderTexts(selectedOverlayId);
+    renderMusic();
     setPlayhead(lastTime);
   }
 
@@ -107,6 +108,33 @@ export function createTimeline({ blocks, texts, playhead, project, onSeek, onSel
 
       texts.append(bar);
     }
+  }
+
+  // The music bar runs from startAt to the end of the timeline.
+  function renderMusic() {
+    if (!audio) return;
+    audio.replaceChildren();
+
+    const music = project.getAudio().music;
+    const total = project.totalDuration();
+    if (!music || !(total > 0)) return;
+
+    const x1 = positionOf(music.startAt);
+    const x2 = positionOf(total);
+
+    const bar = document.createElement('button');
+    bar.type = 'button';
+    bar.className = 'tl-music';
+    bar.dataset.music = '1';
+    bar.style.left = x1 + 'px';
+    bar.style.width = Math.max(28, x2 - x1) + 'px';
+    bar.textContent = shortName(music.name);
+    audio.append(bar);
+  }
+
+  function shortName(name) {
+    const text = String(name || 'Music').trim();
+    return text.length > 16 ? text.slice(0, 16) + '\u2026' : text;
   }
 
   // --- playhead --------------------------------------------------------
@@ -187,6 +215,13 @@ export function createTimeline({ blocks, texts, playhead, project, onSeek, onSel
       if (!widths.length) return;
       dragging = true;
       scroller.setPointerCapture(event.pointerId);
+
+      // Tapping the music bar opens the Audio panel.
+      const musicBar = event.target.closest('.tl-music');
+      if (musicBar && onSelectMusic) {
+        onSelectMusic();
+        return;
+      }
 
       // Tapping a text bar selects it and jumps to its start.
       const textBar = event.target.closest('.tl-text');
