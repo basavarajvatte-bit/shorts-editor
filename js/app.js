@@ -168,6 +168,10 @@ let savedBytes = 0;             // bytes this project uses in IndexedDB
 let saveTimer = null;
 let storageReady = false;       // false until the startup restore has finished
 let persistAsked = false;
+const skippedFileIds = new Set(); // files we will not try to save again this session
+let saving = false;             // a save is running right now
+let saveAgain = false;          // an edit came in while saving
+let saveGeneration = 0;         // bumped by Clear all / Start new / Delete
 
 const player = createPlayer(canvas, project, {
   onFrame: (t) => showTime(t),
@@ -296,6 +300,11 @@ function updateButtons() {
   seek.disabled = empty;
   addTextBtn.disabled = empty;
 
+  // While the saved project is being restored, adding clips or music could
+  // overwrite it. Wait until that is done.
+  addClipBtn.disabled = !storageReady;
+  addMusicBtn.disabled = !storageReady;
+
   let canSplit = false;
   let canTrimStart = false;
   let canTrimEnd = false;
@@ -344,11 +353,13 @@ function updateButtons() {
     setCaptionControlsDisabled(true);
   } else {
     fitBtn.disabled = false;
-    addClipBtn.disabled = false;
+    addClipBtn.disabled = !storageReady;
     audioBtn.disabled = false;
     captionsBtn.disabled = false;
     setAudioControlsDisabled(false);
     setCaptionControlsDisabled(false);
+    // setAudioControlsDisabled() just re-enabled Add music, so set it last.
+    addMusicBtn.disabled = !storageReady;
     generateCaptionsBtn.disabled = empty || generating;
   }
 }
@@ -645,6 +656,7 @@ canvas.addEventListener('pointercancel', endDrag);
 // --- adding clips ------------------------------------------------------
 
 addClipBtn.addEventListener('click', () => {
+  if (!storageReady) return; // still restoring the saved project
   player.resumeAudio(); // a tap is needed before any sound can be recorded
   if (project.getSources().length >= MAX_SOURCES) {
     showToast('You can add up to ' + MAX_SOURCES + ' clips.');
@@ -817,6 +829,7 @@ clearBtn.addEventListener('click', async () => {
   project.clearAll();
 
   // The saved copy goes too: there is nothing left to continue.
+  invalidateSaves();
   musicFile = null;
   savedFileIds.clear();
   savedBytes = 0;
@@ -926,6 +939,7 @@ muteBtn.addEventListener('click', () => {
 });
 
 addMusicBtn.addEventListener('click', () => {
+  if (!storageReady) return; // still restoring the saved project
   player.resumeAudio();
   musicFileInput.click();
 });
@@ -1659,25 +1673,43 @@ function updateStorageLine() {
 }
 
 // Save one clip or song, but only if it fits with 20% of the free space left.
+// A file that is skipped or fails is never tried again this session, so the
+// message is shown once and later edits stay quick.
 async function saveOneFile(key, blob, name, type) {
+  if (skippedFileIds.has(key)) return false;
+
   const status = await storageStatus();
   if (status.free > 0 && blob.size > status.free * 0.8) {
+    skippedFileIds.add(key);
     showToast('This video is too big to save. Your edits are saved, but you will need to add the video again.');
     return false;
   }
+
   try {
     await saveFileBlob(key, blob, name, type);
     savedBytes += blob.size;
     return true;
   } catch (err) {
+    skippedFileIds.add(key); // do not hammer a full or failing store
     if (isQuotaError(err)) showToast('Phone storage is full. The project could not be saved.');
+    else showToast('This file could not be saved on this phone.');
     return false;
   }
 }
 
-// Called about a second after each change.
+// Called about a second after each change. Only one save runs at a time.
 async function saveNow() {
   if (!storageReady || exporting || generating) return;
+
+  // Already saving: remember that another one is needed and leave it alone.
+  if (saving) {
+    saveAgain = true;
+    return;
+  }
+
+  saving = true;
+  saveAgain = false;
+  const generation = saveGeneration;
 
   try {
     if (!persistAsked) {
@@ -1687,16 +1719,22 @@ async function saveNow() {
 
     // 1. Files that are not saved yet. Each one is stored once, by its id.
     for (const source of project.getSources()) {
-      if (!source.file || savedFileIds.has(source.id)) continue;
+      if (!source.file || savedFileIds.has(source.id) || skippedFileIds.has(source.id)) continue;
       const done = await saveOneFile(source.id, source.file, source.file.name, source.file.type);
+      if (generation !== saveGeneration) return; // the project was deleted meanwhile
       if (done) savedFileIds.add(source.id);
     }
 
     const audio = project.getAudio();
-    if (audio.music && musicFile && !savedFileIds.has(audio.music.id)) {
+    if (audio.music && musicFile
+      && !savedFileIds.has(audio.music.id)
+      && !skippedFileIds.has(audio.music.id)) {
       const done = await saveOneFile(audio.music.id, musicFile, musicFile.name, musicFile.type);
+      if (generation !== saveGeneration) return;
       if (done) savedFileIds.add(audio.music.id);
     }
+
+    if (generation !== saveGeneration) return;
 
     // 2. The project itself: small, saved every time.
     const data = serialiseProject({
@@ -1712,6 +1750,7 @@ async function saveNow() {
     // An empty project is not worth keeping: remove the saved copy instead.
     if (isEmptyProject(data)) {
       await deleteSavedProject();
+      if (generation !== saveGeneration) return;
       savedFileIds.clear();
       savedBytes = 0;
       updateStorageLine();
@@ -1719,10 +1758,26 @@ async function saveNow() {
     }
 
     await saveProjectData(data);
+    if (generation !== saveGeneration) return;
     updateStorageLine();
   } catch (err) {
     if (isQuotaError(err)) showToast('Phone storage is full. The project could not be saved.');
+  } finally {
+    saving = false;
+    // An edit arrived while we were saving: do one more pass.
+    if (saveAgain) {
+      saveAgain = false;
+      saveNow();
+    }
   }
+}
+
+// Clear all / Start new / Delete saved project: stop any save in flight and
+// forget what we had tried before, so nothing deleted can come back.
+function invalidateSaves() {
+  saveGeneration += 1;
+  saveAgain = false;
+  skippedFileIds.clear();
 }
 
 function scheduleSave() {
@@ -1745,6 +1800,7 @@ async function restoreSavedProject() {
   if (!data || isEmptyProject(data)) {
     storageReady = true;
     updateStorageLine();
+    updateButtons();
     return;
   }
 
@@ -1756,11 +1812,13 @@ async function restoreSavedProject() {
   });
 
   if (!keep) {
+    invalidateSaves();
     await deleteSavedProject();
     savedFileIds.clear();
     savedBytes = 0;
     storageReady = true;
     updateStorageLine();
+    updateButtons();
     return;
   }
 
@@ -1845,6 +1903,7 @@ deleteSavedBtn.addEventListener('click', async () => {
   });
   if (!ok) return;
 
+  invalidateSaves();
   await deleteSavedProject();
   savedFileIds.clear();
   savedBytes = 0;
