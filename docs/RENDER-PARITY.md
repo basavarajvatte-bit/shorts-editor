@@ -1,0 +1,83 @@
+# Render parity: the reference formulas
+
+The WebGL2 path and the 2D fallback must produce the same picture. This file is
+the contract: one formula per parameter, implemented the same way in
+`js/ai/glRender.js` (shader) and `js/ai/grade2d.js` (JavaScript).
+
+`uv` is the position in the picture, 0..1 across and down. `c` is the colour,
+0..1 per channel. `amount`, `size`, `softness` are the script values.
+
+## Vignette
+
+```
+p     = (uv - 0.5) * 2          // centre 0, edge of the frame ±1
+r     = length(p)               // 0 at the centre, 1.414 at a corner
+r0    = size                    // where darkening starts (default 0.5)
+r1    = r0 + max(0.05, softness)
+t     = clamp((r - r0) / (r1 - r0), 0, 1)
+c     = c * (1 - amount * t)
+```
+
+* `amount` 0..1: 0 is off, 1 is fully black at the corners.
+* The falloff is **linear** between `r0` and `r1` (no smoothstep), so a canvas
+  radial gradient and the shader agree exactly.
+* The distance is measured in the **picture's own space**, so the shape is an
+  ellipse on a non-square canvas. The 2D path draws the gradient with the
+  context scaled by `width/2, height/2`, which produces exactly that ellipse.
+* Multiplying by `(1 - a)` is the same as drawing black at alpha `a`, so both
+  paths darken by the same amount.
+
+## Grain
+
+```
+cell  = floor(pixel / (2 * size))     // square cells, 2 * size pixels wide
+row   = floor(time * 60)              // changes 60 times a second
+n     = fract(sin(cell.x * 127.1 + cell.y * 311.7 + row * 0.618) * 43758.5453)
+c     = c + (n - 0.5) * amount * 0.5
+```
+
+* The noise is **centred on zero**: `n - 0.5` is in -0.5..0.5, so grain makes
+  the picture neither brighter nor darker. At `amount` 1 the offset is at most
+  ±0.25 (about ±64 of 255).
+* `size` 0.5..3 sets the cell size; 1 means 2x2 pixel cells.
+* The seed comes from the timeline time, so a paused frame is stable.
+* `sin()` is not bit-identical between a GPU and JavaScript, so individual
+  pixels can differ. What must match is the **mean brightness and the spread**;
+  the parity test checks those for grain.
+
+## Sharpen
+
+```
+b = (4 * c + c_left + c_right + c_up + c_down) / 8     // a light blur
+c = c + (c - b) * amount * 2
+```
+
+* Five taps, one pixel away, at the edges of the frame the nearest pixel is
+  reused. `amount` 0..1.
+
+## Everything else
+
+The tone part of the grade (exposure, temperature, tint, brightness, contrast,
+highlights, shadows, whites, blacks, lift, midtones, gain, gamma, curves) is
+computed once by `gradeChannel()` in `js/ai/grades.js` and turned into three
+256-entry tables by `buildLuts()`. **Both paths read those same tables**, so
+they cannot drift apart.
+
+Saturation, vibrance, hue, split tone and fade are written twice (shader and
+JavaScript) and are covered by the per-feature parity test.
+
+The per-pixel effects (pixelate, rgbSplit, scanlines, posterize, duotone,
+invert) are also written twice and covered by the same test. The effects that
+move pixels around (blur, zoomBlur, mirror, bloom, vhs, glitch, shake) only run
+in the 2D pass, on top of the WebGL2 result, so there is nothing to compare.
+
+## The test
+
+`test27.js` renders a fixed gradient through both paths, one parameter at a
+time, and compares:
+
+* every other parameter: mean absolute channel difference over the frame,
+  tolerance 4 of 255;
+* grain: difference of mean brightness under 2, and of standard deviation
+  under 3 (per-pixel noise cannot match across a GPU boundary);
+* one combined case with many parameters at once: tolerance 6.

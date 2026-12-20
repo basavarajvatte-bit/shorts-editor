@@ -5,6 +5,26 @@
 
 import { normaliseGrade, gradeChannel, gradePixel, isNeutral, hexToRgb, combineGrades } from './grades.js';
 
+// The reference formulas in docs/RENDER-PARITY.md. Both paths use these.
+
+// How much the vignette darkens a point, as a factor 0..1.
+export function vignetteFactor(u, v, amount, size, softness) {
+  if (!amount) return 1;
+  const px = (u - 0.5) * 2;
+  const py = (v - 0.5) * 2;
+  const r = Math.sqrt(px * px + py * py);
+  const r0 = size;
+  const r1 = r0 + Math.max(0.05, softness);
+  const t = Math.min(1, Math.max(0, (r - r0) / (r1 - r0)));
+  return 1 - amount * t;
+}
+
+// The signed grain value at one cell, centred on zero.
+export function grainValue(cellX, cellY, row) {
+  const v = Math.sin(cellX * 127.1 + cellY * 311.7 + row * 0.618) * 43758.5453;
+  return (v - Math.floor(v)) - 0.5;
+}
+
 // A grade with its look already mixed in.
 export function prepareGrade(grade) {
   if (!grade) return normaliseGrade({});
@@ -74,38 +94,48 @@ export function drawVignette(ctx, width, height, vignette) {
   const size = Math.min(1, Math.max(0, vignette.size === undefined ? 0.5 : vignette.size));
   const softness = Math.min(1, Math.max(0, vignette.softness === undefined ? 0.5 : vignette.softness));
 
-  const inner = size * 0.8;
-  const outer = Math.max(inner + 0.05, inner + softness * 0.7);
-  const gradient = ctx.createRadialGradient(
-    width / 2, height / 2, Math.min(width, height) * inner * 0.5,
-    width / 2, height / 2, Math.min(width, height) * outer * 0.75,
-  );
-  gradient.addColorStop(0, 'rgba(0,0,0,0)');
-  gradient.addColorStop(1, 'rgba(0,0,0,' + amount + ')');
+  // The gradient is drawn in the picture's own space (1 unit = half the
+  // canvas), which gives the same ellipse the shader computes.
+  const r0 = size;
+  const r1 = r0 + Math.max(0.05, softness);
 
   ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.scale(width / 2, height / 2);
+  const gradient = ctx.createRadialGradient(0, 0, r0, 0, 0, r1);
+  gradient.addColorStop(0, 'rgba(0,0,0,0)');
+  gradient.addColorStop(1, 'rgba(0,0,0,' + amount + ')');
   ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, width, height);
+  ctx.fillRect(-1, -1, 2, 2);
   ctx.restore();
 }
 
 // Film grain, the same on every render of the same moment.
-export function drawGrain(ctx, width, height, grain, time) {
+export function drawGrain(ctx, canvas, grain, time) {
   if (!grain || !grain.amount) return;
   const amount = Math.min(1, Math.max(0, grain.amount));
   const size = Math.max(0.5, Math.min(3, grain.size || 1));
-  const step = Math.max(2, Math.round(2 * size));
-  const random = seededRandom(effectSeed(time, 991));
+  const cellSize = Math.max(1, 2 * size);
+  const row = Math.floor((Number(time) || 0) * 60);
+  const width = canvas.width;
+  const height = canvas.height;
 
-  ctx.save();
-  ctx.globalAlpha = amount * 0.35;
-  ctx.fillStyle = '#ffffff';
-  for (let y = 0; y < height; y += step) {
-    for (let x = 0; x < width; x += step) {
-      if (random() > 0.82) ctx.fillRect(x, y, step, step);
+  const image = ctx.getImageData(0, 0, width, height);
+  const data = image.data;
+
+  for (let y = 0; y < height; y++) {
+    const cellY = Math.floor(y / cellSize);
+    for (let x = 0; x < width; x++) {
+      const cellX = Math.floor(x / cellSize);
+      const offset = grainValue(cellX, cellY, row) * amount * 0.5 * 255;
+      const i = (y * width + x) * 4;
+      data[i] = data[i] + offset;
+      data[i + 1] = data[i + 1] + offset;
+      data[i + 2] = data[i + 2] + offset;
     }
   }
-  ctx.restore();
+
+  ctx.putImageData(image, 0, 0);
 }
 
 // Cinema bars.
@@ -125,18 +155,32 @@ export function drawLetterbox(ctx, width, height, letterbox) {
 // Sharpen by drawing a blurred copy with an "overlay" blend at low alpha.
 export function drawSharpen(ctx, canvas, amount) {
   if (!amount) return;
-  const copy = document.createElement('canvas');
-  copy.width = canvas.width;
-  copy.height = canvas.height;
-  copy.getContext('2d').drawImage(canvas, 0, 0);
+  const width = canvas.width;
+  const height = canvas.height;
+  const image = ctx.getImageData(0, 0, width, height);
+  const data = image.data;
+  const original = new Uint8ClampedArray(data);
+  const strength = amount * 2;
 
-  ctx.save();
-  ctx.globalCompositeOperation = 'overlay';
-  ctx.globalAlpha = Math.min(0.6, amount * 0.6);
-  ctx.filter = 'blur(1px) contrast(1.4)';
-  ctx.drawImage(copy, 0, 0);
-  ctx.restore();
-  ctx.filter = 'none';
+  const at = (x, y, channel) => {
+    const cx = Math.min(width - 1, Math.max(0, x));
+    const cy = Math.min(height - 1, Math.max(0, y));
+    return original[(cy * width + cx) * 4 + channel];
+  };
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      for (let channel = 0; channel < 3; channel++) {
+        const centre = at(x, y, channel);
+        const blur = (4 * centre + at(x - 1, y, channel) + at(x + 1, y, channel)
+          + at(x, y - 1, channel) + at(x, y + 1, channel)) / 8;
+        data[i + channel] = centre + (centre - blur) * strength;
+      }
+    }
+  }
+
+  ctx.putImageData(image, 0, 0);
 }
 
 // A mask: keep only part of the picture (or only grade part of it).
@@ -160,8 +204,8 @@ export function maskPath(ctx, mask, width, height) {
 export function finishFrame(ctx, canvas, grade, effects, time) {
   const g = prepareGrade(grade || {});
 
-  if (g.letterbox) drawLetterbox(ctx, canvas.width, canvas.height, g.letterbox);
   if (g.sharpen) drawSharpen(ctx, canvas, g.sharpen);
   if (g.vignette) drawVignette(ctx, canvas.width, canvas.height, g.vignette);
-  if (g.grain) drawGrain(ctx, canvas.width, canvas.height, g.grain, time);
+  if (g.grain) drawGrain(ctx, canvas, g.grain, time);
+  if (g.letterbox) drawLetterbox(ctx, canvas.width, canvas.height, g.letterbox);
 }

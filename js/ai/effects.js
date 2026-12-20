@@ -66,22 +66,44 @@ function applyOne(ctx, canvas, effect, time, index) {
 
   if (type === 'pixelate') {
     const size = Math.max(2, Number(effect.size) || 8);
-    const small = scratch(Math.max(1, Math.floor(w / size)), Math.max(1, Math.floor(h / size)));
-    const sctx = small.getContext('2d');
-    sctx.imageSmoothingEnabled = true;
-    sctx.drawImage(canvas, 0, 0, small.width, small.height);
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, w, h);
-    ctx.drawImage(small, 0, 0, w, h);
-    ctx.imageSmoothingEnabled = true;
+    // The same block grid the shader uses: blocks = size of the picture / size,
+    // and every pixel in a block takes the colour at the block's centre.
+    const blocksX = Math.max(1, w / size);
+    const blocksY = Math.max(1, h / size);
+    const image = ctx.getImageData(0, 0, w, h);
+    const data = image.data;
+    const original = new Uint8ClampedArray(data);
+
+    const sample = (px, py) => {
+      const sx = Math.min(w - 1, Math.max(0, Math.floor(px)));
+      const sy = Math.min(h - 1, Math.max(0, Math.floor(py)));
+      const i = (sy * w + sx) * 4;
+      return [original[i], original[i + 1], original[i + 2], original[i + 3]];
+    };
+
+    for (let y = 0; y < h; y++) {
+      const cellY = Math.floor(((y + 0.5) / h) * blocksY);
+      const centreY = ((cellY + 0.5) / blocksY) * h;
+      for (let x = 0; x < w; x++) {
+        const cellX = Math.floor(((x + 0.5) / w) * blocksX);
+        const centreX = ((cellX + 0.5) / blocksX) * w;
+        const colour = sample(centreX, centreY);
+        const i = (y * w + x) * 4;
+        data[i] = colour[0];
+        data[i + 1] = colour[1];
+        data[i + 2] = colour[2];
+      }
+    }
+    ctx.putImageData(image, 0, 0);
     return;
   }
 
   if (type === 'rgbSplit') {
     const amount = Math.min(0.05, Math.max(0, Number(effect.amount) || 0));
     const angle = ((Number(effect.angle) || 0) * Math.PI) / 180;
-    const dx = Math.cos(angle) * amount * w;
-    const dy = Math.sin(angle) * amount * h;
+    // Whole pixels, the same rounding the shader uses.
+    const dx = Math.round(Math.cos(angle) * amount * w);
+    const dy = Math.round(Math.sin(angle) * amount * h);
     const image = ctx.getImageData(0, 0, w, h);
     const data = image.data;
     const original = new Uint8ClampedArray(data);
@@ -208,14 +230,24 @@ function applyOne(ctx, canvas, effect, time, index) {
   if (type === 'scanlines') {
     const intensity = Math.min(1, Math.max(0, Number(effect.intensity) || 0));
     const count = Math.max(50, Math.min(1000, Number(effect.count) || 200));
-    ctx.save();
-    ctx.globalAlpha = intensity * 0.5;
-    ctx.fillStyle = '#000000';
-    const gap = h / count;
-    for (let i = 0; i < count; i++) {
-      ctx.fillRect(0, i * gap, w, Math.max(1, gap * 0.5));
+    // Row by row, with the same formula as the shader, so the bands land on
+    // exactly the same lines.
+    const gap = Math.max(1, h / count);
+    const image = ctx.getImageData(0, 0, w, h);
+    const data = image.data;
+    for (let y = 0; y < h; y++) {
+      const band = ((y + 0.5) / gap) % 1;
+      if (band < 0.5) continue;
+      const factor = 1 - intensity * 0.5;
+      const start = y * w * 4;
+      for (let x = 0; x < w * 4; x += 4) {
+        const i = start + x;
+        data[i] = data[i] * factor;
+        data[i + 1] = data[i + 1] * factor;
+        data[i + 2] = data[i + 2] * factor;
+      }
     }
-    ctx.restore();
+    ctx.putImageData(image, 0, 0);
     return;
   }
 

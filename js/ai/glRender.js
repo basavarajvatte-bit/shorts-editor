@@ -55,6 +55,7 @@ uniform float uDuotone;
 uniform vec3 uDuoDark;
 uniform vec3 uDuoLight;
 uniform float uLetterboxRatio;
+uniform float uSharpen;
 
 out vec4 outColor;
 
@@ -78,8 +79,8 @@ vec3 hueRotate(vec3 color, float degrees) {
   return clamp(color * m, 0.0, 1.0);
 }
 
-float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+float hash(vec2 cell, float row) {
+  return fract(sin(dot(cell, vec2(127.1, 311.7)) + row * 0.618) * 43758.5453);
 }
 
 void main() {
@@ -94,11 +95,11 @@ void main() {
   // rgb split
   vec3 color;
   if (uRgbSplit > 0.0) {
-    vec2 offset = uRgbDir * uRgbSplit;
+    vec2 offset = floor(uRgbDir * uRgbSplit * uSize) / uSize;
     color = vec3(
-      texture(uVideo, uv + offset).r,
+      texture(uVideo, uv - offset).r,
       texture(uVideo, uv).g,
-      texture(uVideo, uv - offset).b
+      texture(uVideo, uv + offset).b
     );
   } else {
     color = texture(uVideo, uv).rgb;
@@ -151,25 +152,41 @@ void main() {
 
   color = clamp(color, 0.0, 1.0);
 
+  // sharpen: five taps, the same kernel as the 2D path
+  if (uSharpen > 0.0) {
+    vec2 step1 = 1.0 / uSize;
+    vec3 centre = color;
+    vec3 neighbours = texture(uVideo, uv + vec2(step1.x, 0.0)).rgb
+      + texture(uVideo, uv - vec2(step1.x, 0.0)).rgb
+      + texture(uVideo, uv + vec2(0.0, step1.y)).rgb
+      + texture(uVideo, uv - vec2(0.0, step1.y)).rgb;
+    vec3 blur = (centre * 4.0 + gradeTone(clamp(neighbours * 0.25, 0.0, 1.0)) * 4.0) / 8.0;
+    color = centre + (centre - blur) * uSharpen * 2.0;
+  }
+
   // scanlines
   if (uScanIntensity > 0.0) {
-    float line = step(0.5, fract(gl_FragCoord.y / max(1.0, uSize.y / uScanCount)));
+    float yFromTop = uSize.y - gl_FragCoord.y;
+    float gap = max(1.0, uSize.y / uScanCount);
+    float line = step(0.5, fract(yFromTop / gap));
     color *= 1.0 - uScanIntensity * 0.5 * line;
   }
 
-  // vignette
+  // vignette: the formula in docs/RENDER-PARITY.md
   if (uVignetteAmount > 0.0) {
     vec2 p = (gl_FragCoord.xy / uSize - 0.5) * 2.0;
-    float radius = length(p) / max(0.05, uVignetteSize + uVignetteSoft * 0.8);
-    float edge = smoothstep(0.55, 1.25, radius);
-    color *= 1.0 - uVignetteAmount * edge;
+    float r = length(p);
+    float r0 = uVignetteSize;
+    float r1 = r0 + max(0.05, uVignetteSoft);
+    float t = clamp((r - r0) / (r1 - r0), 0.0, 1.0);
+    color *= 1.0 - uVignetteAmount * t;
   }
 
-  // grain
+  // grain: signed, centred on zero, the same formula as the 2D path
   if (uGrain > 0.0) {
     vec2 cell = floor(gl_FragCoord.xy / max(1.0, uGrainSize * 2.0));
-    float noise = hash(cell + floor(uTime * 60.0));
-    color += (noise - 0.5) * uGrain * 0.25;
+    float n = hash(cell, floor(uTime * 60.0));
+    color += (n - 0.5) * uGrain * 0.5;
   }
 
   // letterbox
@@ -242,7 +259,7 @@ export function createGlRenderer() {
         'uShadowColor', 'uHighlightColor', 'uSplitStrength', 'uSplitBalance',
         'uVignetteAmount', 'uVignetteSize', 'uVignetteSoft', 'uGrain', 'uGrainSize',
         'uPixelate', 'uScanIntensity', 'uScanCount', 'uRgbSplit', 'uRgbDir',
-        'uPosterize', 'uInvert', 'uDuotone', 'uDuoDark', 'uDuoLight', 'uLetterboxRatio',
+        'uPosterize', 'uInvert', 'uDuotone', 'uDuoDark', 'uDuoLight', 'uLetterboxRatio', 'uSharpen',
       ];
       for (const name of names) uniforms[name] = gl.getUniformLocation(program, name);
 
@@ -354,6 +371,7 @@ export function createGlRenderer() {
     set1f('uGrain', (g.grain && g.grain.amount) || 0);
     set1f('uGrainSize', (g.grain && g.grain.size) || 1);
     set1f('uLetterboxRatio', (g.letterbox && g.letterbox.ratio) || 0);
+    set1f('uSharpen', g.sharpen || 0);
 
     // The per-pixel effects, in the order the script gives.
     let pixelate = 0;

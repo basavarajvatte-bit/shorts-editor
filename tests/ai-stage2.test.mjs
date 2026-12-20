@@ -7,7 +7,7 @@ import {
   NEUTRAL_GRADE, LOOK_RECIPES, LOOK_NAMES, lookGrade, normaliseGrade,
   combineGrades, gradeChannel, gradePixel, curveValue, isNeutral, hexToRgb,
 } from '../js/ai/grades.js';
-import { buildLuts, needsPixelPass } from '../js/ai/grade2d.js';
+import { buildLuts, needsPixelPass, vignetteFactor, grainValue } from '../js/ai/grade2d.js';
 import { seededRandom, effectSeed } from '../js/ai/effects.js';
 import { evaluateFrame } from '../js/ai/evaluate.js';
 import { validateScript } from '../js/ai/validate.js';
@@ -263,6 +263,57 @@ test('an old project has no grade and no adjustments', () => {
   assert.deepEqual(frame.item.effects, []);
   assert.equal(frame.item.mask, null);
   assert.deepEqual(frame.adjustments, []);
+});
+
+// --- the reference formulas (docs/RENDER-PARITY.md) --------------------
+
+test('the vignette is clear in the middle and darkest in the corners', () => {
+  assert.equal(vignetteFactor(0.5, 0.5, 0.8, 0.5, 0.5), 1);
+  const corner = vignetteFactor(0, 0, 0.8, 0.5, 0.5);
+  assert.ok(corner < 0.35, corner);
+  // Half way out the darkening is part way, and the very edge is as dark as
+  // the corner once r1 is reached.
+  const partway = vignetteFactor(0.875, 0.5, 0.8, 0.5, 0.5);
+  assert.ok(partway < 1 && partway > corner, partway);
+});
+
+test('the vignette is linear between its two radii', () => {
+  // r0 = 0.5, r1 = 1.0, so r = 0.75 is exactly half the darkening.
+  const half = vignetteFactor(0.875, 0.5, 1, 0.5, 0.5);
+  assert.ok(Math.abs(half - 0.5) < 0.02, half);
+  // r = 0.5 (the inner radius) is still clear.
+  assert.equal(vignetteFactor(0.75, 0.5, 1, 0.5, 0.5), 1);
+});
+
+test('a bigger amount darkens more', () => {
+  const light = vignetteFactor(0, 0, 0.3, 0.5, 0.5);
+  const heavy = vignetteFactor(0, 0, 0.9, 0.5, 0.5);
+  assert.ok(heavy < light);
+});
+
+test('grain is centred on zero', () => {
+  let sum = 0;
+  let count = 0;
+  for (let y = 0; y < 40; y++) {
+    for (let x = 0; x < 40; x++) {
+      sum += grainValue(x, y, 7);
+      count++;
+    }
+  }
+  const mean = sum / count;
+  assert.ok(Math.abs(mean) < 0.06, mean);
+});
+
+test('grain stays inside its range', () => {
+  for (let i = 0; i < 200; i++) {
+    const value = grainValue(i, i * 3, i);
+    assert.ok(value >= -0.5 && value <= 0.5, value);
+  }
+});
+
+test('the same cell and row always give the same grain', () => {
+  assert.equal(grainValue(3, 4, 5), grainValue(3, 4, 5));
+  assert.notEqual(grainValue(3, 4, 5), grainValue(3, 4, 6));
 });
 
 console.log('\n' + count + ' tests passed');

@@ -47,6 +47,7 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 - `js/ai/grade2d.js` — the grade, vignette, grain and letterbox on a 2D canvas
 - `js/ai/effects.js` — the 13 effects
 - `js/ai/glRender.js` — the WebGL2 grade and effects shader
+- `docs/RENDER-PARITY.md` — the one formula per parameter, used by both paths
 - `js/dialog.js` — the in-app confirm dialog
 - `js/deviceCheck.js` — capability check
 - `tests/project.test.mjs` — tests for `js/project.js`
