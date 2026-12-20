@@ -14,7 +14,7 @@
 <body>
   <header class="topbar">
     <h1>Shorts Editor</h1>
-    <span class="badge">Phase 7</span>
+    <span class="badge">Phase 8</span>
   </header>
 
   <!-- Banner under the header: "app ready" and "update available". -->
@@ -75,6 +75,7 @@
       <div class="row">
         <button id="audioBtn" class="btn" type="button">Audio</button>
         <button id="captionsBtn" class="btn" type="button">Captions</button>
+        <button id="aiBtn" class="btn" type="button">AI Edit</button>
         <button id="exportBtn" class="btn" type="button" disabled>Export</button>
       </div>
       <p class="row-hint" id="hintProject" hidden></p>
@@ -193,13 +194,9 @@
         <div class="row">
           <button id="loopBtn" class="btn small toggle" type="button" aria-pressed="true">Loop</button>
           <label class="field grow">
-            <span class="field-label">Fade out</span>
-            <select id="fadeSelect">
-              <option value="0">Off</option>
-              <option value="1" selected>1 s</option>
-              <option value="2">2 s</option>
-              <option value="3">3 s</option>
-            </select>
+            <span class="field-label">Fade out: <output id="fadeOut">1 s</output></span>
+            <input type="range" id="fadeInput" class="seek" min="0" max="5" step="0.5" value="1"
+                   aria-label="Music fade out, 0 to 5 seconds">
           </label>
         </div>
 
@@ -319,6 +316,68 @@
     </section>
 
     <!-- Export panel: quality, progress, and the finished file. -->
+    <section class="ai-panel" id="aiPanel" hidden>
+      <h2>AI Edit</h2>
+      <div class="ai-howto">
+        <p><strong>How to use</strong></p>
+        <p>1. Add your videos.</p>
+        <p>2. Tap <strong>Copy info for Claude</strong> and paste it into your Claude chat (send the contact sheet picture too).</p>
+        <p>3. Tell Claude what you want.</p>
+        <p>4. Copy Claude's script, tap <strong>Paste</strong>, then <strong>Check</strong>, then <strong>Apply</strong>.</p>
+      </div>
+
+      <p class="ai-privacy">The info text contains your video file names and the words spoken in them. Paste it only into Claude.</p>
+
+      <div class="row">
+        <button id="aiGuideBtn" class="btn small" type="button">Copy guide for Claude</button>
+        <button id="aiInfoBtn" class="btn small" type="button">Copy info for Claude</button>
+      </div>
+      <p class="note">Tap the guide once at the start of a chat with Claude.</p>
+
+      <div class="row">
+        <button id="aiSheetBtn" class="btn small" type="button">Save contact sheet</button>
+      </div>
+      <div class="ai-sheet-options" id="aiSheetOptions" hidden>
+        <label class="field">
+          <span class="field-label">Which video</span>
+          <select id="aiSheetSource"></select>
+        </label>
+        <label class="field">
+          <span class="field-label">Frames</span>
+          <select id="aiSheetFrames">
+            <option value="12">12</option>
+            <option value="24">24</option>
+          </select>
+        </label>
+        <button id="aiSheetGoBtn" class="btn small primary" type="button">Make the picture</button>
+      </div>
+
+      <label class="field">
+        <span class="field-label">Script from Claude</span>
+        <textarea id="aiText" rows="8" placeholder="Paste the script here"></textarea>
+      </label>
+
+      <div class="row">
+        <button id="aiPasteBtn" class="btn small" type="button">Paste</button>
+        <button id="aiClearBtn" class="btn small" type="button">Clear text</button>
+      </div>
+      <div class="row">
+        <button id="aiCheckBtn" class="btn primary" type="button">Check</button>
+        <button id="aiApplyBtn" class="btn primary" type="button" disabled>Apply</button>
+      </div>
+
+      <p class="ai-status" id="aiStatus" aria-live="polite">No script checked yet.</p>
+      <p class="ai-summary" id="aiSummary"></p>
+      <div id="aiErrors"></div>
+      <div id="aiWarnings"></div>
+      <div id="aiInfos"></div>
+      <button id="aiCopyErrorsBtn" class="btn small" type="button" hidden>Copy errors for Claude</button>
+      <p class="note" id="aiInfoSize"></p>
+
+      <h3 class="ai-sub">Script history</h3>
+      <div id="aiHistory"></div>
+    </section>
+
     <section class="export-panel" id="exportPanel" hidden>
       <h2>Export video</h2>
 
@@ -374,7 +433,7 @@
   </main>
 
   <footer class="foot">
-    <span id="buildStamp">Phase 7 &middot; build 2</span>
+    <span id="buildStamp">Phase 8 &middot; stage 0</span>
   </footer>
 
   <script type="module" src="./js/app.js"></script>

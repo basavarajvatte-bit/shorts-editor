@@ -1,0 +1,14 @@
+{
+  "format": "shorts-editor-script",
+  "version": 1,
+  "mode": "replace",
+  "name": "Two clips with a title",
+  "notes": "Keeps the first 4 seconds of V1 and the middle of V2.",
+  "timeline": [
+    { "id": "c1", "source": "V1", "in": 0, "out": 4 },
+    { "id": "c2", "source": "V2", "in": 1, "out": 5 }
+  ],
+  "layers": [
+    { "id": "t1", "type": "text", "text": "Our trip", "start": 0, "end": 2.5, "y": 0.2, "font": { "size": 96, "bold": true }, "color": "#ffffff", "outline": { "width": 8 } }
+  ]
+}

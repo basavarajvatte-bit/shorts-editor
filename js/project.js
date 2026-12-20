@@ -65,8 +65,12 @@ export function createProject() {
   const audio = {
     originalVolume: 1,
     originalMuted: false,
-    music: null, // { id, name, url, duration, startAt, fromSecond, volume, loop, fadeOut }
+    music: null, // { id, name, url, duration, source, startAt, fromSecond, volume, loop, fadeOut }
+    files: [],   // every song added this session: { id, label, name, url, duration }
   };
+
+  // The script log and the last few script texts. Not part of undo.
+  const scripts = { log: [], texts: [] };
 
   // Undo grouping: a burst of changes (typing, dragging a slider) is one step.
   let grouping = false;
@@ -105,6 +109,7 @@ export function createProject() {
         originalVolume: audio.originalVolume,
         originalMuted: audio.originalMuted,
         music: audio.music ? { ...audio.music } : null,
+        files: audio.files.map((file) => ({ ...file })),
       },
       captions: {
         cues: captions.cues.map((c) => ({ ...c })),
@@ -133,6 +138,7 @@ export function createProject() {
       audio.originalVolume = snapshot.audio.originalVolume;
       audio.originalMuted = snapshot.audio.originalMuted;
       audio.music = snapshot.audio.music ? { ...snapshot.audio.music } : null;
+      audio.files = (snapshot.audio.files || []).map((file) => ({ ...file }));
     }
 
     if (snapshot.captions) {
@@ -199,10 +205,64 @@ export function createProject() {
     audio.originalMuted = !!audioIn.originalMuted;
     audio.music = audioIn.music && audioIn.music.id ? { ...audioIn.music } : null;
     if (audio.music) noteId(audio.music.id);
+    audio.files = (audioIn.files || []).filter((file) => file && file.id).map((file) => ({ ...file }));
+    for (const file of audio.files) noteId(file.id);
+
+    const scriptsIn = data.scripts || {};
+    scripts.log = (scriptsIn.log || []).slice(0, 20).map((entry) => ({ ...entry }));
+    scripts.texts = (scriptsIn.texts || []).slice(0, 5).map((entry) => ({ ...entry }));
 
     history.clear();
     grouping = false;
     groupSnapshotTaken = false;
+    return true;
+  }
+
+  // Replace the whole edit in one undo step. Used by the script engine after
+  // it has built the new state; nothing here can fail halfway.
+  function applyEdit(data) {
+    if (!data) return false;
+    pushHistory();
+
+    segments.length = 0;
+    for (const item of data.segments || []) {
+      if (!item || !sourceById(item.sourceId)) continue;
+      segments.push({
+        id: item.id || makeId('seg'),
+        sourceId: item.sourceId,
+        inPoint: Number(item.inPoint) || 0,
+        outPoint: Number(item.outPoint) || 0,
+        volume: item.volume === undefined ? 1 : Number(item.volume),
+        muted: !!item.muted,
+      });
+      noteId(segments[segments.length - 1].id);
+    }
+
+    overlays.length = 0;
+    for (const item of data.overlays || []) {
+      if (!item) continue;
+      overlays.push(copyOverlay(item));
+      noteId(overlays[overlays.length - 1].id);
+    }
+
+    if (data.captions) {
+      captions.cues = (data.captions.cues || []).map((cue) => ({ ...cue }));
+      for (const cue of captions.cues) noteId(cue.id);
+      captions.style = { ...captions.style, ...(data.captions.style || {}) };
+      captions.signature = data.captions.signature || '';
+    }
+
+    if (data.audio) {
+      if (data.audio.originalVolume !== undefined) {
+        audio.originalVolume = clamp(Number(data.audio.originalVolume), 0, 2);
+      }
+      if (data.audio.originalMuted !== undefined) audio.originalMuted = !!data.audio.originalMuted;
+      if (data.audio.music !== undefined) {
+        audio.music = data.audio.music ? { ...data.audio.music } : null;
+        if (audio.music) noteId(audio.music.id);
+      }
+    }
+
     return true;
   }
 
@@ -236,6 +296,8 @@ export function createProject() {
       sourceId,
       inPoint: 0,
       outPoint: source.duration,
+      volume: 1,
+      muted: false,
     };
     segments.push(segment);
     return segment;
@@ -259,6 +321,8 @@ export function createProject() {
       sourceId: segment.sourceId,
       inPoint: segment.inPoint + cut,
       outPoint: segment.outPoint,
+      volume: segment.volume === undefined ? 1 : segment.volume,
+      muted: !!segment.muted,
     };
     segment.outPoint = segment.inPoint + cut;
     segments.splice(index + 1, 0, right);
@@ -320,6 +384,111 @@ export function createProject() {
     segments[index] = segments[target];
     segments[target] = moved;
     return true;
+  }
+
+  // --- script log ------------------------------------------------------
+
+  function recordScript(entry, text) {
+    scripts.log.unshift({
+      name: String(entry.name || 'Script').slice(0, 60),
+      time: Number(entry.time) || Date.now(),
+      mode: entry.mode === 'update' ? 'update' : 'replace',
+      summary: String(entry.summary || '').slice(0, 300),
+      textSize: Number(entry.textSize) || 0,
+      ok: !!entry.ok,
+    });
+    if (scripts.log.length > 20) scripts.log.length = 20;
+
+    if (text) {
+      scripts.texts.unshift({
+        text: String(text),
+        name: String(entry.name || 'Script').slice(0, 60),
+        time: Number(entry.time) || Date.now(),
+      });
+      if (scripts.texts.length > 5) scripts.texts.length = 5;
+    }
+    return true;
+  }
+
+  function getScripts() {
+    return { log: scripts.log.map((entry) => ({ ...entry })), texts: scripts.texts.map((entry) => ({ ...entry })) };
+  }
+
+  function clearScripts() {
+    scripts.log.length = 0;
+    scripts.texts.length = 0;
+  }
+
+  // --- labels ----------------------------------------------------------
+
+  // V1, V2 ... in the order the videos were added. Labels never change.
+  function videoLabels() {
+    return sources.map((source, index) => ({
+      label: 'V' + (index + 1),
+      id: source.id,
+      name: source.file && source.file.name ? source.file.name : 'clip ' + (index + 1),
+      duration: source.duration,
+      width: source.width,
+      height: source.height,
+    }));
+  }
+
+  // A1, A2 ... for every song added this session.
+  function audioLabels() {
+    return audio.files.map((file) => ({
+      label: file.label,
+      id: file.id,
+      name: file.name,
+      duration: file.duration,
+    }));
+  }
+
+  function sourceIdForLabel(label) {
+    const found = videoLabels().find((entry) => entry.label === String(label).toUpperCase());
+    return found ? found.id : null;
+  }
+
+  function labelForSourceId(sourceId) {
+    const found = videoLabels().find((entry) => entry.id === sourceId);
+    return found ? found.label : '';
+  }
+
+  // --- audio files -----------------------------------------------------
+
+  // Adds a song, gives it the next A label, and makes it the current music.
+  function addAudioFile(info) {
+    if (audio.files.length >= 6) return false;
+    const number = audio.files.length + 1;
+    const file = {
+      id: makeId('aud'),
+      label: 'A' + number,
+      name: String(info.name || 'song ' + number),
+      url: info.url || '',
+      duration: Number(info.duration) || 0,
+    };
+    pushHistory();
+    audio.files.push(file);
+    audio.music = {
+      id: file.id,
+      name: file.name,
+      url: file.url,
+      duration: file.duration,
+      source: file.label,
+      startAt: 0,
+      fromSecond: 0,
+      volume: 0.6,
+      loop: true,
+      fadeOut: 1,
+    };
+    return { ...file };
+  }
+
+  function audioFileByLabel(label) {
+    return audio.files.find((file) => file.label === String(label).toUpperCase()) || null;
+  }
+
+  function audioFileById(id) {
+    return audio.files.find((file) => file.id === id) || null;
   }
 
   // --- overlays --------------------------------------------------------
@@ -510,6 +679,7 @@ export function createProject() {
       originalVolume: audio.originalVolume,
       originalMuted: audio.originalMuted,
       music: copyMusic(),
+      files: audio.files.map((file) => ({ ...file })),
     };
   }
 
@@ -763,6 +933,16 @@ export function createProject() {
     updateMusic,
     removeMusic,
     getAudio,
+    recordScript,
+    getScripts,
+    clearScripts,
+    videoLabels,
+    audioLabels,
+    sourceIdForLabel,
+    labelForSourceId,
+    addAudioFile,
+    audioFileByLabel,
+    audioFileById,
     // captions
     setCaptions,
     updateCue,
@@ -787,5 +967,6 @@ export function createProject() {
     // whole project
     clearAll,
     restoreProject,
+    applyEdit,
   };
 }

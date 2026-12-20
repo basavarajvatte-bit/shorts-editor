@@ -152,3 +152,43 @@ format)**. Until those arrive, the only stage boundaries I can rely on are the
 
 This list is inferred from those notes, not from section 13, so it may not match
 the real plan.
+
+## Decisions (Phase 8 brief)
+
+Answers agreed before Stage 0, now built this way:
+
+1. **One music picker.** The Audio panel keeps "Add music / audio". Every file
+   added gets the next label A1 to A6 and becomes the current music; earlier
+   files stay stored with their labels so undo and scripts can still use them.
+   `audio.music.source` picks which A file plays.
+2. **Parsing order.** Every balanced top-level `{...}` is parsed. Scripts whose
+   `format` matches are preferred, and the **last** one wins (with a warning).
+   Only when no object has the right format does the **largest** one win, and
+   the validator then reports the missing format as an error.
+3. **Clip-relative layer timing** (`"clip": "c2"`) is `planned`. In Stage 0 a
+   script that uses it gets the "not available in this version yet" error.
+4. **Three Stage 0 examples** that use only live features (join two clips with
+   a title, an update that changes text and volume, captions plus music). The
+   generator still drops any example that uses a non-live feature, and a test
+   warns when one was dropped.
+5. **Migration** is tested with a synthesised version 1 save kept in the test
+   file, not with a real phone save.
+6. **Music fade-out** is a 0 to 5 second slider in steps of 0.5. Old saved
+   values 0 to 3 load unchanged, and the fade maths accepts any value 0 to 5.
+7. **Output length:** the hard limit is 10 minutes (validator error). The
+   existing "longer than 3 minutes" warning stays as it was.
+8. **Not testable here** (real phone speed, real GPU, real touch, clipboard
+   permission, audio latency) is listed under "Not tested" in every report.
+
+### Stage 0 file map
+
+```
+js/ai/schema.js       every field, its range, neutral value, status and meaning
+js/ai/parse.js        pasted text -> a plain object, with the allowed repairs
+js/ai/validate.js     object -> checked and normalised script, or plain errors
+js/ai/apply.js        checked script -> a new edit, in one undo step
+js/ai/guide.js        schema -> the guide text and the examples
+js/ai/projectInfo.js  project -> the compact JSON Claude reads
+js/ai/contactSheet.js frames from one video -> a JPEG grid
+js/ai/panel.js        the AI Edit panel (the only AI file that touches the DOM)
+```

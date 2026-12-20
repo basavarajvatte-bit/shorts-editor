@@ -7,7 +7,7 @@
 // serialiseProject() and deserialiseProject() are pure so they can be tested
 // in Node; everything else here talks to IndexedDB.
 
-export const STORAGE_VERSION = 1;
+export const STORAGE_VERSION = 2;
 export const DB_NAME = 'shorts-editor';
 const DB_VERSION = 1;
 const PROJECT_STORE = 'project';
@@ -51,12 +51,18 @@ export function serialiseProject(input) {
   return {
     version: STORAGE_VERSION,
     savedAt: Number(data.savedAt) || Date.now(),
+    scripts: {
+      log: (data.scripts && data.scripts.log ? data.scripts.log : []).slice(0, 20).map((entry) => ({ ...entry })),
+      texts: (data.scripts && data.scripts.texts ? data.scripts.texts : []).slice(0, 5).map((entry) => ({ ...entry })),
+    },
     sources,
     segments: (data.segments || []).map((segment) => ({
       id: segment.id,
       sourceId: segment.sourceId,
       inPoint: Number(segment.inPoint) || 0,
       outPoint: Number(segment.outPoint) || 0,
+      volume: segment.volume === undefined ? 1 : Number(segment.volume),
+      muted: !!segment.muted,
     })),
     overlays: (data.overlays || []).map((overlay) => ({ ...overlay })),
     captions: {
@@ -67,6 +73,7 @@ export function serialiseProject(input) {
     audio: {
       originalVolume: audio.originalVolume === undefined ? 1 : Number(audio.originalVolume),
       originalMuted: !!audio.originalMuted,
+      files: (data.audio && data.audio.files ? data.audio.files : []).map((file) => ({ ...file })),
       music,
     },
   };
@@ -75,7 +82,10 @@ export function serialiseProject(input) {
 // Returns the plain data, or null when the saved data cannot be used.
 export function deserialiseProject(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  if (Number(raw.version) !== STORAGE_VERSION) return null;
+  // Version 1 saves (Phases 3 to 7) are migrated: they simply have no audio
+  // library and no script log yet.
+  const version = Number(raw.version);
+  if (version !== 1 && version !== STORAGE_VERSION) return null;
   if (!Array.isArray(raw.sources) || !Array.isArray(raw.segments)) return null;
 
   const sources = raw.sources
@@ -97,6 +107,11 @@ export function deserialiseProject(raw) {
   return {
     version: STORAGE_VERSION,
     savedAt: Number(raw.savedAt) || 0,
+    // Old saves (version 1) simply have no script log.
+    scripts: {
+      log: (raw.scripts && Array.isArray(raw.scripts.log) ? raw.scripts.log : []).slice(0, 20).map((entry) => ({ ...entry })),
+      texts: (raw.scripts && Array.isArray(raw.scripts.texts) ? raw.scripts.texts : []).slice(0, 5).map((entry) => ({ ...entry })),
+    },
     sources,
     segments: raw.segments
       .filter((segment) => segment && segment.id && segment.sourceId)
@@ -106,6 +121,8 @@ export function deserialiseProject(raw) {
         sourceId: segment.sourceId,
         inPoint: Number(segment.inPoint) || 0,
         outPoint: Number(segment.outPoint) || 0,
+        volume: segment.volume === undefined ? 1 : Number(segment.volume),
+        muted: !!segment.muted,
       }))
       .filter((segment) => segment.outPoint > segment.inPoint),
     overlays: Array.isArray(raw.overlays) ? raw.overlays.filter((o) => o && o.id).map((o) => ({ ...o })) : [],
@@ -117,6 +134,9 @@ export function deserialiseProject(raw) {
       signature: (raw.captions && raw.captions.signature) || '',
     },
     audio: {
+      files: (raw.audio && Array.isArray(raw.audio.files) ? raw.audio.files : [])
+        .filter((file) => file && file.id && file.label)
+        .map((file) => ({ ...file })),
       originalVolume: raw.audio && Number.isFinite(Number(raw.audio.originalVolume))
         ? Number(raw.audio.originalVolume)
         : 1,

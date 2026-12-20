@@ -17,6 +17,7 @@ import {
 import { buildTimelineSamples, decodeSourceToMono, SAMPLE_RATE } from './timelineAudio.js';
 import { buildCues, chunksToWords } from './captionBuilder.js';
 import { showDialog, closeDialog } from './dialog.js';
+import { createAiPanel } from './ai/panel.js';
 import { checkClipFile, checkMusicFile, openFailureMessage } from './fileCheck.js';
 import {
   serialiseProject,
@@ -139,7 +140,8 @@ const musicVolOut = $('musicVolOut');
 const musicFromInput = $('musicFromInput');
 const musicFromOut = $('musicFromOut');
 const loopBtn = $('loopBtn');
-const fadeSelect = $('fadeSelect');
+const fadeInput = $('fadeInput');
+const fadeOut = $('fadeOut');
 const startMusicHereBtn = $('startMusicHereBtn');
 const musicStartLabel = $('musicStartLabel');
 const audioError = $('audioError');
@@ -237,6 +239,7 @@ const exporter = createExporter({
   onError: (message) => showExportError(message),
   onCancelled: () => {
     exporting = false;
+    aiPanel.setLocked(false);
     updateButtons();
     showExportSection('setup');
     showToast('Export cancelled.');
@@ -452,7 +455,7 @@ function setCaptionControlsDisabled(disabled) {
 function setAudioControlsDisabled(disabled) {
   for (const control of [
     originalVolInput, muteBtn, addMusicBtn, removeMusicBtn,
-    musicVolInput, musicFromInput, loopBtn, fadeSelect, startMusicHereBtn,
+    musicVolInput, musicFromInput, loopBtn, fadeInput, startMusicHereBtn,
   ]) {
     control.disabled = disabled;
   }
@@ -1004,7 +1007,8 @@ function renderAudioPanel() {
   musicFromOut.textContent = formatSeconds(music.fromSecond);
 
   loopBtn.setAttribute('aria-pressed', music.loop ? 'true' : 'false');
-  fadeSelect.value = String(music.fadeOut);
+  fadeInput.value = String(music.fadeOut === undefined ? 1 : music.fadeOut);
+  if (fadeOut) fadeOut.textContent = Number(fadeInput.value) + ' s';
   musicStartLabel.textContent = 'Music starts at ' + formatSeconds(music.startAt);
 }
 
@@ -1103,9 +1107,9 @@ musicFileInput.addEventListener('change', async () => {
     const loaded = await loadMusicFile(file);
     musicFile = file;
     musicUrls.add(loaded.url);
-    const added = project.setMusic({ name: loaded.name, url: loaded.url, duration: loaded.duration });
+    const added = project.addAudioFile({ name: loaded.name, url: loaded.url, duration: loaded.duration });
     if (!added) {
-      showAudioError('That song is too short to use.');
+      showAudioError('You can add up to 6 songs.');
       return;
     }
     refreshAll();
@@ -1161,9 +1165,15 @@ loopBtn.addEventListener('click', () => {
   renderAudioPanel();
 });
 
-fadeSelect.addEventListener('change', () => {
-  project.updateMusic({ fadeOut: Number(fadeSelect.value) });
+fadeInput.addEventListener('input', () => {
+  project.beginUndoGroup();
+  project.updateMusic({ fadeOut: Number(fadeInput.value) });
+  fadeOut.textContent = Number(fadeInput.value) + ' s';
   player.applyAudioSettings();
+});
+
+fadeInput.addEventListener('change', () => {
+  project.endUndoGroup();
   renderAudioPanel();
 });
 
@@ -1333,6 +1343,7 @@ function stopCaptionWorker() {
     captionWorker = null;
   }
   generating = false;
+  aiPanel.setLocked(false);
   cancelCaptionsBtn.hidden = true;
   captionProgress.hidden = true;
   updateButtons();
@@ -1355,6 +1366,7 @@ async function generateCaptions() {
 
   captionError.hidden = true;
   generating = true;
+  aiPanel.setLocked(true, true);
   cancelCaptionsBtn.hidden = false;
   captionProgress.hidden = false;
   setCaptionProgress(0, 'Getting ready...');
@@ -1580,6 +1592,28 @@ removeCaptionsBtn.addEventListener('click', async () => {
   player.refresh();
 });
 
+// --- AI Edit panel -----------------------------------------------------
+
+const aiPanel = createAiPanel({
+  project,
+  actions: {
+    toast: (text) => showToast(text),
+    confirm: (options) => showDialog(options),
+    afterApply: () => {
+      selectedId = null;
+      selectedOverlayId = null;
+      playheadT = 0;
+      refreshAll();
+      player.seek(0);
+      showTime(0, true);
+      player.refresh();
+      scheduleSave();
+    },
+    scroll: (element) => scrollToElement(element, 'start'),
+    videoFor: (sourceId) => player.getVideoFor(sourceId),
+  },
+});
+
 // --- export ------------------------------------------------------------
 
 const QUALITY = {
@@ -1649,6 +1683,7 @@ function updateProgress(percent, time) {
 function showExportError(message) {
   closeDialog(); // if the Stop question is open, close it so the message is seen
   exporting = false;
+  aiPanel.setLocked(false);
   updateButtons();
   exportRunning.hidden = true;
   exportSetup.hidden = true;
@@ -1661,6 +1696,7 @@ function showExportError(message) {
 function showExportResult(result) {
   closeDialog(); // if the Stop question is open, close it so the result is seen
   exporting = false;
+  aiPanel.setLocked(false);
   updateButtons();
   releaseBlobUrl();
 
@@ -1736,6 +1772,7 @@ startExportBtn.addEventListener('click', () => {
   timeline.render(selectedId, null);
 
   exporting = true;
+  aiPanel.setLocked(true);
   updateButtons();
 
   exportError.hidden = true;

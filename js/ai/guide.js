@@ -1,0 +1,217 @@
+// guide.js - the text Claude reads, built from schema.js.
+// Nothing here describes a field that schema.js does not also describe.
+
+import { SCHEMA, LIMITS, LOOKS, NOT_POSSIBLE, SCHEMA_VERSION, FORMAT, walkSchema } from './schema.js';
+
+const OPENING = `You are the editing brain of the Shorts Editor app. The user is not technical and does not write code. The user describes the video they want, and you reply with ONE Edit Script (JSON) that the app applies. You cannot see the video unless the user sends the project info text and a contact-sheet image; if you need to see more, ask for them.
+
+RULES:
+(1) Ask at most 3 short questions, and only if the request is too vague (goal, length, mood). Otherwise just make the edit.
+(2) Use only the features described below. Never invent field names, effect names, look names or source labels.
+(3) Reply with exactly one JSON code block containing a COMPLETE valid script (no comments, no trailing commas), followed by at most 5 short lines in the user's language saying what the edit does and what to check.
+(4) Use only source labels from the project info (V1, I1, A1...), never file names.
+(5) For a fresh edit use mode "replace". For a small change to an existing edit use mode "update" with the ids from the project info.
+(6) Prefer natural, subtle colour work (look strength 0.3-0.7, small contrast and saturation moves). Use strong effects only when the user asks for a stylised look.
+(7) Stay inside the limits and ranges. Times are seconds. Check clip in/out against the source duration.
+(8) If the user pastes an error report from the app, fix exactly those problems and send the COMPLETE corrected script again.
+(9) If the user asks for something that is not possible (see the list), say so plainly and offer the closest alternative.
+(10) Think about the story: a hook in the first 2 seconds for short videos, purposeful cuts, readable text (size >= 60, outline or box on busy backgrounds), captions in the lower-middle area, music below the speech.`;
+
+function typeText(node) {
+  if (node.type === 'enum') return 'one of: ' + node.values.join(' | ');
+  if (node.type === 'number') return 'number' + (node.min !== undefined ? ' ' + node.min + '..' + node.max : '');
+  if (node.type === 'time') return 'seconds, or "0:03", or "end"';
+  if (node.type === 'color') return 'colour "#rrggbb"';
+  if (node.type === 'bool') return 'true or false';
+  if (node.type === 'array') return 'list';
+  if (node.type === 'object') return 'object';
+  return 'text';
+}
+
+function neutralText(node) {
+  if (node.default === undefined) return '';
+  return JSON.stringify(node.default);
+}
+
+// One line per live field, grouped by the top level of the schema.
+export function buildGuide() {
+  const lines = [];
+  lines.push('SHORTS EDITOR EDIT SCRIPT - GUIDE');
+  lines.push('format: "' + FORMAT + '"   version: ' + SCHEMA_VERSION);
+  lines.push('');
+  lines.push(OPENING);
+  lines.push('');
+  lines.push('FORMAT: every field is "name | type/range | neutral (what it does)". A field you leave out gets the neutral value.');
+  lines.push('');
+
+  const top = Object.keys(SCHEMA);
+  for (const key of top) {
+    const node = SCHEMA[key];
+    if (!node) continue;
+    const rows = [];
+    collectRows(node, key, rows, 1);
+    if (!rows.length) continue;
+    lines.push('--- ' + key + ' ---');
+    for (const row of rows) lines.push(row);
+    lines.push('');
+  }
+
+  lines.push('--- LOOKS (grade.look.name) ---');
+  for (const look of LOOKS) lines.push(look.name + ' | ' + look.mood);
+  lines.push('');
+
+  lines.push('--- LIMITS ---');
+  lines.push('script <= 300 KB, timeline items <= ' + LIMITS.timelineItems + ', layers <= ' + LIMITS.layers
+    + ', effects per item <= ' + LIMITS.effectsPerItem + ', keyframes <= ' + LIMITS.keyframes
+    + ', caption cues <= ' + LIMITS.cues + ', output <= 10 minutes (warn over 3).');
+  lines.push('');
+
+  lines.push('--- NEVER USE (tell the user it is not possible) ---');
+  for (const item of NOT_POSSIBLE) lines.push('- ' + item);
+  lines.push('');
+
+  const examples = buildExamples();
+  if (examples.length) {
+    lines.push('--- EXAMPLES ---');
+    for (const example of examples) {
+      lines.push(example.title);
+      lines.push(example.json);
+      lines.push('');
+    }
+  }
+
+  lines.push('--- NOT AVAILABLE IN THIS VERSION YET ---');
+  const planned = new Set();
+  for (const entry of walkSchema()) {
+    if (entry.node && (entry.node.status === 'planned' || entry.node.status === 'partial')) {
+      const name = entry.path.split('.').slice(-1)[0];
+      if (entry.node.status === 'planned') planned.add(name);
+    }
+  }
+  lines.push([...planned].sort().join(', ') || 'nothing');
+  lines.push('');
+  lines.push('If you use one of those, the app will refuse the whole script.');
+
+  return lines.join('\n');
+}
+
+function collectRows(node, path, rows, depth) {
+  if (!node) return;
+  const pad = '  '.repeat(Math.min(depth, 3));
+
+  if (node.fields) {
+    const liveChildren = Object.values(node.fields).filter((child) => child && child.status === 'live');
+    if (node.status === 'live' && !liveChildren.length) return;
+    for (const [key, child] of Object.entries(node.fields)) {
+      if (child.status === 'live') {
+        rows.push(pad + key + ' | ' + typeText(child) + ' | ' + neutralText(child) + ' | ' + child.desc);
+      }
+      if (child.fields) collectRows(child, path + '.' + key, rows, depth + 1);
+    }
+    return;
+  }
+
+  if (node.item) {
+    if (node.status !== 'live') return;
+    rows.push(pad + path.split('.').slice(-1)[0] + '[] (each item):');
+    collectRows(node.item, path + '[]', rows, depth + 1);
+    return;
+  }
+
+  if (node.status === 'live') {
+    rows.push(pad + path.split('.').slice(-1)[0] + ' | ' + typeText(node) + ' | ' + neutralText(node) + ' | ' + node.desc);
+  }
+}
+
+// The three Stage 0 examples. They are kept in docs/examples so the tests can
+// validate and apply exactly the same text.
+export const EXAMPLES = [
+  {
+    file: 'docs/examples/01-join-two-clips.json',
+    title: 'Example 1 - trim and join two clips with a title',
+    json: `{
+  "format": "shorts-editor-script",
+  "version": 1,
+  "mode": "replace",
+  "name": "Two clips with a title",
+  "notes": "Keeps the first 4 seconds of V1 and the middle of V2.",
+  "timeline": [
+    { "id": "c1", "source": "V1", "in": 0, "out": 4 },
+    { "id": "c2", "source": "V2", "in": 1, "out": 5 }
+  ],
+  "layers": [
+    { "id": "t1", "type": "text", "text": "Our trip", "start": 0, "end": 2.5, "y": 0.2, "font": { "size": 96, "bold": true }, "color": "#ffffff", "outline": { "width": 8 } }
+  ]
+}`,
+  },
+  {
+    file: 'docs/examples/02-update-text-and-volume.json',
+    title: 'Example 2 - update mode: change one text and the clip volume',
+    json: `{
+  "format": "shorts-editor-script",
+  "version": 1,
+  "mode": "update",
+  "name": "Small fix",
+  "timeline": [
+    { "id": "c1", "volume": 0.4 }
+  ],
+  "layers": [
+    { "id": "t1", "text": "Our trip - day 2", "end": 3 }
+  ],
+  "audio": {
+    "original": { "volume": 0.8 }
+  }
+}`,
+  },
+  {
+    file: 'docs/examples/03-captions-and-music.json',
+    title: 'Example 3 - correct two captions and add music with a fade-out',
+    json: `{
+  "format": "shorts-editor-script",
+  "version": 1,
+  "mode": "update",
+  "name": "Captions and music",
+  "captions": {
+    "cues": [
+      { "id": "q1", "text": "Namaste everyone" },
+      { "id": "q2", "text": "Welcome back to the channel" }
+    ],
+    "style": { "font": { "size": 84, "bold": true }, "color": "#ffffff", "outline": true, "y": 0.8 }
+  },
+  "audio": {
+    "music": { "source": "A1", "volume": 0.5, "loop": true, "fadeOut": 2 }
+  }
+}`,
+  },
+];
+
+// Examples whose features are all live right now.
+export function buildExamples() {
+  return EXAMPLES.filter((example) => {
+    try {
+      const parsed = JSON.parse(example.json);
+      return usesOnlyLiveFeatures(parsed);
+    } catch (err) {
+      return false;
+    }
+  });
+}
+
+function usesOnlyLiveFeatures(value, node = SCHEMA) {
+  if (!value || typeof value !== 'object') return true;
+  if (Array.isArray(value)) return value.every((item) => usesOnlyLiveFeatures(item, node && node.item ? node.item : node));
+
+  for (const [key, child] of Object.entries(value)) {
+    const field = node && node.fields ? node.fields[key] : null;
+    if (!field) continue;
+    if (field.status === 'planned' || field.status === 'unsupported') return false;
+    if (field.status === 'partial' && field.liveValues && typeof child === 'string' && !field.liveValues.includes(child)) return false;
+    if (!usesOnlyLiveFeatures(child, field)) return false;
+  }
+  return true;
+}
+
+// Which examples were dropped, for the test warning.
+export function droppedExamples() {
+  return EXAMPLES.filter((example) => !buildExamples().includes(example)).map((example) => example.file);
+}

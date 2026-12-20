@@ -224,10 +224,28 @@ export function createPlayer(canvas, project, handlers = {}) {
   }
 
   // Volume and mute of the clips themselves, applied straight away.
+  // Each clip can carry its own level (scripts set it); the global setting
+  // multiplies it.
+  function applySegmentGain(segment) {
+    if (!audio) return;
+    const settings = project.getAudio();
+    const base = originalGain(settings.originalVolume, settings.originalMuted);
+    for (const [sourceId, gain] of audio.originals.entries()) {
+      if (segment && segment.sourceId === sourceId) {
+        const own = segment.muted ? 0 : (segment.volume === undefined ? 1 : segment.volume);
+        gain.gain.value = base * own;
+      } else {
+        gain.gain.value = base;
+      }
+    }
+  }
+
   function setOriginalAudio(volume, muted) {
     if (!audio) return;
     const value = originalGain(volume, muted);
     for (const gain of audio.originals.values()) gain.gain.value = value;
+    const segments = project.getSegments();
+    applySegmentGain(segments.find((segment) => segment.id === activeSegmentId) || null);
   }
 
   // The hidden music element, connected once into its own gain node.
@@ -328,6 +346,11 @@ export function createPlayer(canvas, project, handlers = {}) {
     syncMusic(currentTime());
   }
 
+  function currentSegment() {
+    const segments = project.getSegments();
+    return segments.find((segment) => segment.id === activeSegmentId) || null;
+  }
+
   function resumeAudio() {
     const graph = ensureAudio();
     if (graph && graph.ctx.state === 'suspended') {
@@ -412,6 +435,7 @@ export function createPlayer(canvas, project, handlers = {}) {
     activeVideo = video;
     activeSourceId = segment.sourceId;
     activeSegmentId = segment.id;
+    applySegmentGain(segment);
 
     const target = Math.min(Math.max(segment.inPoint + offset, segment.inPoint), segment.outPoint);
     seekVideo(video, target, autoplay);
@@ -467,6 +491,7 @@ export function createPlayer(canvas, project, handlers = {}) {
 
     if (contiguous) {
       activeSegmentId = following.id;
+      applySegmentGain(following);
       return;
     }
 
@@ -727,6 +752,8 @@ export function createPlayer(canvas, project, handlers = {}) {
   draw();
 
   return {
+    // The hidden <video> for a source, used by the contact sheet.
+    getVideoFor: (sourceId) => videos.get(sourceId) || null,
     prepareSource,
     register,
     discard,

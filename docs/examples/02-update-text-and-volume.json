@@ -1,0 +1,15 @@
+{
+  "format": "shorts-editor-script",
+  "version": 1,
+  "mode": "update",
+  "name": "Small fix",
+  "timeline": [
+    { "id": "c1", "volume": 0.4 }
+  ],
+  "layers": [
+    { "id": "t1", "text": "Our trip - day 2", "end": 3 }
+  ],
+  "audio": {
+    "original": { "volume": 0.8 }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "format": "shorts-editor-script",
+  "version": 1,
+  "mode": "update",
+  "name": "Captions and music",
+  "captions": {
+    "cues": [
+      { "id": "q1", "text": "Namaste everyone" },
+      { "id": "q2", "text": "Welcome back to the channel" }
+    ],
+    "style": { "font": { "size": 84, "bold": true }, "color": "#ffffff", "outline": true, "y": 0.8 }
+  },
+  "audio": {
+    "music": { "source": "A1", "volume": 0.5, "loop": true, "fadeOut": 2 }
+  }
+}

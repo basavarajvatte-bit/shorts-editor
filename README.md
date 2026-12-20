@@ -35,6 +35,14 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 - `js/history.js` — the undo/redo stack (pure)
 - `js/storage.js` — autosave to IndexedDB, restore, storage size
 - `js/fileCheck.js` — the plain-English checks on chosen files
+- `js/ai/schema.js` — every field of the Edit Script format (the one source of truth)
+- `js/ai/parse.js` — pasted text to a script object
+- `js/ai/validate.js` — checks and normalises a script, in plain English
+- `js/ai/apply.js` — applies a script as one undo step
+- `js/ai/guide.js` — the guide for Claude, built from the schema
+- `js/ai/projectInfo.js` — the project summary Claude reads
+- `js/ai/contactSheet.js` — the frame grid picture
+- `js/ai/panel.js` — the AI Edit panel
 - `js/dialog.js` — the in-app confirm dialog
 - `js/deviceCheck.js` — capability check
 - `tests/project.test.mjs` — tests for `js/project.js`
@@ -63,7 +71,21 @@ node tests/timelineAudio.test.mjs
 node tests/history.test.mjs
 node tests/storage.test.mjs
 node tests/fileCheck.test.mjs
+node tests/ai-schema-parse.test.mjs
+node tests/ai-validate-apply.test.mjs
 ```
+
+## AI Edit scripts
+
+Phase 8 adds a way to edit by talking to a chat AI. Tap **AI Edit**, copy the
+guide and the project info to Claude, describe the video you want, then paste
+the script Claude sends back, tap **Check** and **Apply**. The script is checked
+first and applied as one undo step. Everything still happens on the phone: the
+script is just text you paste in.
+
+Stage 0 covers the script format, the checker, the guide, the project info, the
+contact sheet and the panel, with today's editing features. Speed, grades,
+effects, transitions and the rest arrive in later stages.
 
 ## Privacy
 
