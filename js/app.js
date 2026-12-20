@@ -471,6 +471,46 @@ function setAudioControlsDisabled(disabled) {
 // Redraw everything that depends on the project.
 // The preview must be the same shape as the export, or what the user sees is
 // not what they get. The long side stays at 1920 so the phone stays fast.
+// Frame rate from the video itself, and whether it carries sound.
+function measureSourceFacts(sourceId, video) {
+  try {
+    const element = video || player.getVideoFor(sourceId);
+    if (!element) return;
+
+    let hasAudio = null;
+    if (typeof element.mozHasAudio === 'boolean') hasAudio = element.mozHasAudio;
+    else if (typeof element.webkitAudioDecodedByteCount === 'number') hasAudio = element.webkitAudioDecodedByteCount > 0;
+
+    const finish = (fps) => {
+      project.updateSource(sourceId, {
+        fps: fps === null ? null : Math.round(fps * 100) / 100,
+        hasAudio,
+      });
+    };
+
+    if (typeof element.requestVideoFrameCallback !== 'function') {
+      finish(null);
+      return;
+    }
+
+    let first = null;
+    let frames = 0;
+    const step = (now) => {
+      if (first === null) first = now;
+      frames++;
+      if (frames < 12) {
+        element.requestVideoFrameCallback(step);
+        return;
+      }
+      const seconds = (now - first) / 1000;
+      finish(seconds > 0 ? (frames - 1) / seconds : null);
+    };
+    element.requestVideoFrameCallback(step);
+  } catch (err) {
+    // the project info will say "unknown"
+  }
+}
+
 function applyCanvasShape() {
   const aspect = project.getCanvas().aspect;
   const base = canvasSize(aspect);
@@ -823,6 +863,9 @@ fileInput.addEventListener('change', async () => {
     }
 
     player.register(source, prepared.video);
+
+    // Learn the frame rate and whether the clip has sound, for the project info.
+    measureSourceFacts(source.id, prepared.video);
 
     // A file that will not open never reaches the timeline.
     const segment = project.addSegment(source.id);

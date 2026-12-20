@@ -196,6 +196,9 @@ export function createProject() {
         duration: Number(source.duration) || 0,
         width: Number(source.width) || 0,
         height: Number(source.height) || 0,
+        fps: Number(source.fps) || null,
+        hasAudio: source.hasAudio === undefined ? null : source.hasAudio,
+        sizeMB: Number(source.sizeMB) || null,
       });
       noteId(source.id);
     }
@@ -335,6 +338,7 @@ export function createProject() {
   // Returns the new source, or false when 5 clips are already loaded.
   function addSource(info) {
     if (sources.length >= MAX_SOURCES) return false;
+    const sizeBytes = info.file && Number(info.file.size) ? Number(info.file.size) : 0;
     const source = {
       id: makeId('src'),
       file: info.file || null,
@@ -342,6 +346,9 @@ export function createProject() {
       duration: Number(info.duration) || 0,
       width: Number(info.width) || 0,
       height: Number(info.height) || 0,
+      fps: Number(info.fps) || null,
+      hasAudio: info.hasAudio === undefined ? null : info.hasAudio,
+      sizeMB: sizeBytes ? Math.round((sizeBytes / (1024 * 1024)) * 10) / 10 : null,
     };
     sources.push(source);
     return source;
@@ -521,7 +528,20 @@ export function createProject() {
       duration: source.duration,
       width: source.width,
       height: source.height,
+      fps: source.fps === undefined ? null : source.fps,
+      hasAudio: source.hasAudio === undefined ? null : source.hasAudio,
+      sizeMB: source.sizeMB === undefined ? null : source.sizeMB,
     }));
+  }
+
+  // Facts about a source that are learned after it is added.
+  function updateSource(sourceId, changes) {
+    const source = sourceById(sourceId);
+    if (!source || !changes) return false;
+    if (changes.fps !== undefined) source.fps = changes.fps;
+    if (changes.hasAudio !== undefined) source.hasAudio = changes.hasAudio;
+    if (changes.sizeMB !== undefined) source.sizeMB = changes.sizeMB;
+    return true;
   }
 
   // A1, A2 ... for every song added this session.
@@ -1134,6 +1154,7 @@ export function createProject() {
     audioLabels,
     sourceIdForLabel,
     labelForSourceId,
+    updateSource,
     addAudioFile,
     audioFileByLabel,
     audioFileById,

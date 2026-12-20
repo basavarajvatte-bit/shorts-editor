@@ -56,6 +56,8 @@ uniform vec3 uDuoDark;
 uniform vec3 uDuoLight;
 uniform float uLetterboxRatio;
 uniform float uSharpen;
+uniform float uTone;
+uniform float uFinishing;
 
 out vec4 outColor;
 
@@ -105,8 +107,9 @@ void main() {
     color = texture(uVideo, uv).rgb;
   }
 
-  // the tone part of the grade
-  color = gradeTone(clamp(color, 0.0, 1.0));
+  // the tone part of the grade, only in the tone pass
+  if (uTone > 0.5) {
+    color = gradeTone(clamp(color, 0.0, 1.0));
 
   // saturation
   float grey = dot(color, vec3(0.2126, 0.7152, 0.0722));
@@ -134,6 +137,7 @@ void main() {
 
   // fade
   color = mix(color, vec3(0.22), uFade);
+  }
 
   // posterize
   if (uPosterize >= 2.0) {
@@ -153,7 +157,7 @@ void main() {
   color = clamp(color, 0.0, 1.0);
 
   // sharpen: five taps, the same kernel as the 2D path
-  if (uSharpen > 0.0) {
+  if (uTone > 0.5 && uSharpen > 0.0) {
     vec2 step1 = 1.0 / uSize;
     vec3 centre = color;
     vec3 neighbours = texture(uVideo, uv + vec2(step1.x, 0.0)).rgb
@@ -171,6 +175,9 @@ void main() {
     float line = step(0.5, fract(yFromTop / gap));
     color *= 1.0 - uScanIntensity * 0.5 * line;
   }
+
+  // --- finishing steps: vignette, grain, letterbox. Always last. ---
+  if (uFinishing > 0.5) {
 
   // vignette: the formula in docs/RENDER-PARITY.md
   if (uVignetteAmount > 0.0) {
@@ -194,6 +201,8 @@ void main() {
     float pictureHeight = uSize.x / uLetterboxRatio;
     float bar = (uSize.y - pictureHeight) * 0.5;
     if (gl_FragCoord.y < bar || gl_FragCoord.y > uSize.y - bar) color = vec3(0.0);
+  }
+
   }
 
   outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
@@ -260,6 +269,7 @@ export function createGlRenderer() {
         'uVignetteAmount', 'uVignetteSize', 'uVignetteSoft', 'uGrain', 'uGrainSize',
         'uPixelate', 'uScanIntensity', 'uScanCount', 'uRgbSplit', 'uRgbDir',
         'uPosterize', 'uInvert', 'uDuotone', 'uDuoDark', 'uDuoLight', 'uLetterboxRatio', 'uSharpen',
+        'uTone', 'uFinishing',
       ];
       for (const name of names) uniforms[name] = gl.getUniformLocation(program, name);
 
@@ -330,6 +340,8 @@ export function createGlRenderer() {
   function render(source, options) {
     if (!setup() || !gl) return null;
     const { grade, effects, time, width, height } = options;
+    const tone = options.tone !== false;
+    const finishing = options.finishing !== false;
     const g = prepareGrade(grade || {});
 
     if (canvas.width !== width || canvas.height !== height) {
@@ -372,6 +384,8 @@ export function createGlRenderer() {
     set1f('uGrainSize', (g.grain && g.grain.size) || 1);
     set1f('uLetterboxRatio', (g.letterbox && g.letterbox.ratio) || 0);
     set1f('uSharpen', g.sharpen || 0);
+    set1f('uTone', tone ? 1 : 0);
+    set1f('uFinishing', finishing ? 1 : 0);
 
     // The per-pixel effects, in the order the script gives.
     let pixelate = 0;

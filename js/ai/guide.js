@@ -81,36 +81,32 @@ export function buildGuide() {
   }
 
   lines.push('--- NOT AVAILABLE IN THIS VERSION YET ---');
-  const planned = new Set();
-  for (const entry of walkSchema()) {
-    if (entry.node && (entry.node.status === 'planned' || entry.node.status === 'partial')) {
-      const name = entry.path.split('.').slice(-1)[0];
-      if (entry.node.status === 'planned') planned.add(name);
-    }
+  lines.push('These are the full field paths. If a script uses one, the app refuses the whole script.');
+  for (const group of notAvailableBySection()) {
+    lines.push(group.section + ':');
+    for (const path of group.paths) lines.push('  ' + path);
   }
-  lines.push([...planned].sort().join(', ') || 'nothing');
   lines.push('');
-  lines.push('If you use one of those, the app will refuse the whole script.');
 
   return lines.join('\n');
 }
 
+// One line per live field, always with its full path so a nested field keeps
+// its parents (grade.vignette.amount, layers[].font.size).
 function collectRows(node, path, rows, depth) {
   if (!node) return;
   const pad = '  '.repeat(Math.min(depth, 3));
+  const name = path.split('.').slice(1).join('.') || path;
 
   // An array item written as a plain map of fields.
   if (typeof node.type !== 'string' && !node.fields && !node.item && !node.status) {
     for (const [key, child] of Object.entries(node)) {
       if (!child || typeof child !== 'object') continue;
       if (child.status === 'live') {
-        rows.push(pad + key + ' | ' + typeText(child) + ' | ' + neutralText(child) + ' | ' + child.desc);
+        rows.push(pad + (path ? path + '.' + key : key) + ' | ' + typeText(child) + ' | ' + neutralText(child) + ' | ' + child.desc);
       }
       if (child.fields) collectRows(child, path + '.' + key, rows, depth + 1);
-      if (child.item) {
-        rows.push(pad + '  ' + key + '[] each:');
-        collectRows(child.item, path + '.' + key + '[]', rows, depth + 2);
-      }
+      if (child.item) collectRows(child.item, path + '.' + key + '[]', rows, depth + 1);
     }
     return;
   }
@@ -120,26 +116,22 @@ function collectRows(node, path, rows, depth) {
     if (node.status === 'live' && !liveChildren.length) return;
     for (const [key, child] of Object.entries(node.fields)) {
       if (child.status === 'live') {
-        rows.push(pad + key + ' | ' + typeText(child) + ' | ' + neutralText(child) + ' | ' + child.desc);
+        rows.push(pad + path + '.' + key + ' | ' + typeText(child) + ' | ' + neutralText(child) + ' | ' + child.desc);
       }
       if (child.fields) collectRows(child, path + '.' + key, rows, depth + 1);
-      if (child.item) {
-        rows.push(pad + '  ' + key + '[] each:');
-        collectRows(child.item, path + '.' + key + '[]', rows, depth + 2);
-      }
+      if (child.item) collectRows(child.item, path + '.' + key + '[]', rows, depth + 1);
     }
     return;
   }
 
   if (node.item) {
     if (node.status !== 'live') return;
-    rows.push(pad + path.split('.').slice(-1)[0] + '[] (each item):');
-    collectRows(node.item, path + '[]', rows, depth + 1);
+    collectRows(node.item, path + '[]', rows, depth);
     return;
   }
 
   if (node.status === 'live') {
-    rows.push(pad + path.split('.').slice(-1)[0] + ' | ' + typeText(node) + ' | ' + neutralText(node) + ' | ' + node.desc);
+    rows.push(pad + path + ' | ' + typeText(node) + ' | ' + neutralText(node) + ' | ' + node.desc);
   }
 }
 
@@ -229,6 +221,23 @@ function usesOnlyLiveFeatures(value, node = SCHEMA) {
     if (!usesOnlyLiveFeatures(child, field)) return false;
   }
   return true;
+}
+
+// Every field that is not live yet, as full paths, grouped by the top level of
+// the schema. Built from the schema, so it can never drift.
+export function notAvailableBySection() {
+  const groups = new Map();
+  for (const entry of walkSchema()) {
+    const node = entry.node;
+    if (!node || entry.isItem) continue;
+    if (node.status !== 'planned' && node.status !== 'unsupported') continue;
+    // A partial node with live children is not itself unavailable.
+    if (node.fields && Object.values(node.fields).some((child) => child && child.status === 'live')) continue;
+    const section = entry.path.split('.')[0].replace('[]', '');
+    if (!groups.has(section)) groups.set(section, []);
+    groups.get(section).push(entry.path);
+  }
+  return [...groups.entries()].map(([section, paths]) => ({ section, paths: paths.sort() }));
 }
 
 // Which examples were dropped, for the test warning.

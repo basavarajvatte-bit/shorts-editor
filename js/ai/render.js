@@ -95,59 +95,95 @@ function maskAlpha(mask, width, height) {
   return layer;
 }
 
+// The pipeline, in the order written down in docs/RENDER-PARITY.md:
+//   1 tone and look, 2 the effects in the order the script lists them,
+//   3 the finishing steps (vignette, grain, letterbox) LAST.
+// "useGl: false" forces the basic path, which is how the parity tests compare.
+export function runPipeline(sourceCanvas, options) {
+  const { grade, effects, time, width, height } = options;
+  const list = (Array.isArray(effects) ? effects : []).filter((e) => e && e.type && e.enabled !== false);
+  const gl = getGlRenderer();
+  const useGl = options.useGl === false ? false : gl.available;
+
+  const hasGrade = !!grade && Object.keys(grade).length > 0;
+  const finishingGrade = {
+    vignette: grade && grade.vignette,
+    grain: grade && grade.grain,
+    letterbox: grade && grade.letterbox,
+  };
+  const hasFinishing = !!(finishingGrade.vignette || finishingGrade.grain || finishingGrade.letterbox);
+
+  let current = sourceCanvas;
+
+  const fromGl = (canvas) => {
+    const copy = makeCanvas(width, height);
+    copy.getContext('2d').drawImage(canvas, 0, 0);
+    return copy;
+  };
+
+  // 1. tone and look
+  if (hasGrade) {
+    const out = useGl
+      ? gl.render(current, { grade, effects: [], time, width, height, tone: true, finishing: false })
+      : null;
+    if (out) current = fromGl(out);
+    else applyGrade(current.getContext('2d'), current, grade);
+  }
+
+  // 2. the effects, in the order the script gives them
+  for (const effect of list) {
+    if (useGl && gl.takesEffect(effect.type)) {
+      const out = gl.render(current, { grade: {}, effects: [effect], time, width, height, tone: false, finishing: false });
+      if (out) {
+        current = fromGl(out);
+        continue;
+      }
+    }
+    applyEffects(current.getContext('2d'), current, [effect], time);
+  }
+
+  // 3. the finishing steps, last, so the bars stay clean and the glow does not
+  //    bleed into them
+  if (hasFinishing) {
+    const out = useGl
+      ? gl.render(current, { grade: finishingGrade, effects: [], time, width, height, tone: false, finishing: true })
+      : null;
+    if (out) current = fromGl(out);
+    else finishFrame(current.getContext('2d'), current, finishingGrade, list, time);
+  }
+
+  return current;
+}
+
 // The picture, graded and with its effects.
-// Returns { canvas, glDone } or null when nothing needs doing.
 function workedPicture(frame, width, height, video) {
   const item = frame.item;
   const hasGrade = item.grade && Object.keys(item.grade).length > 0;
-  const hasEffects = Array.isArray(item.effects) && item.effects.length > 0;
+  const effects = Array.isArray(item.effects) ? item.effects.filter((e) => e && e.type && e.enabled !== false) : [];
   const hasMask = !!item.mask;
-  if (!hasGrade && !hasEffects && !hasMask) return null;
+  if (!hasGrade && !effects.length && !hasMask) return null;
 
   const scratch = makeCanvas(width, height);
-  const sctx = scratch.getContext('2d');
-  drawPicture(sctx, frame, width, height, video);
+  drawPicture(scratch.getContext('2d'), frame, width, height, video);
 
-  const gl = getGlRenderer();
-  let result = scratch;
-  let glDone = false;
-
-  if (gl.available) {
-    const out = gl.render(scratch, {
-      grade: item.grade || {},
-      effects: item.effects || [],
-      time: frame.time,
-      width,
-      height,
-    });
-    if (out) {
-      // The result is copied into a 2D canvas so the moving effects and the
-      // mask can be applied on top.
-      result = makeCanvas(width, height);
-      result.getContext('2d').drawImage(out, 0, 0);
-      glDone = true;
-
-      const moving = (item.effects || []).filter((effect) => effect && effect.type && !gl.takesEffect(effect.type));
-      if (moving.length) applyEffects(result.getContext('2d'), result, moving, frame.time);
-    }
-  }
-
-  if (!glDone) {
-    // The basic path: the same maths, done in JavaScript.
-    if (hasGrade) applyGrade(sctx, scratch, item.grade);
-    if (hasEffects) applyEffects(sctx, scratch, item.effects, frame.time);
-  }
+  let current = runPipeline(scratch, {
+    grade: item.grade || {},
+    effects,
+    time: frame.time,
+    width,
+    height,
+  });
 
   if (hasMask) {
     const masked = makeCanvas(width, height);
     const mctx = masked.getContext('2d');
-    mctx.drawImage(result, 0, 0);
+    mctx.drawImage(current, 0, 0);
     mctx.globalCompositeOperation = 'destination-in';
     mctx.drawImage(maskAlpha(item.mask, width, height), 0, 0);
-    result = masked;
+    current = masked;
   }
 
-  return { canvas: result, glDone };
+  return { canvas: current, finished: true };
 }
 
 // The whole frame: background, picture, grade, effects, masks, adjustments.
@@ -198,9 +234,5 @@ export function renderFrame(ctx, frame, width, height, video) {
     ctx.restore();
   }
 
-  // Vignette, grain and letterbox sit on top of everything except text.
-  // When WebGL2 drew them already, they are not drawn twice.
-  if (!worked || !worked.glDone) {
-    finishFrame(ctx, ctx.canvas, item.grade || {}, item.effects, frame.time);
-  }
+  // The finishing steps were already done inside workedPicture, last of all.
 }

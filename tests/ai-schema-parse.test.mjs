@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { SCHEMA, LIMITS, walkSchema, livePaths, FORMAT, LOOKS, NOT_POSSIBLE } from '../js/ai/schema.js';
 import { parseScriptText } from '../js/ai/parse.js';
-import { buildGuide, EXAMPLES, buildExamples, droppedExamples } from '../js/ai/guide.js';
+import { buildGuide, EXAMPLES, buildExamples, droppedExamples, notAvailableBySection } from '../js/ai/guide.js';
 
 let count = 0;
 function test(name, fn) {
@@ -43,6 +43,66 @@ test('the guide mentions every live field and no planned one', () => {
     return !guide.includes(name);
   });
   assert.deepEqual(missing.slice(0, 5), []);
+});
+
+test('the not-available list uses full paths and never a live one', () => {
+  const groups = notAvailableBySection();
+  const listed = groups.flatMap((group) => group.paths);
+  assert.ok(listed.length > 0, 'nothing listed');
+
+  const live = livePaths();
+  const clash = listed.filter((path) => live.includes(path));
+  assert.deepEqual(clash, [], 'a live field is listed as unavailable');
+
+  // every planned leaf path is in the list
+  const planned = walkSchema()
+    .filter((entry) => entry.node && entry.node.status === 'planned')
+    .map((entry) => entry.path);
+  const missing = planned.filter((path) => !listed.includes(path));
+  assert.deepEqual(missing.slice(0, 5), []);
+
+  // and it is grouped by section
+  for (const group of groups) {
+    assert.ok(group.section && group.paths.length, group.section);
+  }
+});
+
+test('the not-available list has no bare leaf names', () => {
+  const listed = notAvailableBySection().flatMap((group) => group.paths);
+  const bare = listed.filter((path) => !path.includes('.') && !path.includes('['));
+  // Top level fields such as "adjustments" are fine, but a nested field must
+  // always keep its parent.
+  assert.ok(!bare.includes('amount'), 'amount appears without its parent');
+  assert.ok(!bare.includes('radius'), 'radius appears without its parent');
+});
+
+test('the guide prints every live field with its full path', () => {
+  const guide = buildGuide();
+  const missing = livePaths().filter((path) => !guide.includes(path));
+  assert.deepEqual(missing.slice(0, 5), []);
+  // the ones the reviewer named
+  for (const path of ['timeline[].grade.vignette.amount', 'layers[].font.size',
+    'layers[].outline.color', 'layers[].box.color', 'captions.style.font.size']) {
+    assert.ok(guide.includes(path), path + ' is missing from the guide');
+  }
+});
+
+test('fades say picture only for now', () => {
+  const guide = buildGuide();
+  assert.ok(/picture only for now/i.test(guide));
+  assert.ok(!/picture and sound/i.test(guide));
+});
+
+test('the never-use list only suggests live things', () => {
+  const guide = buildGuide();
+  const start = guide.indexOf('--- NEVER USE');
+  const end = guide.indexOf('---', start + 5);
+  const never = guide.slice(start, end === -1 ? guide.length : end);
+  const planned = notAvailableBySection().flatMap((group) => group.paths)
+    .map((path) => path.split('.').slice(-1)[0]);
+  for (const name of ['chromaKey', 'transition', 'audioClips', 'ducking']) {
+    assert.ok(!never.includes(name), 'the never-use list mentions ' + name);
+  }
 });
 
 test('the guide lists the looks and the impossible things', () => {

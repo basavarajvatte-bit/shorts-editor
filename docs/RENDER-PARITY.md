@@ -7,6 +7,23 @@ the contract: one formula per parameter, implemented the same way in
 `uv` is the position in the picture, 0..1 across and down. `c` is the colour,
 0..1 per channel. `amount`, `size`, `softness` are the script values.
 
+## The order
+
+Both paths do exactly this, in this order:
+
+1. **Tone and look** — everything from exposure to curves, saturation,
+   vibrance, hue, split tone, look, fade and sharpen.
+2. **The effects**, in the order the script lists them. Each effect is done by
+   whichever engine can do it: the per-pixel ones on WebGL2, the ones that move
+   pixels around in the 2D pass.
+3. **The finishing steps** — vignette, grain, letterbox — **last**, always.
+   The bars therefore stay clean and a glow never bleeds into them.
+
+This order was the bug found in Stage 2d: the shader used to draw the vignette
+in the same pass as the tone, which put it *before* a bloom or a blur added
+afterwards in the 2D pass. The shader now has two passes (tone, finishing) and
+the finishing pass always runs after every effect.
+
 ## Vignette
 
 ```

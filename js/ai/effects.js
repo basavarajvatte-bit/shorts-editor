@@ -61,6 +61,11 @@ function applyOne(ctx, canvas, effect, time, index) {
       ctx.drawImage(copy, cx - (cx * scale), cy - (cy * scale), w * scale, h * scale);
     }
     ctx.globalAlpha = 1;
+    // Fill any see-through corner with the original, so the picture stays
+    // fully opaque for the steps that come after.
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.drawImage(copy, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
     return;
   }
 

@@ -130,9 +130,9 @@ export function buildProjectInfo(project, meta = {}) {
         duration: round(video.duration),
         width: video.width || null,
         height: video.height || null,
-        fps: null, // measured in a later stage
-        hasAudio: null, // known after the analysis stage
-        sizeMB: null,
+        fps: video.fps === null || video.fps === undefined ? 'unknown' : round(video.fps, 2),
+        hasAudio: video.hasAudio === null || video.hasAudio === undefined ? 'unknown' : !!video.hasAudio,
+        sizeMB: video.sizeMB === null || video.sizeMB === undefined ? 'unknown' : round(video.sizeMB, 1),
       })),
       ...audios.map((audio) => ({
         label: audio.label,

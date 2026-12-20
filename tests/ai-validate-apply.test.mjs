@@ -6,7 +6,7 @@ import { createProject } from '../js/project.js';
 import { validateScript } from '../js/ai/validate.js';
 import { applyScript } from '../js/ai/apply.js';
 import { buildProjectInfo, currentEdit } from '../js/ai/projectInfo.js';
-import { EXAMPLES } from '../js/ai/guide.js';
+import { EXAMPLES, buildGuide } from '../js/ai/guide.js';
 import { deserialiseProject, serialiseProject, STORAGE_VERSION } from '../js/storage.js';
 
 let count = 0;
@@ -336,6 +336,23 @@ test('the validator never throws on rubbish', () => {
     const out = validateScript(item, context(project));
     assert.equal(typeof out.ok, 'boolean');
     assert.ok(Array.isArray(out.errors));
+  }
+});
+
+test('the examples printed in the guide pass the validator', () => {
+  const project = projectWithMedia();
+  const guide = buildGuide();
+
+  for (const example of EXAMPLES) {
+    // The guide prints the same JSON the file holds, so take it from there.
+    assert.ok(guide.includes(example.json.trim().slice(0, 40)), example.file + ' is not in the guide');
+
+    const script = JSON.parse(example.json);
+    const out = validateScript(script, context(project));
+    assert.equal(out.ok, true, example.file + ': ' + JSON.stringify(out.errors.slice(0, 2)));
+
+    const applied = applyScript(out.normalized, project);
+    assert.equal(applied.ok, true, example.file + ' did not apply');
   }
 });
 
