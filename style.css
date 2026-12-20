@@ -871,6 +871,32 @@ a.btn {
   color: var(--text);
 }
 
+.preview-quality {
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.device-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.device-detail {
+  flex: 1 1 160px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
 /* ---- hints, loading and empty states ---- */
 .row-hint {
   margin: -2px 2px 2px;

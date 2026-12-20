@@ -122,6 +122,7 @@ const exportEmpty = $('exportEmpty');
 const captionsEmpty = $('captionsEmpty');
 
 const zoomInput = $('zoomInput');
+const previewQuality = $('previewQuality');
 const zoomOut = $('zoomOut');
 
 const storageLine = $('storageLine');
@@ -168,6 +169,7 @@ const exportAgainBtn = $('exportAgainBtn');
 const exportError = $('exportError');
 const exportEstimate = $('exportEstimate');
 const exportBigWarn = $('exportBigWarn');
+const exportSlowWarn = $('exportSlowWarn');
 const exportTimeLine = $('exportTimeLine');
 const exportRetryBtn = $('exportRetryBtn');
 const exportLongWarn = $('exportLongWarn');
@@ -201,6 +203,9 @@ let persistAsked = false;
 let readingClip = false;   // a clip is being read right now
 let lastGlobalToastAt = 0; // rate limit for the "something went wrong" toast
 let lastSaveOk = false;    // did the last autosave actually write the project?
+let previewScale = 1;      // 1 = full, 0.667 = 720, 0.5 = 540
+let slowHintShown = false; // the "effects are heavy" hint is shown once
+let perfTimer = null;
 const skippedFileIds = new Set(); // files we will not try to save again this session
 let saving = false;             // a save is running right now
 let saveAgain = false;          // an edit came in while saving
@@ -468,7 +473,11 @@ function setAudioControlsDisabled(disabled) {
 // not what they get. The long side stays at 1920 so the phone stays fast.
 function applyCanvasShape() {
   const aspect = project.getCanvas().aspect;
-  const size = canvasSize(aspect);
+  const base = canvasSize(aspect);
+  const size = {
+    width: Math.round((base.width * previewScale) / 2) * 2,
+    height: Math.round((base.height * previewScale) / 2) * 2,
+  };
   const [w, h] = aspect.split(':').map(Number);
   const ratio = w / h;
 
@@ -1506,6 +1515,12 @@ async function generateCaptions() {
   }
 }
 
+previewQuality.addEventListener('change', () => {
+  previewScale = Number(previewQuality.value) || 1;
+  applyCanvasShape();
+  player.refresh();
+});
+
 zoomInput.addEventListener('input', () => {
   const value = Number(zoomInput.value) || 1;
   timeline.setZoom(value);
@@ -1663,6 +1678,41 @@ function exportSize() {
   };
 }
 
+// Before an export, say plainly if the phone cannot keep up, and offer Light.
+function checkExportSpeed() {
+  if (!exportSlowWarn) return;
+  const stats = player.stats();
+  const hasEffects = project.getSegments().some((segment) => {
+    const grade = segment.grade && Object.keys(segment.grade).length > 0;
+    return grade || (Array.isArray(segment.effects) && segment.effects.length > 0);
+  });
+
+  if (!hasEffects || stats.samples < 10 || stats.fps >= 20) {
+    exportSlowWarn.hidden = true;
+    return;
+  }
+
+  exportSlowWarn.hidden = false;
+  exportSlowWarn.textContent = 'This edit has colour work and effects. The preview runs at about '
+    + stats.fps + ' frames a second, so the saved video may look choppy. Light quality is smoother.';
+  if (quality === 'high') {
+    const switchButton = document.createElement('button');
+    switchButton.type = 'button';
+    switchButton.className = 'btn small';
+    switchButton.textContent = 'Use Light quality';
+    switchButton.addEventListener('click', () => {
+      quality = 'light';
+      if (qualityLight) qualityLight.setAttribute('aria-pressed', 'true');
+      if (qualityHigh) qualityHigh.setAttribute('aria-pressed', 'false');
+      updateExportEstimate();
+      exportSlowWarn.hidden = true;
+      showToast('Light quality chosen.');
+    });
+    exportSlowWarn.append(' ');
+    exportSlowWarn.append(switchButton);
+  }
+}
+
 function showExportSection(which) {
   exportSetup.hidden = which !== 'setup';
   exportRunning.hidden = which !== 'running';
@@ -1692,6 +1742,7 @@ function openExportPanel() {
   exportPanel.hidden = false;
   exportError.hidden = true;
   showExportSection('setup');
+  checkExportSpeed();
 
   const total = project.totalDuration();
   exportLongWarn.hidden = !(total > 180);
@@ -2206,6 +2257,36 @@ function scrollToElement(element, block = 'center') {
   element.scrollIntoView({ block, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 }
 
+// --- performance monitor -----------------------------------------------
+
+// While playing, watch the real frame rate. If effects are on and the preview
+// is slow, drop the preview quality once and say so.
+function startPerfMonitor() {
+  if (perfTimer) return;
+  perfTimer = setInterval(() => {
+    if (!player.isPlaying()) return;
+    const stats = player.stats();
+    if (stats.samples < 20) return;
+
+    const hasEffects = project.getSegments().some((segment) => {
+      const grade = segment.grade && Object.keys(segment.grade).length > 0;
+      return grade || (Array.isArray(segment.effects) && segment.effects.length > 0);
+    });
+    if (!hasEffects) return;
+
+    if (stats.fps > 0 && stats.fps < 15 && previewScale > 0.5) {
+      previewScale = 0.5;
+      if (previewQuality) previewQuality.value = '0.5';
+      applyCanvasShape();
+      player.resetStats();
+      if (!slowHintShown) {
+        slowHintShown = true;
+        showToast('Effects are heavy on this phone. Preview quality was lowered.');
+      }
+    }
+  }, 1000);
+}
+
 // --- global error handlers ---------------------------------------------
 
 // One calm toast, at most once every 10 seconds, and never during an export
@@ -2225,6 +2306,8 @@ function onUnexpectedError(event) {
 
 window.addEventListener('error', onUnexpectedError);
 window.addEventListener('unhandledrejection', onUnexpectedError);
+
+startPerfMonitor();
 
 // A small hook used by the browser tests to compare the preview and the
 // export drawing paths. It exposes nothing that is not already on the page.

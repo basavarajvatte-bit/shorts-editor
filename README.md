@@ -46,6 +46,7 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 - `js/ai/grades.js` — the grade maths and the 18 looks
 - `js/ai/grade2d.js` — the grade, vignette, grain and letterbox on a 2D canvas
 - `js/ai/effects.js` — the 13 effects
+- `js/ai/glRender.js` — the WebGL2 grade and effects shader
 - `js/dialog.js` — the in-app confirm dialog
 - `js/deviceCheck.js` — capability check
 - `tests/project.test.mjs` — tests for `js/project.js`
@@ -93,8 +94,9 @@ contact sheet and the panel. Stage 1 added speed, still frames, colour cards,
 transform with movement over time, the three fit modes, fades, and the canvas
 shapes 9:16, 1:1, 4:5 and 16:9. Stage 2 adds colour grading in the documented
 order, the 18 built-in looks, all 13 effects, masks, vignette, grain,
-letterbox and adjustment ranges. The effects run on the 2D canvas; the WebGL2
-path is still to come. Transitions and layers arrive in later stages.
+letterbox and adjustment ranges. The grade and the effects run on WebGL2 when the phone
+has it, with the 2D canvas as the fallback; a Speed test button in the device
+check reports the frame rate and which engine ran. Transitions and layers arrive in later stages.
 
 ## Privacy
 

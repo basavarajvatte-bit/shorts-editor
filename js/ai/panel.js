@@ -209,7 +209,7 @@ export function createAiPanel({ project, actions }) {
     lines.push('Start of the script:');
     lines.push((ui.text ? ui.text.value : '').slice(0, 200));
     lines.push('');
-    lines.push('App build: Phase 8 · stage 2');
+    lines.push('App build: Phase 8 · stage 2b');
     copyText(lines.join('\n'), 'the errors');
   }
 
@@ -307,7 +307,7 @@ export function createAiPanel({ project, actions }) {
 
   if (ui.info) {
     ui.info.addEventListener('click', () => {
-      const built = buildProjectInfo(project, { build: 'Phase 8 · stage 2' });
+      const built = buildProjectInfo(project, { build: 'Phase 8 · stage 2b' });
       if (ui.infoSize) ui.infoSize.textContent = 'Info is ' + infoSizeText(built.bytes) + '.';
       copyText(built.text, 'the info (' + infoSizeText(built.bytes) + ')');
     });

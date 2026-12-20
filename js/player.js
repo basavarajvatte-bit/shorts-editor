@@ -40,6 +40,9 @@ export function createPlayer(canvas, project, handlers = {}) {
   let loopId = 0;
   let frameHandle = null;
   let rafHandle = null;
+  // Rolling frame times, for the performance monitor.
+  const frameTimes = [];
+  let lastDrawAt = 0;
   // Colour cards and still frames have no moving video, so they need a clock.
   let virtual = null;
 
@@ -80,6 +83,12 @@ export function createPlayer(canvas, project, handlers = {}) {
   }
 
   function draw() {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (lastDrawAt) {
+      frameTimes.push(now - lastDrawAt);
+      if (frameTimes.length > 60) frameTimes.shift();
+    }
+    lastDrawAt = now;
     // The evaluated frame is drawn every time, so a colour card or a still
     // frame needs no video at all.
     drawVideoFrame(frameCtx);
@@ -831,6 +840,17 @@ export function createPlayer(canvas, project, handlers = {}) {
     applyAudioSettings,
     draw,
     resize,
+    // Average frames per second over the last 60 frames.
+    stats() {
+      if (!frameTimes.length) return { fps: 0, frameMs: 0, samples: 0 };
+      const total = frameTimes.reduce((sum, value) => sum + value, 0);
+      const frameMs = total / frameTimes.length;
+      return { fps: frameMs > 0 ? Math.round(1000 / frameMs) : 0, frameMs: Math.round(frameMs * 10) / 10, samples: frameTimes.length };
+    },
+    resetStats() {
+      frameTimes.length = 0;
+      lastDrawAt = 0;
+    },
     refresh: draw,
   };
 }
