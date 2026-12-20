@@ -310,7 +310,9 @@
           <button id="qualityHigh" class="btn small toggle" type="button" aria-pressed="true">High 1080x1920</button>
           <button id="qualityLight" class="btn small toggle" type="button" aria-pressed="false">Light 720x1280</button>
         </div>
-        <p class="note">Keep this app open and the screen on. Export takes about as long as the video.</p>
+        <p class="note" id="exportEstimate">About 0 MB</p>
+        <p class="note warn" id="exportBigWarn" hidden>That is a very big file. The phone may run out of memory. Light is safer.</p>
+        <p class="note">Keep this screen open and do not switch apps while exporting.</p>
         <p class="note warn" id="exportLongWarn" hidden>This video is longer than 3 minutes. Export will take a while.</p>
         <div class="row">
           <button id="startExportBtn" class="btn primary" type="button">Start export</button>
@@ -321,6 +323,7 @@
       <div id="exportRunning" hidden>
         <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
         <p class="progress-text" id="progressText">0%</p>
+        <p class="note" id="exportTimeLine"></p>
         <p class="note">Recording now. Keep the app open.</p>
         <button id="cancelExportBtn" class="btn danger" type="button">Cancel</button>
       </div>
@@ -336,6 +339,7 @@
       </div>
 
       <p class="export-error" id="exportError" hidden></p>
+      <button id="exportRetryBtn" class="btn small" type="button" hidden>Try again</button>
     </section>
 
     <section class="card">

@@ -5,7 +5,15 @@ import { createProject, MAX_SOURCES, MIN_SEGMENT, MIN_OVERLAY } from './project.
 import { createPlayer } from './player.js';
 import { createTimeline } from './timeline.js';
 import { overlayBox } from './overlayRenderer.js';
-import { createExporter, makeFileName, formatBytes, formatDurationText, formatLabel } from './exporter.js';
+import {
+  createExporter,
+  makeFileName,
+  formatBytes,
+  formatDurationText,
+  formatLabel,
+  estimateBytes,
+  exportProgressText,
+} from './exporter.js';
 import { buildTimelineSamples, decodeSourceToMono, SAMPLE_RATE } from './timelineAudio.js';
 import { buildCues, chunksToWords } from './captionBuilder.js';
 import { showDialog } from './dialog.js';
@@ -140,6 +148,10 @@ const saveLink = $('saveLink');
 const shareBtn = $('shareBtn');
 const exportAgainBtn = $('exportAgainBtn');
 const exportError = $('exportError');
+const exportEstimate = $('exportEstimate');
+const exportBigWarn = $('exportBigWarn');
+const exportTimeLine = $('exportTimeLine');
+const exportRetryBtn = $('exportRetryBtn');
 const exportLongWarn = $('exportLongWarn');
 
 const project = createProject();
@@ -202,7 +214,7 @@ const exporter = createExporter({
   player,
   project,
   getAudioStream: () => player.getRecorderAudioStream(),
-  onProgress: (percent) => updateProgress(percent),
+  onProgress: (percent, time) => updateProgress(percent, time),
   onDone: (result) => showExportResult(result),
   onError: (message) => showExportError(message),
   onCancelled: () => {
@@ -1484,6 +1496,17 @@ function releaseBlobUrl() {
   saveLink.removeAttribute('href');
 }
 
+// Rough file size for both qualities, so the choice is informed.
+function updateExportEstimate() {
+  const total = project.totalDuration();
+  const high = estimateBytes(QUALITY.high.bitrate, total);
+  const light = estimateBytes(QUALITY.light.bitrate, total);
+  exportEstimate.textContent = 'About ' + formatBytes(high) + ' (High) or '
+    + formatBytes(light) + ' (Light).';
+  const chosen = quality === 'light' ? light : high;
+  exportBigWarn.hidden = chosen <= 300 * 1024 * 1024;
+}
+
 function openExportPanel() {
   exportPanel.hidden = false;
   exportError.hidden = true;
@@ -1491,6 +1514,7 @@ function openExportPanel() {
 
   const total = project.totalDuration();
   exportLongWarn.hidden = !(total > 180);
+  updateExportEstimate();
 
   // A tap here also unlocks audio, so the recording can carry sound.
   player.resumeAudio();
@@ -1506,10 +1530,13 @@ function closeExportPanel() {
   showExportSection('setup');
 }
 
-function updateProgress(percent) {
+function updateProgress(percent, time) {
   const value = Math.min(100, Math.max(0, Math.round(percent)));
   progressBar.style.width = value + '%';
   progressText.textContent = value + '%';
+  if (typeof time === 'number') {
+    exportTimeLine.textContent = exportProgressText(time, project.totalDuration());
+  }
 }
 
 function showExportError(message) {
@@ -1520,6 +1547,7 @@ function showExportError(message) {
   exportDone.hidden = true;
   exportError.textContent = message;
   exportError.hidden = false;
+  exportRetryBtn.hidden = false;
 }
 
 function showExportResult(result) {
@@ -1574,12 +1602,14 @@ qualityHigh.addEventListener('click', () => {
   quality = 'high';
   qualityHigh.setAttribute('aria-pressed', 'true');
   qualityLight.setAttribute('aria-pressed', 'false');
+  updateExportEstimate();
 });
 
 qualityLight.addEventListener('click', () => {
   quality = 'light';
   qualityHigh.setAttribute('aria-pressed', 'false');
   qualityLight.setAttribute('aria-pressed', 'true');
+  updateExportEstimate();
 });
 
 startExportBtn.addEventListener('click', () => {
@@ -1600,6 +1630,7 @@ startExportBtn.addEventListener('click', () => {
   updateButtons();
 
   exportError.hidden = true;
+  exportRetryBtn.hidden = true;
   showExportSection('running');
   updateProgress(0);
 
@@ -1607,8 +1638,30 @@ startExportBtn.addEventListener('click', () => {
   exporter.start(settings);
 });
 
-cancelExportBtn.addEventListener('click', () => {
+cancelExportBtn.addEventListener('click', async () => {
+  const stop = await showDialog({
+    title: 'Stop export?',
+    message: 'The recording will be thrown away and nothing will be saved.',
+    confirmLabel: 'Stop',
+    cancelLabel: 'Keep going',
+    danger: true,
+  });
+  if (!stop) return;
+
   exporter.cancel();
+  releaseBlobUrl();   // free the old file as well
+  lastFile = null;
+  progressBar.style.width = '0%';
+  progressText.textContent = '0%';
+  exportTimeLine.textContent = '';
+});
+
+exportRetryBtn.addEventListener('click', () => {
+  exportError.hidden = true;
+  exportRetryBtn.hidden = true;
+  showExportSection('setup');
+  updateExportEstimate();
+  exportPanel.scrollIntoView({ block: 'center', behavior: 'smooth' });
 });
 
 exportAgainBtn.addEventListener('click', () => {
@@ -1789,6 +1842,26 @@ function scheduleSave() {
 
 // Rebuild everything from the saved data, with fresh object URLs.
 async function restoreSavedProject() {
+  try {
+    await runRestore();
+  } catch (err) {
+    // A broken saved project must never block the app on every start.
+    showToast('The saved project could not be restored.');
+    try {
+      await deleteSavedProject();
+    } catch (deleteError) {
+      // nothing more we can do
+    }
+    savedFileIds.clear();
+    savedBytes = 0;
+    updateStorageLine();
+  } finally {
+    storageReady = true;
+    updateButtons();
+  }
+}
+
+async function runRestore() {
   let raw = null;
   try {
     raw = await loadProjectData();

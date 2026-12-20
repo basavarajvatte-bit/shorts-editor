@@ -64,6 +64,29 @@ export function formatDurationText(seconds) {
   return m + ':' + String(s).padStart(2, '0');
 }
 
+// Roughly how big the file will be: video bitrate plus 128 kbit/s of sound.
+export function estimateBytes(bitrate, seconds) {
+  const rate = Math.max(0, Number(bitrate) || 0);
+  const time = Math.max(0, Number(seconds) || 0);
+  return Math.round(((rate + 128000) * time) / 8);
+}
+
+// Whole seconds still to go.
+export function secondsLeft(time, total) {
+  const left = (Number(total) || 0) - (Number(time) || 0);
+  if (!(left > 0)) return 0;
+  return Math.ceil(left);
+}
+
+// "Exporting 12 s of 30 s, about 18 s left"
+export function exportProgressText(time, total) {
+  const now = Math.max(0, Math.floor(Number(time) || 0));
+  const all = Math.max(0, Math.round(Number(total) || 0));
+  const left = secondsLeft(time, total);
+  if (left <= 0) return 'Exporting ' + now + ' s of ' + all + ' s, finishing up';
+  return 'Exporting ' + now + ' s of ' + all + ' s, about ' + left + ' s left';
+}
+
 export function formatLabel(mimeType) {
   return extensionFor(mimeType) === 'mp4' ? 'MP4' : 'WebM';
 }
@@ -153,7 +176,7 @@ export function createExporter({ player, project, getAudioStream, onProgress, on
 
     player.seek(0);
     player.play();
-    if (onProgress) onProgress(0);
+    if (onProgress) onProgress(0, 0);
 
     pollTimer = setInterval(poll, 100);
     // Safety net: never hang forever.
@@ -219,7 +242,7 @@ export function createExporter({ player, project, getAudioStream, onProgress, on
 
   function poll() {
     const now = player.currentTime();
-    if (onProgress) onProgress(progressPercent(now, total));
+    if (onProgress) onProgress(progressPercent(now, total), now);
     if (player.isPlaying()) sawPlaying = true;
 
     const reachedEnd = now >= total - 0.05;
@@ -237,7 +260,7 @@ export function createExporter({ player, project, getAudioStream, onProgress, on
     stopTimer = setTimeout(() => {
       stopTimer = null;
       if (!running) return;
-      if (onProgress) onProgress(100);
+      if (onProgress) onProgress(100, total);
       if (recorder && recorder.state !== 'inactive') {
         try {
           recorder.stop();

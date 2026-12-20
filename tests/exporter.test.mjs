@@ -10,6 +10,9 @@ import {
   formatBytes,
   formatDurationText,
   formatLabel,
+  estimateBytes,
+  secondsLeft,
+  exportProgressText,
 } from '../js/exporter.js';
 
 let count = 0;
@@ -124,6 +127,45 @@ test('formatDurationText is m:ss', () => {
   assert.equal(formatDurationText(5.4), '0:05');
   assert.equal(formatDurationText(65), '1:05');
   assert.equal(formatDurationText(600), '10:00');
+});
+
+// --- size estimate and time left ---------------------------------------
+
+test('estimateBytes adds video and sound', () => {
+  // 10 Mbit/s video + 128 kbit/s sound for 30 s
+  const bytes = estimateBytes(10000000, 30);
+  assert.equal(bytes, Math.round(((10000000 + 128000) * 30) / 8));
+  // about 38 MB, as the setup line says
+  assert.ok(Math.abs(bytes / (1024 * 1024) - 36.2) < 1, bytes / (1024 * 1024));
+});
+
+test('estimateBytes doubles when the bitrate doubles', () => {
+  const high = estimateBytes(10000000, 20);
+  const light = estimateBytes(5000000, 20);
+  assert.ok(high > light);
+  assert.ok(Math.abs(high / light - 1.96) < 0.05, high / light);
+});
+
+test('estimateBytes copes with silly input', () => {
+  assert.equal(estimateBytes(0, 0), 0);
+  assert.equal(estimateBytes(-5, 10), estimateBytes(0, 10));
+  assert.equal(estimateBytes(NaN, 10), estimateBytes(0, 10));
+  assert.equal(estimateBytes(1000000, -3), 0);
+});
+
+test('secondsLeft counts down and never goes negative', () => {
+  assert.equal(secondsLeft(0, 30), 30);
+  assert.equal(secondsLeft(12, 30), 18);
+  assert.equal(secondsLeft(29.5, 30), 1);
+  assert.equal(secondsLeft(30, 30), 0);
+  assert.equal(secondsLeft(40, 30), 0);
+});
+
+test('exportProgressText reads like the brief', () => {
+  assert.equal(exportProgressText(12, 30), 'Exporting 12 s of 30 s, about 18 s left');
+  assert.equal(exportProgressText(0, 30), 'Exporting 0 s of 30 s, about 30 s left');
+  assert.equal(exportProgressText(30, 30), 'Exporting 30 s of 30 s, finishing up');
+  assert.equal(exportProgressText(11.7, 30), 'Exporting 11 s of 30 s, about 19 s left');
 });
 
 console.log('\n' + count + ' tests passed');
