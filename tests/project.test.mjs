@@ -214,15 +214,141 @@ test('a refused action does not add an undo step', () => {
   assert.equal(project.getSegments().length, 1);
 });
 
-test('undo history is capped at 30 steps', () => {
+test('undo history is capped at 50 steps', () => {
   const { project, source } = projectWithClip(1);
-  for (let i = 0; i < 40; i++) project.addSegment(source.id);
-  assert.equal(project.getSegments().length, 41);
+  for (let i = 0; i < 60; i++) project.addSegment(source.id);
+  assert.equal(project.getSegments().length, 61);
 
   let steps = 0;
   while (project.undo()) steps++;
-  assert.equal(steps, 30);
-  assert.equal(project.getSegments().length, 41 - 30);
+  assert.equal(steps, 50);
+  assert.equal(project.getSegments().length, 61 - 50);
+});
+
+// --- redo --------------------------------------------------------------
+
+test('redo puts an undone change back', () => {
+  const { project, segment } = projectWithClip(5);
+  project.split(segment.id, 2);
+  assert.equal(project.getSegments().length, 2);
+
+  assert.equal(project.undo(), true);
+  assert.equal(project.getSegments().length, 1);
+  assert.equal(project.canRedo(), true);
+
+  assert.equal(project.redo(), true);
+  assert.equal(project.getSegments().length, 2);
+  assert.equal(project.canRedo(), false);
+  assert.equal(project.redo(), false);
+});
+
+test('redo walks forward through several undone steps', () => {
+  const { project, source, segment } = projectWithClip(5);
+  project.split(segment.id, 2);
+  project.addSegment(source.id);
+  project.deleteSegment(segment.id);
+
+  assert.equal(project.undo(), true);
+  assert.equal(project.undo(), true);
+  assert.equal(project.undo(), true);
+  assert.equal(project.getSegments().length, 1);
+
+  assert.equal(project.redo(), true);
+  assert.equal(project.getSegments().length, 2);
+  assert.equal(project.redo(), true);
+  assert.equal(project.getSegments().length, 3);
+  assert.equal(project.redo(), true);
+  assert.equal(project.getSegments().length, 2);
+  assert.equal(project.canRedo(), false);
+});
+
+test('a new edit clears the redo list', () => {
+  const { project, segment } = projectWithClip(5);
+  project.split(segment.id, 2);
+  project.undo();
+  assert.equal(project.canRedo(), true);
+
+  project.setTrimEnd(project.getSegments()[0].id, 3); // a new change
+  assert.equal(project.canRedo(), false);
+  assert.equal(project.redo(), false);
+});
+
+test('redo covers trims, moves, text, captions and music', () => {
+  const { project, source, segment } = projectWithClip(10);
+
+  // trim
+  project.setTrimStart(segment.id, 1);
+  const trimmed = project.getSegments()[0].inPoint;
+  project.undo();
+  project.redo();
+  assert.equal(round(project.getSegments()[0].inPoint), round(trimmed));
+
+  // move
+  const second = project.addSegment(source.id);
+  project.moveSegment(second.id, -1);
+  const firstId = project.getSegments()[0].id;
+  project.undo();
+  project.redo();
+  assert.equal(project.getSegments()[0].id, firstId);
+
+  // text overlay
+  const overlay = project.addOverlay(1);
+  project.updateOverlay(overlay.id, { text: 'changed' });
+  project.undo();
+  project.redo();
+  assert.equal(project.getOverlays()[0].text, 'changed');
+
+  // captions
+  project.setCaptions([{ start: 0, end: 1, text: 'hi' }], 'sig');
+  project.undo();
+  project.redo();
+  assert.equal(project.getCaptions().cues.length, 1);
+
+  // music
+  project.setMusic({ name: 'a.mp3', url: 'blob:a', duration: 10 });
+  project.undo();
+  project.redo();
+  assert.equal(project.getAudio().music.name, 'a.mp3');
+});
+
+test('undo and redo keep the music object usable', () => {
+  const { project } = projectWithClip(10);
+  project.setMusic({ name: 'song.mp3', url: 'blob:song', duration: 20 });
+  project.updateMusic({ volume: 0.3 });
+  project.removeMusic();
+
+  project.undo();                       // music back
+  assert.ok(project.getAudio().music);
+  assert.equal(project.getAudio().music.url, 'blob:song');
+
+  project.redo();                       // music gone again
+  assert.equal(project.getAudio().music, null);
+
+  project.undo();
+  assert.equal(project.getAudio().music.volume, 0.3);
+});
+
+test('clearAll leaves no undo or redo steps behind', () => {
+  const { project, segment } = projectWithClip(5);
+  project.split(segment.id, 2);
+  project.undo();
+  assert.equal(project.canRedo(), true);
+
+  project.clearAll();
+  assert.equal(project.canUndo(), false);
+  assert.equal(project.canRedo(), false);
+  assert.equal(project.undo(), false);
+  assert.equal(project.redo(), false);
+  assert.equal(project.getSegments().length, 0);
+});
+
+test('undo ends an open editing group first', () => {
+  const { project, segment } = projectWithClip(5);
+  project.beginUndoGroup();
+  project.setTrimEnd(segment.id, 4);
+  // Undo while the group is still open must still work.
+  assert.equal(project.undo(), true);
+  assert.equal(round(project.getSegments()[0].outPoint), 5);
 });
 
 // --- time lookups ------------------------------------------------------

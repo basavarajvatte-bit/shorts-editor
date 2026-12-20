@@ -32,6 +32,7 @@ const deleteBtn = $('deleteBtn');
 const moveLeftBtn = $('moveLeftBtn');
 const moveRightBtn = $('moveRightBtn');
 const undoBtn = $('undoBtn');
+const redoBtn = $('redoBtn');
 const clearBtn = $('clearBtn');
 
 const textPanel = $('textPanel');
@@ -292,6 +293,7 @@ function updateButtons() {
   moveLeftBtn.disabled = !segment || index <= 0;
   moveRightBtn.disabled = !segment || index < 0 || index >= segments.length - 1;
   undoBtn.disabled = !project.canUndo();
+  redoBtn.disabled = !project.canRedo();
   clearBtn.disabled = empty && project.getSources().length === 0 && !project.getOverlays().length;
   exportBtn.disabled = empty || generating;
   generateCaptionsBtn.disabled = empty || generating || exporting;
@@ -309,6 +311,7 @@ function updateButtons() {
     moveLeftBtn.disabled = true;
     moveRightBtn.disabled = true;
     undoBtn.disabled = true;
+    redoBtn.disabled = true;
     clearBtn.disabled = true;
     exportBtn.disabled = true;
     fitBtn.disabled = true;
@@ -756,6 +759,15 @@ moveRightBtn.addEventListener('click', () => {
 undoBtn.addEventListener('click', () => {
   if (!project.undo()) {
     showToast('Nothing to undo.');
+    return;
+  }
+  afterEdit();
+  player.refresh();
+});
+
+redoBtn.addEventListener('click', () => {
+  if (!project.redo()) {
+    showToast('Nothing to redo.');
     return;
   }
   afterEdit();

@@ -1,6 +1,9 @@
-// project.js - the timeline data model: video segments and text overlays.
+// project.js - the timeline data model: video segments, text overlays, audio
+// and captions, with one shared undo/redo history.
 // Pure logic only: no DOM, no video elements, so the tests and the Phase 4
 // exporter can reuse it as is.
+
+import { createHistory } from './history.js';
 
 export const MIN_SEGMENT = 0.2;   // seconds, shortest clip piece allowed
 export const MIN_OVERLAY = 0.5;   // seconds, shortest text overlay allowed
@@ -10,7 +13,7 @@ export const MIN_OVERLAY_SIZE = 24;
 export const MAX_OVERLAY_SIZE = 200;
 export const FAMILIES = ['sans-serif', 'serif', 'monospace', 'cursive'];
 
-const MAX_HISTORY = 30;           // undo steps kept
+const MAX_HISTORY = 50;           // undo/redo steps kept
 const MAX_TEXT = 300;             // characters in one overlay
 const EPS = 0.0005;               // float safety for time comparisons
 
@@ -38,7 +41,7 @@ export function createProject() {
   const sources = [];   // { id, file, url, duration, width, height }
   const segments = [];  // { id, sourceId, inPoint, outPoint }
   const overlays = [];  // { id, text, start, end, x, y, size, color, family, bold, italic, outline, box }
-  const history = [];   // snapshots of segments, overlays and audio, oldest first
+  const history = createHistory(MAX_HISTORY); // undo + redo snapshots
 
   // Captions: timed cues plus one style for all of them.
   const captions = {
@@ -91,13 +94,9 @@ export function createProject() {
     return { ...overlay };
   }
 
-  // A snapshot holds the segment list and the overlay list. Sources stay alive.
-  function pushHistory() {
-    if (grouping) {
-      if (groupSnapshotTaken) return;
-      groupSnapshotTaken = true;
-    }
-    history.push({
+  // Everything undo and redo need to put the project back.
+  function snapshotState() {
+    return {
       segments: segments.map((s) => ({ ...s })),
       overlays: overlays.map(copyOverlay),
       audio: {
@@ -110,8 +109,16 @@ export function createProject() {
         style: { ...captions.style },
         signature: captions.signature,
       },
-    });
-    if (history.length > MAX_HISTORY) history.shift();
+    };
+  }
+
+  // Remember the state before a change. A new change clears the redo list.
+  function pushHistory() {
+    if (grouping) {
+      if (groupSnapshotTaken) return;
+      groupSnapshotTaken = true;
+    }
+    history.push(snapshotState());
   }
 
   function restore(snapshot) {
@@ -586,14 +593,27 @@ export function createProject() {
   }
 
   function undo() {
-    if (!history.length) return false;
-    const snapshot = history.pop();
+    endUndoGroup();
+    const snapshot = history.undo(snapshotState());
+    if (!snapshot) return false;
+    restore(snapshot);
+    return true;
+  }
+
+  function redo() {
+    endUndoGroup();
+    const snapshot = history.redo(snapshotState());
+    if (!snapshot) return false;
     restore(snapshot);
     return true;
   }
 
   function canUndo() {
-    return history.length > 0;
+    return history.canUndo();
+  }
+
+  function canRedo() {
+    return history.canRedo();
   }
 
   // --- time ------------------------------------------------------------
@@ -640,7 +660,7 @@ export function createProject() {
     sources.length = 0;
     segments.length = 0;
     overlays.length = 0;
-    history.length = 0;
+    history.clear(); // Clear all is not undoable, and it must leave nothing behind
     audio.originalVolume = 1;
     audio.originalMuted = false;
     audio.music = null;
@@ -696,9 +716,11 @@ export function createProject() {
     cueAt,
     timelineSignature,
     currentSignature,
-    // undo
+    // undo / redo
     undo,
+    redo,
     canUndo,
+    canRedo,
     beginUndoGroup,
     endUndoGroup,
     // time

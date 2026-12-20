@@ -32,6 +32,7 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 - `js/timelineAudio.js` — turns the clips into one mono 16 kHz array (pure part)
 - `js/captionBuilder.js` — recognised words into short cues (pure)
 - `js/captionWorker.js` — Whisper in a worker, using the vendored library
+- `js/history.js` — the undo/redo stack (pure)
 - `js/dialog.js` — the in-app confirm dialog
 - `js/deviceCheck.js` — capability check
 - `tests/project.test.mjs` — tests for `js/project.js`
@@ -40,6 +41,7 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 - `tests/audioMix.test.mjs` — tests for the music maths
 - `tests/captionBuilder.test.mjs` — tests for the cue rules
 - `tests/timelineAudio.test.mjs` — tests for the audio slicing
+- `tests/history.test.mjs` — tests for the undo/redo stack
 - `vendor/` — the one external library (transformers.js), see `vendor/README.md`
 - `manifest.json`, `sw.js`, `icons/` — installable app (PWA)
 
@@ -54,6 +56,7 @@ node tests/exporter.test.mjs
 node tests/audioMix.test.mjs
 node tests/captionBuilder.test.mjs
 node tests/timelineAudio.test.mjs
+node tests/history.test.mjs
 ```
 
 ## How captions work
