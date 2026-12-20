@@ -10,7 +10,7 @@
 // Fetch: app files are network-first (new code arrives straight away), the
 // library files are cache-first (they never change for a given version).
 
-const CACHE_VERSION = 'v20';
+const CACHE_VERSION = 'v21';
 const APP_CACHE = 'shorts-editor-app-' + CACHE_VERSION;
 const VENDOR_CACHE = 'shorts-editor-vendor-v1'; // do NOT bump with the app version
 
@@ -35,6 +35,9 @@ const APP_FILES = [
   './js/ai/easing.js',
   './js/ai/evaluate.js',
   './js/ai/render.js',
+  './js/ai/grades.js',
+  './js/ai/grade2d.js',
+  './js/ai/effects.js',
   './js/timeline.js',
   './js/overlayRenderer.js',
   './js/exporter.js',

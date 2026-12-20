@@ -104,7 +104,7 @@ test('a typo suggests the right name', () => {
 test('a feature that is not live is refused', () => {
   const project = projectWithMedia();
   const bad = JSON.parse(JSON.stringify(REPLACE));
-  bad.timeline[0].grade = { contrast: 0.2 }; // colour grading arrives in Stage 2
+  bad.timeline[0].transition = { type: 'crossfade' }; // transitions arrive in Stage 3
   const out = validateScript(bad, context(project));
   assert.equal(out.ok, false);
   assert.equal(out.errors[0].code, 'not-available');

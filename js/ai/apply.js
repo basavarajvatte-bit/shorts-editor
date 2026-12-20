@@ -96,8 +96,13 @@ export function buildEdit(normalized, project) {
       fadeIn: item.fadeIn || 0,
       fadeOut: item.fadeOut || 0,
       transform: item.transform ? { ...item.transform } : undefined,
+      grade: item.grade ? { ...item.grade } : null,
+      effects: Array.isArray(item.effects) ? item.effects.map((e) => ({ ...e })) : [],
+      mask: item.mask ? { ...item.mask } : null,
     });
   }
+
+  const adjustments = (normalized.adjustments || []).map((entry) => ({ ...entry }));
 
   const canvas = normalized.canvas
     ? { aspect: normalized.canvas.aspect || '9:16', background: normalized.canvas.background || '#000000' }
@@ -136,7 +141,7 @@ export function buildEdit(normalized, project) {
     audio.music = null;
   }
 
-  return { segments, overlays, captions, audio, canvas };
+  return { segments, overlays, captions, audio, canvas, adjustments };
 }
 
 // Update mode: change only what the script mentions, by id.
@@ -182,6 +187,9 @@ export function mergeEdit(normalized, project) {
       if (item.transform !== undefined) {
         existing.transform = { ...(existing.transform || {}), ...item.transform };
       }
+      if (item.grade !== undefined) existing.grade = { ...(existing.grade || {}), ...item.grade };
+      if (item.effects !== undefined) existing.effects = item.effects.map((e) => ({ ...e }));
+      if (item.mask !== undefined) existing.mask = { ...item.mask };
     } else {
       segments.push({
         id: item.id,
@@ -283,6 +291,9 @@ export function mergeEdit(normalized, project) {
     overlays: keptOverlays,
     captions: { ...captions, cues: keptCues },
     audio,
+    adjustments: normalized.adjustments
+      ? normalized.adjustments.map((entry) => ({ ...entry }))
+      : project.getAdjustments(),
     canvas: normalized.canvas
       ? { aspect: normalized.canvas.aspect || project.getCanvas().aspect, background: normalized.canvas.background || project.getCanvas().background }
       : undefined,

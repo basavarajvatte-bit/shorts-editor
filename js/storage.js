@@ -60,6 +60,7 @@ export function serialiseProject(input) {
       aspect: (data.canvas && data.canvas.aspect) || '9:16',
       background: (data.canvas && data.canvas.background) || '#000000',
     },
+    adjustments: (data.adjustments || []).map((entry) => ({ ...entry })),
     segments: (data.segments || []).map((segment) => ({
       id: segment.id,
       type: segment.type || 'clip',
@@ -76,6 +77,9 @@ export function serialiseProject(input) {
       fadeIn: Number(segment.fadeIn) || 0,
       fadeOut: Number(segment.fadeOut) || 0,
       transform: segment.transform ? { ...segment.transform } : undefined,
+      grade: segment.grade ? { ...segment.grade } : null,
+      effects: Array.isArray(segment.effects) ? segment.effects.map((e) => ({ ...e })) : [],
+      mask: segment.mask ? { ...segment.mask } : null,
     })),
     overlays: (data.overlays || []).map((overlay) => ({ ...overlay })),
     captions: {
@@ -124,6 +128,7 @@ export function deserialiseProject(raw) {
       aspect: (raw.canvas && raw.canvas.aspect) || '9:16',
       background: (raw.canvas && raw.canvas.background) || '#000000',
     },
+    adjustments: (Array.isArray(raw.adjustments) ? raw.adjustments : []).map((entry) => ({ ...entry })),
     // Old saves (version 1) simply have no script log.
     scripts: {
       log: (raw.scripts && Array.isArray(raw.scripts.log) ? raw.scripts.log : []).slice(0, 20).map((entry) => ({ ...entry })),
@@ -149,6 +154,9 @@ export function deserialiseProject(raw) {
         fadeIn: Number(segment.fadeIn) || 0,
         fadeOut: Number(segment.fadeOut) || 0,
         transform: segment.transform && typeof segment.transform === 'object' ? { ...segment.transform } : undefined,
+        grade: segment.grade && typeof segment.grade === 'object' ? { ...segment.grade } : null,
+        effects: Array.isArray(segment.effects) ? segment.effects.map((e) => ({ ...e })) : [],
+        mask: segment.mask && typeof segment.mask === 'object' ? { ...segment.mask } : null,
       }))
       .filter((segment) => segment.outPoint > segment.inPoint),
     overlays: Array.isArray(raw.overlays) ? raw.overlays.filter((o) => o && o.id).map((o) => ({ ...o })) : [],

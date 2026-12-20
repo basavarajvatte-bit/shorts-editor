@@ -1,6 +1,10 @@
 // render.js - the ONE place a frame is drawn.
 // The preview and the export both call renderFrame(), so what is seen is what
-// is exported. 2D canvas only in this stage.
+// is exported. 2D canvas in this build; the WebGL2 path is not built yet.
+
+import { applyEffects } from './effects.js';
+import { applyGrade, finishFrame, maskPath } from './grade2d.js';
+import { normaliseGrade } from './grades.js';
 
 // Draws a video frame with a fit mode, crop, transform and fades.
 export function drawPicture(ctx, frame, width, height, video) {
@@ -12,7 +16,6 @@ export function drawPicture(ctx, frame, width, height, video) {
   const vw = video && video.videoWidth ? video.videoWidth : 0;
   const vh = video && video.videoHeight ? video.videoHeight : 0;
 
-  // The visible part of the source, after crop.
   const sx = vw * crop.l;
   const sy = vh * crop.t;
   const sw = Math.max(1, vw * (1 - crop.l - crop.r));
@@ -39,7 +42,6 @@ export function drawPicture(ctx, frame, width, height, video) {
   if (!vw || !vh) {
     // No picture yet: leave the background showing.
   } else if (fit === 'blurfill') {
-    // A blurred, enlarged copy behind the whole frame.
     drawWith(coverScale * 1.15, 'blur(18px) brightness(0.8)');
     drawWith(containScale, 'none');
   } else if (fit === 'fit') {
@@ -51,7 +53,31 @@ export function drawPicture(ctx, frame, width, height, video) {
   ctx.restore();
 }
 
-// The whole frame: background, picture, and (later stages) grading on top.
+// The picture, graded and with its effects, as an image to place.
+function workedPicture(frame, width, height, video) {
+  const item = frame.item;
+  const hasGrade = item.grade && Object.keys(item.grade).length > 0;
+  const hasEffects = Array.isArray(item.effects) && item.effects.length > 0;
+  if (!hasGrade && !hasEffects) return null;
+
+  const scratch = document.createElement('canvas');
+  scratch.width = Math.max(1, Math.round(width));
+  scratch.height = Math.max(1, Math.round(height));
+  const sctx = scratch.getContext('2d');
+
+  // The picture only: the background stays out of the grade.
+  sctx.save();
+  sctx.translate(0, 0);
+  drawPicture(sctx, frame, width, height, video);
+  sctx.restore();
+
+  if (hasGrade) applyGrade(sctx, scratch, item.grade);
+  if (hasEffects) applyEffects(sctx, scratch, item.effects, frame.time);
+
+  return scratch;
+}
+
+// The whole frame: background, picture, grade, effects, masks, adjustments.
 export function renderFrame(ctx, frame, width, height, video) {
   if (!ctx || !frame) return;
 
@@ -75,7 +101,44 @@ export function renderFrame(ctx, frame, width, height, video) {
     return;
   }
 
-  // A still frame and a video both draw the same way; the still just uses a
-  // video element that has been seeked to one time.
-  drawPicture(ctx, frame, width, height, video);
+  const worked = workedPicture(frame, width, height, video);
+  const picture = worked || video;
+
+  // A mask keeps only part of the picture on screen.
+  const mask = item.mask;
+  if (mask) {
+    ctx.save();
+    maskPath(ctx, mask, width, height);
+    ctx.clip();
+  }
+
+  if (worked) {
+    // Already placed by workedPicture, so no transform again.
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, item.transform.opacity));
+    ctx.drawImage(worked, 0, 0);
+    ctx.restore();
+  } else {
+    drawPicture(ctx, frame, width, height, picture);
+  }
+
+  if (mask) ctx.restore();
+
+  // Adjustments: colour ranges over the whole picture, on top of the clip.
+  for (const adjustment of frame.adjustments || []) {
+    if (!adjustment || !adjustment.grade) continue;
+    ctx.save();
+    ctx.globalAlpha = adjustment.fade === undefined ? 1 : Math.max(0, Math.min(1, adjustment.fade));
+    const graded = document.createElement('canvas');
+    graded.width = Math.max(1, Math.round(width));
+    graded.height = Math.max(1, Math.round(height));
+    const gctx = graded.getContext('2d');
+    gctx.drawImage(ctx.canvas, 0, 0, graded.width, graded.height);
+    applyGrade(gctx, graded, adjustment.grade);
+    ctx.drawImage(graded, 0, 0, width, height);
+    ctx.restore();
+  }
+
+  // Vignette, grain and letterbox sit on top of everything except text.
+  finishFrame(ctx, ctx.canvas, item.grade || {}, item.effects, frame.time);
 }

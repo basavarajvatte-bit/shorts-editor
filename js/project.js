@@ -62,6 +62,9 @@ export function createProject() {
   };
 
   // Audio settings for the whole project.
+  // Colour ranges over the whole picture (adjustment layers).
+  const adjustments = [];
+
   // Canvas shape. 9:16 is today's phone shape and the default.
   const canvas = { aspect: '9:16', background: '#000000' };
 
@@ -128,6 +131,7 @@ export function createProject() {
       segments: segments.map((s) => ({ ...s, transform: s.transform ? { ...s.transform } : undefined })),
       overlays: overlays.map(copyOverlay),
       canvas: { ...canvas },
+      adjustments: adjustments.map((entry) => ({ ...entry })),
       audio: {
         originalVolume: audio.originalVolume,
         originalMuted: audio.originalMuted,
@@ -217,6 +221,9 @@ export function createProject() {
         fadeIn: Number(segment.fadeIn) || 0,
         fadeOut: Number(segment.fadeOut) || 0,
         transform: segment.transform ? { ...defaultTransform(), ...segment.transform } : defaultTransform(),
+        grade: segment.grade ? { ...segment.grade } : null,
+        effects: Array.isArray(segment.effects) ? segment.effects.map((e) => ({ ...e })) : [],
+        mask: segment.mask ? { ...segment.mask } : null,
       });
       noteId(segment.id);
     }
@@ -282,6 +289,9 @@ export function createProject() {
         fadeIn: Number(item.fadeIn) || 0,
         fadeOut: Number(item.fadeOut) || 0,
         transform: item.transform ? { ...defaultTransform(), ...item.transform } : defaultTransform(),
+        grade: item.grade ? { ...item.grade } : null,
+        effects: Array.isArray(item.effects) ? item.effects.map((e) => ({ ...e })) : [],
+        mask: item.mask ? { ...item.mask } : null,
       });
       noteId(segments[segments.length - 1].id);
     }
@@ -290,6 +300,7 @@ export function createProject() {
       if (data.canvas.aspect) canvas.aspect = data.canvas.aspect;
       if (data.canvas.background) canvas.background = data.canvas.background;
     }
+    if (data.adjustments) setAdjustments(data.adjustments);
 
     overlays.length = 0;
     for (const item of data.overlays || []) {
@@ -990,6 +1001,25 @@ export function createProject() {
     return { ...canvas };
   }
 
+  function getAdjustments() {
+    return adjustments.map((entry) => ({ ...entry, grade: entry.grade ? { ...entry.grade } : null }));
+  }
+
+  function setAdjustments(list) {
+    adjustments.length = 0;
+    for (const entry of list || []) {
+      if (!entry) continue;
+      adjustments.push({
+        id: entry.id || makeId('adj'),
+        start: Number(entry.start) || 0,
+        end: entry.end === 'end' ? 'end' : (entry.end === undefined ? 'end' : Number(entry.end)),
+        grade: entry.grade ? { ...entry.grade } : null,
+        fadeEdges: Number(entry.fadeEdges) || 0,
+      });
+    }
+    return adjustments.length;
+  }
+
   // Changes any fields of one item that a script asked for.
   function updateSegment(segmentId, changes) {
     const index = indexOfSegment(segmentId);
@@ -1081,6 +1111,8 @@ export function createProject() {
     updateSegment,
     setCanvas,
     getCanvas,
+    getAdjustments,
+    setAdjustments,
     durationOf,
     // overlays
     addOverlay,

@@ -107,6 +107,10 @@ function collectRows(node, path, rows, depth) {
         rows.push(pad + key + ' | ' + typeText(child) + ' | ' + neutralText(child) + ' | ' + child.desc);
       }
       if (child.fields) collectRows(child, path + '.' + key, rows, depth + 1);
+      if (child.item) {
+        rows.push(pad + '  ' + key + '[] each:');
+        collectRows(child.item, path + '.' + key + '[]', rows, depth + 2);
+      }
     }
     return;
   }
@@ -119,6 +123,10 @@ function collectRows(node, path, rows, depth) {
         rows.push(pad + key + ' | ' + typeText(child) + ' | ' + neutralText(child) + ' | ' + child.desc);
       }
       if (child.fields) collectRows(child, path + '.' + key, rows, depth + 1);
+      if (child.item) {
+        rows.push(pad + '  ' + key + '[] each:');
+        collectRows(child.item, path + '.' + key + '[]', rows, depth + 2);
+      }
     }
     return;
   }

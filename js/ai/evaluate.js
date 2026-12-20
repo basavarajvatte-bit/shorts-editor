@@ -87,6 +87,9 @@ export function evaluateItem(segment, offsetInItem) {
     muted: !!segment.muted,
     fade,
     transform: { ...transform, opacity: transform.opacity * fade },
+    grade: segment.grade || null,
+    effects: Array.isArray(segment.effects) ? segment.effects : [],
+    mask: segment.mask || null,
   };
 }
 
@@ -104,8 +107,24 @@ export function evaluateFrame(project, timelineTime) {
     item = evaluateItem({ ...hit.segment, durationOf: duration }, hit.offsetInSegment);
   }
 
+  // Adjustment ranges that are live at this moment.
+  const adjustments = [];
+  for (const adjustment of project.getAdjustments ? project.getAdjustments() : []) {
+    const start = Number(adjustment.start) || 0;
+    const end = adjustment.end === 'end' ? Number.POSITIVE_INFINITY : (adjustment.end === undefined ? Number.POSITIVE_INFINITY : Number(adjustment.end));
+    if (time < start || time >= end) continue;
+    let fade = 1;
+    const edge = Number(adjustment.fadeEdges) || 0;
+    if (edge > 0) {
+      fade = Math.min(1, (time - start) / edge, (end - time) / edge);
+      fade = Math.max(0, Math.min(1, fade));
+    }
+    adjustments.push({ id: adjustment.id, grade: adjustment.grade || null, fade });
+  }
+
   return {
     time,
+    adjustments,
     canvas: {
       aspect: canvas.aspect || '9:16',
       width: size.width,

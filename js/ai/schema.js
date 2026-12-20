@@ -62,41 +62,41 @@ export const LOOKS = [
   { name: 'soft_glow', mood: 'gentle glow, dreamy' },
 ];
 
-const P = 'planned'; // shorthand for the many Stage 2+ fields
+const P = 'planned'; // shorthand for the fields that are still to come
 const L = 'live';
 
 const gradeFields = {
-  exposure: { type: 'number', min: -3, max: 3, default: 0, status: P, desc: 'Light in stops.', example: '0.3' },
-  brightness: { type: 'number', min: -1, max: 1, default: 0, status: P, desc: 'Overall lightness.', example: '0.1' },
-  contrast: { type: 'number', min: -1, max: 1, default: 0, status: P, desc: 'Difference between dark and light.', example: '0.2' },
-  saturation: { type: 'number', min: -1, max: 1, default: 0, status: P, desc: 'Colour strength; -1 is black and white.', example: '0.15' },
-  vibrance: { type: 'number', min: -1, max: 1, default: 0, status: P, desc: 'Colour strength that leaves skin alone.', example: '0.1' },
-  temperature: { type: 'number', min: -1, max: 1, default: 0, status: P, desc: 'Cooler (blue) to warmer (orange).', example: '0.2' },
-  tint: { type: 'number', min: -1, max: 1, default: 0, status: P, desc: 'Green to magenta.', example: '0' },
-  hue: { type: 'number', min: -180, max: 180, default: 0, status: P, desc: 'Turn all colours around the wheel.', example: '0' },
-  highlights: { type: 'number', min: -1, max: 1, default: 0, status: P, desc: 'Bright parts only.', example: '0' },
-  shadows: { type: 'number', min: -1, max: 1, default: 0, status: P, desc: 'Dark parts only.', example: '0' },
-  whites: { type: 'number', min: -1, max: 1, default: 0, status: P, desc: 'The brightest points.', example: '0' },
-  blacks: { type: 'number', min: -1, max: 1, default: 0, status: P, desc: 'The darkest points.', example: '0' },
-  gamma: { type: 'number', min: 0.3, max: 3, default: 1, status: P, desc: 'Middle brightness curve.', example: '1' },
-  fade: { type: 'number', min: 0, max: 1, default: 0, status: P, desc: 'Lifts the blacks for a matte look.', example: '0.2' },
-  sharpen: { type: 'number', min: 0, max: 1, default: 0, status: P, desc: 'Crisper edges.', example: '0.3' },
-  vignette: { type: 'object', status: P, desc: 'Dark corners.', example: '{"amount":0.4}', fields: {
-    amount: { type: 'number', min: 0, max: 1, default: 0, status: P, desc: 'How dark.', example: '0.4' },
-    size: { type: 'number', min: 0, max: 1, default: 0.5, status: P, desc: 'How big the clear middle is.', example: '0.5' },
-    softness: { type: 'number', min: 0, max: 1, default: 0.5, status: P, desc: 'How soft the edge is.', example: '0.5' },
+  exposure: { type: 'number', min: -3, max: 3, default: 0, status: L, desc: 'Light in stops.', example: '0.3' },
+  brightness: { type: 'number', min: -1, max: 1, default: 0, status: L, desc: 'Overall lightness.', example: '0.1' },
+  contrast: { type: 'number', min: -1, max: 1, default: 0, status: L, desc: 'Difference between dark and light.', example: '0.2' },
+  saturation: { type: 'number', min: -1, max: 1, default: 0, status: L, desc: 'Colour strength; -1 is black and white.', example: '0.15' },
+  vibrance: { type: 'number', min: -1, max: 1, default: 0, status: L, desc: 'Colour strength that leaves skin alone.', example: '0.1' },
+  temperature: { type: 'number', min: -1, max: 1, default: 0, status: L, desc: 'Cooler (blue) to warmer (orange).', example: '0.2' },
+  tint: { type: 'number', min: -1, max: 1, default: 0, status: L, desc: 'Green to magenta.', example: '0' },
+  hue: { type: 'number', min: -180, max: 180, default: 0, status: L, desc: 'Turn all colours around the wheel.', example: '0' },
+  highlights: { type: 'number', min: -1, max: 1, default: 0, status: L, desc: 'Bright parts only.', example: '0' },
+  shadows: { type: 'number', min: -1, max: 1, default: 0, status: L, desc: 'Dark parts only.', example: '0' },
+  whites: { type: 'number', min: -1, max: 1, default: 0, status: L, desc: 'The brightest points.', example: '0' },
+  blacks: { type: 'number', min: -1, max: 1, default: 0, status: L, desc: 'The darkest points.', example: '0' },
+  gamma: { type: 'number', min: 0.3, max: 3, default: 1, status: L, desc: 'Middle brightness curve.', example: '1' },
+  fade: { type: 'number', min: 0, max: 1, default: 0, status: L, desc: 'Lifts the blacks for a matte look.', example: '0.2' },
+  sharpen: { type: 'number', min: 0, max: 1, default: 0, status: L, desc: 'Crisper edges.', example: '0.3' },
+  vignette: { type: 'object', status: L, desc: 'Dark corners.', example: '{"amount":0.4}', fields: {
+    amount: { type: 'number', min: 0, max: 1, default: 0, status: L, desc: 'How dark.', example: '0.4' },
+    size: { type: 'number', min: 0, max: 1, default: 0.5, status: L, desc: 'How big the clear middle is.', example: '0.5' },
+    softness: { type: 'number', min: 0, max: 1, default: 0.5, status: L, desc: 'How soft the edge is.', example: '0.5' },
   } },
-  grain: { type: 'object', status: P, desc: 'Film grain.', example: '{"amount":0.2}', fields: {
-    amount: { type: 'number', min: 0, max: 1, default: 0, status: P, desc: 'How much grain.', example: '0.2' },
-    size: { type: 'number', min: 0.5, max: 3, default: 1, status: P, desc: 'Grain size.', example: '1' },
+  grain: { type: 'object', status: L, desc: 'Film grain.', example: '{"amount":0.2}', fields: {
+    amount: { type: 'number', min: 0, max: 1, default: 0, status: L, desc: 'How much grain.', example: '0.2' },
+    size: { type: 'number', min: 0.5, max: 3, default: 1, status: L, desc: 'Grain size.', example: '1' },
   } },
-  letterbox: { type: 'object', status: P, strict: true, desc: 'Cinema bars.', example: '{"ratio":2.35}', fields: {
-    ratio: { type: 'number', min: 1.33, max: 3, default: 1.78, status: P, strict: true, desc: 'Bar ratio.', example: '2.35' },
-    color: { type: 'color', default: '#000000', status: P, desc: 'Bar colour.', example: '"#000000"' },
+  letterbox: { type: 'object', status: L, strict: true, desc: 'Cinema bars.', example: '{"ratio":2.35}', fields: {
+    ratio: { type: 'number', min: 1.33, max: 3, default: 1.78, status: L, strict: true, desc: 'Bar ratio.', example: '2.35' },
+    color: { type: 'color', default: '#000000', status: L, desc: 'Bar colour.', example: '"#000000"' },
   } },
-  look: { type: 'object', status: P, desc: 'A built-in look.', example: '{"name":"vivid_pop","strength":0.6}', fields: {
-    name: { type: 'enum', values: LOOKS.map((l) => l.name), status: P, desc: 'Look name.', example: '"vivid_pop"' },
-    strength: { type: 'number', min: 0, max: 1, default: 1, status: P, keyframes: P, desc: 'How strong.', example: '0.6' },
+  look: { type: 'object', status: L, desc: 'A built-in look.', example: '{"name":"vivid_pop","strength":0.6}', fields: {
+    name: { type: 'enum', values: LOOKS.map((l) => l.name), status: L, desc: 'Look name.', example: '"vivid_pop"' },
+    strength: { type: 'number', min: 0, max: 1, default: 1, status: L, keyframes: P, desc: 'How strong.', example: '0.6' },
   } },
 };
 
@@ -147,20 +147,35 @@ export const SCHEMA = {
         b: { type: 'number', min: 0, max: 0.9, default: 0, status: L, desc: 'Bottom.', example: '0' },
       } },
     } },
-    grade: { type: 'object', status: P, desc: 'Colour work.', example: '{"contrast":0.2}', fields: gradeFields },
-    effects: { type: 'array', max: LIMITS.effectsPerItem, status: P, desc: 'Extra effects in order.', example: '[{"type":"blur","radius":6}]', item: {
-      type: { type: 'enum', values: effectNames, status: P, desc: 'Effect name.', example: '"blur"' },
-      enabled: { type: 'bool', default: true, status: P, desc: 'Turn it off without deleting.', example: 'true' },
+    grade: { type: 'object', status: L, desc: 'Colour work.', example: '{"contrast":0.2}', fields: gradeFields },
+    effects: { type: 'array', max: LIMITS.effectsPerItem, status: L, desc: 'Extra effects in order.', example: '[{"type":"blur","radius":6}]', item: {
+      type: { type: 'enum', values: effectNames, status: L, desc: 'Effect name.', example: '"blur"' },
+      enabled: { type: 'bool', default: true, status: L, desc: 'Turn it off without deleting.', example: 'true' },
+      radius: { type: 'number', min: 0, max: 60, default: 0, status: L, keyframes: L, desc: 'blur and bloom: how soft.', example: '6' },
+      amount: { type: 'number', min: 0, max: 1, default: 0, status: L, keyframes: L, desc: 'zoomBlur, rgbSplit and vhs: how strong.', example: '0.2' },
+      cx: { type: 'number', min: 0, max: 1, default: 0.5, status: L, desc: 'zoomBlur: centre across.', example: '0.5' },
+      cy: { type: 'number', min: 0, max: 1, default: 0.5, status: L, desc: 'zoomBlur: centre down.', example: '0.5' },
+      size: { type: 'number', min: 2, max: 120, default: 8, status: L, keyframes: L, desc: 'pixelate: block size in px.', example: '12' },
+      angle: { type: 'number', min: 0, max: 360, default: 0, status: L, keyframes: L, desc: 'rgbSplit: direction.', example: '0' },
+      intensity: { type: 'number', min: 0, max: 1, default: 0.5, status: L, keyframes: L, desc: 'glitch, shake, vhs and scanlines: how strong.', example: '0.5' },
+      speed: { type: 'number', min: 0.1, max: 20, default: 1, status: L, desc: 'glitch and shake: how fast it moves.', example: '1' },
+      mode: { type: 'enum', values: ['left', 'right', 'top', 'bottom', 'quad'], default: 'left', status: L, desc: 'mirror: which half is copied.', example: '"left"' },
+      strength: { type: 'number', min: 0, max: 2, default: 1, status: L, keyframes: L, desc: 'bloom, duotone and invert: how much.', example: '0.5' },
+      threshold: { type: 'number', min: 0, max: 1, default: 0.6, status: L, desc: 'bloom: which bright parts glow.', example: '0.6' },
+      count: { type: 'number', min: 50, max: 1000, default: 200, status: L, desc: 'scanlines: how many lines.', example: '200' },
+      levels: { type: 'number', min: 2, max: 16, default: 4, status: L, desc: 'posterize: how many steps.', example: '4' },
+      dark: { type: 'color', default: '#000000', status: L, desc: 'duotone: the dark end colour.', example: '"#102040"' },
+      light: { type: 'color', default: '#ffffff', status: L, desc: 'duotone: the light end colour.', example: '"#ffd0a0"' },
     } },
-    mask: { type: 'object', status: P, desc: 'Show only part of the picture.', example: '{"shape":"ellipse"}', fields: {
-      shape: { type: 'enum', values: ['rect', 'ellipse'], default: 'rect', status: P, desc: 'Shape.', example: '"rect"' },
-      x: { type: 'number', min: 0, max: 1, default: 0.5, status: P, desc: 'Centre across.', example: '0.5' },
-      y: { type: 'number', min: 0, max: 1, default: 0.5, status: P, desc: 'Centre down.', example: '0.5' },
-      w: { type: 'number', min: 0, max: 1, default: 1, status: P, desc: 'Width.', example: '1' },
-      h: { type: 'number', min: 0, max: 1, default: 1, status: P, desc: 'Height.', example: '1' },
-      feather: { type: 'number', min: 0, max: 0.5, default: 0, status: P, desc: 'Soft edge.', example: '0' },
-      invert: { type: 'bool', default: false, status: P, desc: 'Keep the outside instead.', example: 'false' },
-      scope: { type: 'enum', values: ['effects', 'item'], default: 'effects', status: P, desc: 'What the mask hides.', example: '"effects"' },
+    mask: { type: 'object', status: L, desc: 'Show only part of the picture.', example: '{"shape":"ellipse"}', fields: {
+      shape: { type: 'enum', values: ['rect', 'ellipse'], default: 'rect', status: L, desc: 'Shape.', example: '"rect"' },
+      x: { type: 'number', min: 0, max: 1, default: 0.5, status: L, desc: 'Centre across.', example: '0.5' },
+      y: { type: 'number', min: 0, max: 1, default: 0.5, status: L, desc: 'Centre down.', example: '0.5' },
+      w: { type: 'number', min: 0, max: 1, default: 1, status: L, desc: 'Width.', example: '1' },
+      h: { type: 'number', min: 0, max: 1, default: 1, status: L, desc: 'Height.', example: '1' },
+      feather: { type: 'number', min: 0, max: 0.5, default: 0, status: L, desc: 'Soft edge.', example: '0' },
+      invert: { type: 'bool', default: false, status: L, desc: 'Keep the outside instead.', example: 'false' },
+      scope: { type: 'enum', values: ['effects', 'item'], default: 'effects', status: L, desc: 'What the mask hides.', example: '"effects"' },
     } },
     chromaKey: { type: 'object', status: P, desc: 'Remove a colour, like green screen.', example: '{"color":"#00ff00"}', fields: {
       color: { type: 'color', default: '#00ff00', status: P, desc: 'Colour to remove.', example: '"#00ff00"' },
@@ -230,12 +245,12 @@ export const SCHEMA = {
     } },
   } },
 
-  adjustments: { type: 'array', max: LIMITS.adjustments, status: P, desc: 'Colour ranges over the whole picture.', example: '[]', item: {
-    id: { type: 'string', maxLength: LIMITS.idChars, status: P, desc: 'Short name.', example: '"a1"' },
-    start: { type: 'time', status: P, desc: 'When it starts.', example: '0' },
-    end: { type: 'time', status: P, desc: 'When it ends.', example: 'end' },
-    grade: { type: 'object', status: P, desc: 'Colour work.', example: '{}', fields: gradeFields },
-    fadeEdges: { type: 'number', min: 0, max: 2, default: 0, status: P, desc: 'Soft edges in and out.', example: '0' },
+  adjustments: { type: 'array', max: LIMITS.adjustments, status: L, desc: 'Colour ranges over the whole picture.', example: '[]', item: {
+    id: { type: 'string', maxLength: LIMITS.idChars, status: L, desc: 'Short name.', example: '"a1"' },
+    start: { type: 'time', status: L, desc: 'When it starts.', example: '0' },
+    end: { type: 'time', allowEnd: true, status: L, desc: 'When it ends; "end" means the end.', example: 'end' },
+    grade: { type: 'object', status: L, desc: 'Colour work.', example: '{}', fields: gradeFields },
+    fadeEdges: { type: 'number', min: 0, max: 2, default: 0, status: L, desc: 'Soft edges in and out.', example: '0' },
   } },
 
   captions: { type: 'object', status: L, allowNull: true, desc: 'Caption cues and style. null removes them.', example: '{"cues":[]}', fields: {

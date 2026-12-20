@@ -63,6 +63,19 @@ export async function runDeviceCheck(listEl) {
     canCapture ? 'ok' : 'bad',
     canCapture ? 'The preview canvas can be recorded.' : 'canvas.captureStream is missing, so the canvas cannot be recorded.');
 
+  // Which effects engine is doing the work.
+  let gl = null;
+  try {
+    gl = document.createElement('canvas').getContext('webgl2');
+  } catch (err) {
+    gl = null;
+  }
+  addRow(listEl, 'Effects engine',
+    'ok',
+    gl
+      ? 'Basic (2D canvas). This browser has WebGL2, but the WebGL2 effects path is not built yet.'
+      : 'Basic (2D canvas). WebGL2 is not available here either, so 2D is the only path.');
+
   // H.264 at the exact size we will export. This call is async.
   if (!hasEncoder) {
     addRow(listEl, 'H.264 at 1080x1920, 30 fps', 'bad', 'Skipped: this browser has no video encoder.');
