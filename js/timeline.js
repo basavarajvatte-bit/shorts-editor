@@ -25,6 +25,8 @@ export function createTimeline({ blocks, texts, audio, captions, playhead, proje
   let lastX = 0;
   let lastTime = 0;   // remembered so a rebuild keeps the playhead in place
   let dragging = false;
+  let zoom = 1;       // 1x to 6x, set by the zoom slider
+  let lastSelection = { segmentId: null, overlayId: null };
 
   // --- drawing ---------------------------------------------------------
 
@@ -35,9 +37,10 @@ export function createTimeline({ blocks, texts, audio, captions, playhead, proje
     const boxWidth = scroller ? scroller.clientWidth || 320 : 320;
 
     // Short timelines stretch to fill the strip, long ones scroll.
-    const pxPerSec = total > 0
+    const base = total > 0
       ? Math.min(MAX_PX_PER_SEC, Math.max(MIN_PX_PER_SEC, boxWidth / total))
       : MAX_PX_PER_SEC;
+    const pxPerSec = base * zoom;
 
     blocks.replaceChildren();
     widths = [];
@@ -293,5 +296,19 @@ export function createTimeline({ blocks, texts, audio, captions, playhead, proje
     scroller.addEventListener('pointercancel', stop);
   }
 
-  return { render, setPlayhead, keepPlayheadVisible, positionOf, timeAtX };
+  // 1x shows the whole timeline; 6x makes each second six times wider.
+  function setZoom(next) {
+    const value = Math.min(6, Math.max(1, Number(next) || 1));
+    if (value === zoom) return zoom;
+    zoom = value;
+    render(lastSelection.segmentId, lastSelection.overlayId);
+    keepPlayheadVisible();
+    return zoom;
+  }
+
+  function getZoom() {
+    return zoom;
+  }
+
+  return { render, setPlayhead, keepPlayheadVisible, positionOf, timeAtX, setZoom, getZoom };
 }

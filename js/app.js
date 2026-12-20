@@ -119,6 +119,9 @@ const textControls = $('textControls');
 const exportEmpty = $('exportEmpty');
 const captionsEmpty = $('captionsEmpty');
 
+const zoomInput = $('zoomInput');
+const zoomOut = $('zoomOut');
+
 const storageLine = $('storageLine');
 const deleteSavedBtn = $('deleteSavedBtn');
 
@@ -194,6 +197,7 @@ let storageReady = false;       // false until the startup restore has finished
 let persistAsked = false;
 let readingClip = false;   // a clip is being read right now
 let lastGlobalToastAt = 0; // rate limit for the "something went wrong" toast
+let lastSaveOk = false;    // did the last autosave actually write the project?
 const skippedFileIds = new Set(); // files we will not try to save again this session
 let saving = false;             // a save is running right now
 let saveAgain = false;          // an edit came in while saving
@@ -327,7 +331,7 @@ function updateHints({ empty, segment, canSplit, canTrimStart, canTrimEnd }) {
   if (!storageReady) {
     setHint(hintAdd, 'Getting your saved project…');
   } else if (readingClip) {
-    setHint(hintAdd, 'Reading your video…');
+    setHint(hintAdd, ''); // the spinner line already says it
   } else if (empty) {
     setHint(hintAdd, 'Add a clip to start.');
   } else if (project.getSources().length >= MAX_SOURCES) {
@@ -336,19 +340,25 @@ function updateHints({ empty, segment, canSplit, canTrimStart, canTrimEnd }) {
     setHint(hintAdd, '');
   }
 
-  setHint(hintProject, empty ? 'Add a clip to export or add music.' : '');
+  // With no clips, one hint is enough.
+  if (empty) {
+    setHint(hintProject, '');
+    setHint(hintEdit, '');
+    setHint(hintClips, '');
+    setHint(hintHistory, '');
+    return;
+  }
 
-  if (empty) setHint(hintEdit, 'Add a clip first.');
-  else if (!segment) setHint(hintEdit, 'Tap a clip in the timeline to work on it.');
+  setHint(hintProject, '');
+
+  if (!segment) setHint(hintEdit, 'Tap a clip in the timeline to work on it.');
   else if (!canSplit && !canTrimStart && !canTrimEnd) setHint(hintEdit, 'Move the playhead inside the clip, away from both ends.');
   else setHint(hintEdit, '');
 
-  if (empty) setHint(hintClips, 'Add a clip first.');
-  else if (!segment) setHint(hintClips, 'Tap a clip in the timeline first.');
+  if (!segment) setHint(hintClips, 'Tap a clip in the timeline first.');
   else setHint(hintClips, '');
 
-  if (empty && !project.canUndo() && !project.canRedo()) setHint(hintHistory, 'Nothing to undo yet.');
-  else if (!project.canUndo() && !project.canRedo()) setHint(hintHistory, 'Nothing to undo or redo.');
+  if (!project.canUndo() && !project.canRedo()) setHint(hintHistory, 'Nothing to undo or redo.');
   else setHint(hintHistory, '');
 }
 
@@ -566,7 +576,7 @@ textInput.addEventListener('focus', () => {
   project.beginUndoGroup();
   // The on-screen keyboard covers the panel: bring it back into view.
   setTimeout(() => {
-    textPanel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    scrollToElement(textPanel, 'center');
   }, 300);
 });
 
@@ -811,6 +821,7 @@ splitBtn.addEventListener('click', () => {
     showToast('Split needs the playhead at least 0.2 s from both ends of the clip.');
     return;
   }
+  haptic();
   afterEdit();
 });
 
@@ -824,6 +835,7 @@ trimStartBtn.addEventListener('click', () => {
     showToast('Move the playhead into the clip, at least 0.2 s from its end.');
     return;
   }
+  haptic();
   afterEdit();
 });
 
@@ -837,6 +849,7 @@ trimEndBtn.addEventListener('click', () => {
     showToast('Move the playhead into the clip, at least 0.2 s from its start.');
     return;
   }
+  haptic();
   afterEdit();
 });
 
@@ -847,6 +860,7 @@ deleteBtn.addEventListener('click', () => {
     return;
   }
   project.deleteSegment(segment.id);
+  haptic();
   if (selectedId === segment.id) selectedId = null;
   afterEdit();
 });
@@ -940,7 +954,7 @@ function openAudioPanel() {
   audioPanel.hidden = false;
   player.resumeAudio();
   renderAudioPanel();
-  audioPanel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  scrollToElement(audioPanel, 'center');
 }
 
 function closeAudioPanel() {
@@ -1171,7 +1185,7 @@ function openCaptionsPanel() {
   captionsOpen = true;
   captionsPanel.hidden = false;
   renderCaptionsPanel();
-  captionsPanel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  scrollToElement(captionsPanel, 'start');
 }
 
 function closeCaptionsPanel() {
@@ -1452,6 +1466,12 @@ async function generateCaptions() {
   }
 }
 
+zoomInput.addEventListener('input', () => {
+  const value = Number(zoomInput.value) || 1;
+  timeline.setZoom(value);
+  zoomOut.textContent = value + 'x';
+});
+
 captionsBtn.addEventListener('click', () => {
   toggleCaptionsPanel();
 });
@@ -1606,7 +1626,7 @@ function openExportPanel() {
   // A tap here also unlocks audio, so the recording can carry sound.
   player.resumeAudio();
 
-  exportPanel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  scrollToElement(exportPanel, 'center');
 }
 
 function closeExportPanel() {
@@ -1671,7 +1691,7 @@ function showExportResult(result) {
   shareBtn.hidden = !canShare;
 
   showExportSection('done');
-  exportPanel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  scrollToElement(exportPanel, 'center');
   scheduleSave();
 }
 
@@ -1754,7 +1774,7 @@ exportRetryBtn.addEventListener('click', () => {
   exportRetryBtn.hidden = true;
   showExportSection('setup');
   updateExportEstimate();
-  exportPanel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  scrollToElement(exportPanel, 'center');
 });
 
 exportAgainBtn.addEventListener('click', () => {
@@ -1826,6 +1846,7 @@ async function saveOneFile(key, blob, name, type) {
 
   const status = await storageStatus();
   if (status.free > 0 && blob.size > status.free * 0.8) {
+    lastSaveOk = false;
     skippedFileIds.add(key);
     showToast('This video is too big to save. Your edits are saved, but you will need to add the video again.');
     return false;
@@ -1836,6 +1857,7 @@ async function saveOneFile(key, blob, name, type) {
     savedBytes += blob.size;
     return true;
   } catch (err) {
+    lastSaveOk = false;
     skippedFileIds.add(key); // do not hammer a full or failing store
     if (isQuotaError(err)) showToast('Phone storage is full. The project could not be saved.');
     else showToast('This file could not be saved on this phone.');
@@ -1905,8 +1927,10 @@ async function saveNow() {
 
     await saveProjectData(data);
     if (generation !== saveGeneration) return;
+    lastSaveOk = true;
     updateStorageLine();
   } catch (err) {
+    lastSaveOk = false;
     if (isQuotaError(err)) showToast('Phone storage is full. The project could not be saved.');
   } finally {
     saving = false;
@@ -1924,6 +1948,7 @@ function invalidateSaves() {
   saveGeneration += 1;
   saveAgain = false;
   skippedFileIds.clear();
+  lastSaveOk = false;
 }
 
 function scheduleSave() {
@@ -2077,6 +2102,29 @@ deleteSavedBtn.addEventListener('click', async () => {
   showToast('Saved project deleted.');
 });
 
+// --- small helpers -----------------------------------------------------
+
+// A short buzz for actions that change the timeline, where the phone allows it
+// and the person has not asked for less motion.
+function haptic() {
+  if (!('vibrate' in navigator)) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  try {
+    navigator.vibrate(10);
+  } catch (err) {
+    // some browsers refuse, that is fine
+  }
+}
+
+function prefersReducedMotion() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+function scrollToElement(element, block = 'center') {
+  if (!element || typeof element.scrollIntoView !== 'function') return;
+  element.scrollIntoView({ block, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+
 // --- global error handlers ---------------------------------------------
 
 // One calm toast, at most once every 10 seconds, and never during an export
@@ -2089,7 +2137,9 @@ function onUnexpectedError(event) {
   const now = Date.now();
   if (now - lastGlobalToastAt < 10000) return;
   lastGlobalToastAt = now;
-  showToast('Something went wrong. Your project is saved.');
+  showToast(lastSaveOk
+    ? 'Something went wrong. Your project is saved.'
+    : 'Something went wrong.');
 }
 
 window.addEventListener('error', onUnexpectedError);

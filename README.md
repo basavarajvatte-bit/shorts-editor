@@ -107,6 +107,18 @@ preview and in the exported file, and they are never part of the editor UI.
 If you edit the clips after generating, the panel warns you that the timing may
 be wrong; nothing is moved or deleted automatically.
 
+## Using it on a phone
+
+- Every button is at least 44 px tall with 8 px gaps, so it is easy to hit.
+- The page keeps clear of the notch and the rounded corners, and a swipe down
+  at the top does not reload the page.
+- The **Zoom** slider under the timeline goes from 1x to 6x, for lining up a
+  cut exactly. The playhead stays in view.
+- Split, Trim and Delete give a short vibration on phones that allow it, and
+  nothing when the phone is set to reduce motion.
+- The toast and the export progress are read out by screen readers, and
+  controls show a clear outline when you move through them with a keyboard.
+
 ## How export works
 
 Export is real time: the timeline plays from the start while a clean canvas

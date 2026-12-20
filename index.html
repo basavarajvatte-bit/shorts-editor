@@ -46,6 +46,13 @@
 
     <!-- Timeline: video blocks and text bars in one scrollable strip. -->
     <section class="timeline">
+      <div class="tl-zoom">
+        <label class="zoom-label" for="zoomInput">Zoom</label>
+        <input type="range" id="zoomInput" class="zoom" min="1" max="6" step="0.5" value="1"
+               aria-label="Timeline zoom, 1 to 6 times">
+        <output id="zoomOut" class="zoom-out">1x</output>
+      </div>
+
       <div class="tl-scroll" id="tlScroll">
         <div class="tl-track">
           <div class="tl-blocks" id="tlBlocks"></div>
@@ -55,7 +62,7 @@
           <div class="tl-playhead" id="tlPlayhead" hidden></div>
         </div>
       </div>
-      <p class="toast" id="toast" role="status" hidden></p>
+      <p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
     </section>
 
     <section class="controls">
@@ -119,12 +126,12 @@
       </div>
 
       <div class="swatches" id="swatches">
-        <button class="swatch" type="button" data-color="#ffffff" style="--swatch:#ffffff" aria-label="White"></button>
-        <button class="swatch" type="button" data-color="#ffd60a" style="--swatch:#ffd60a" aria-label="Yellow"></button>
-        <button class="swatch" type="button" data-color="#ff3b30" style="--swatch:#ff3b30" aria-label="Red"></button>
-        <button class="swatch" type="button" data-color="#34c759" style="--swatch:#34c759" aria-label="Green"></button>
-        <button class="swatch" type="button" data-color="#32d0e0" style="--swatch:#32d0e0" aria-label="Cyan"></button>
-        <button class="swatch" type="button" data-color="#000000" style="--swatch:#000000" aria-label="Black"></button>
+        <button class="swatch" type="button" data-color="#ffffff" aria-label="White" style="--swatch:#ffffff" ></button>
+        <button class="swatch" type="button" data-color="#ffd60a" aria-label="Yellow" style="--swatch:#ffd60a" ></button>
+        <button class="swatch" type="button" data-color="#ff3b30" aria-label="Red" style="--swatch:#ff3b30" ></button>
+        <button class="swatch" type="button" data-color="#34c759" aria-label="Green" style="--swatch:#34c759" ></button>
+        <button class="swatch" type="button" data-color="#32d0e0" aria-label="Cyan" style="--swatch:#32d0e0" ></button>
+        <button class="swatch" type="button" data-color="#000000" aria-label="Black" style="--swatch:#000000" ></button>
       </div>
 
       <label class="field">
@@ -276,12 +283,12 @@
         </div>
 
         <div class="swatches" id="captionSwatches">
-          <button class="swatch" type="button" data-color="#ffffff" style="--swatch:#ffffff" aria-label="White"></button>
-          <button class="swatch" type="button" data-color="#ffd60a" style="--swatch:#ffd60a" aria-label="Yellow"></button>
-          <button class="swatch" type="button" data-color="#ff3b30" style="--swatch:#ff3b30" aria-label="Red"></button>
-          <button class="swatch" type="button" data-color="#34c759" style="--swatch:#34c759" aria-label="Green"></button>
-          <button class="swatch" type="button" data-color="#32d0e0" style="--swatch:#32d0e0" aria-label="Cyan"></button>
-          <button class="swatch" type="button" data-color="#000000" style="--swatch:#000000" aria-label="Black"></button>
+          <button class="swatch" type="button" data-color="#ffffff" aria-label="White" style="--swatch:#ffffff" ></button>
+          <button class="swatch" type="button" data-color="#ffd60a" aria-label="Yellow" style="--swatch:#ffd60a" ></button>
+          <button class="swatch" type="button" data-color="#ff3b30" aria-label="Red" style="--swatch:#ff3b30" ></button>
+          <button class="swatch" type="button" data-color="#34c759" aria-label="Green" style="--swatch:#34c759" ></button>
+          <button class="swatch" type="button" data-color="#32d0e0" aria-label="Cyan" style="--swatch:#32d0e0" ></button>
+          <button class="swatch" type="button" data-color="#000000" aria-label="Black" style="--swatch:#000000" ></button>
         </div>
 
         <label class="field">
@@ -333,8 +340,8 @@
 
       <div id="exportRunning" hidden>
         <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
-        <p class="progress-text" id="progressText">0%</p>
-        <p class="note" id="exportTimeLine"></p>
+        <p class="progress-text" id="progressText" aria-live="polite">0%</p>
+        <p class="note" id="exportTimeLine" aria-live="polite"></p>
         <p class="note">Recording now. Keep the app open.</p>
         <button id="cancelExportBtn" class="btn danger" type="button">Cancel</button>
       </div>

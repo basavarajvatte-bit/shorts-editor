@@ -23,14 +23,27 @@ html, body {
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-text-size-adjust: 100%;
+  /* A swipe down at the top must not reload the page and lose work. */
+  overscroll-behavior-y: contain;
 }
 
 body {
   min-height: 100dvh;
-  padding: env(safe-area-inset-top) 12px calc(12px + env(safe-area-inset-bottom));
+  /* Keep clear of the notch and the rounded corners on all four sides. */
+  padding:
+    env(safe-area-inset-top)
+    calc(12px + env(safe-area-inset-right))
+    calc(12px + env(safe-area-inset-bottom))
+    calc(12px + env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* A clear outline for keyboard and switch users. */
+:focus-visible {
+  outline: 3px solid #9a8bff;
+  outline-offset: 2px;
 }
 
 /* ---- top bar ---- */
@@ -116,13 +129,14 @@ body {
 
 .row {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .btn {
   flex: 1 1 0;
   min-height: 48px;
-  padding: 0 6px;
+  padding: 0 8px;
+  touch-action: manipulation; /* no double-tap zoom on buttons */
   font-size: 14.5px;
   font-weight: 600;
   color: var(--text);
@@ -160,7 +174,8 @@ body {
 
 .seek {
   width: 100%;
-  height: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
   margin: 0;
   background: transparent;
   accent-color: var(--accent);
@@ -190,7 +205,7 @@ body {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
-  touch-action: none; /* dragging the strip seeks */
+  touch-action: pan-x pan-y; /* the strip scrolls like the rest of the page */
   -webkit-overflow-scrolling: touch;
 }
 
@@ -382,6 +397,12 @@ input[type="color"] {
 }
 
 /* Dragging text on the preview must not scroll the page. */
+/* Only the preview takes over touch, and only while a text overlay is
+   selected (that is when dragging it is possible). */
+#preview {
+  touch-action: pan-y;
+}
+
 #preview.can-drag {
   touch-action: none;
   cursor: move;
@@ -715,6 +736,35 @@ a.btn {
   margin: 10px 0 2px;
   font-size: 12px;
   color: var(--muted);
+}
+
+/* ---- timeline zoom ---- */
+.tl-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 2px;
+}
+
+.zoom-label {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.zoom {
+  flex: 1 1 auto;
+  min-height: 44px;
+  margin: 0;
+  background: transparent;
+  accent-color: var(--accent);
+  touch-action: manipulation;
+}
+
+.zoom-out {
+  min-width: 34px;
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--text);
 }
 
 /* ---- hints, loading and empty states ---- */

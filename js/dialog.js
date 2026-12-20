@@ -75,8 +75,9 @@ function makeToken() {
 // Close the dialog that is open, as if Cancel was tapped. Used when something
 // finishes behind the dialog (an export, for example).
 export function closeDialog() {
+  const wasOpen = !!session;
   if (session) session.close(false);
-  return !!session;
+  return wasOpen; // true only when there was a dialog to close
 }
 
 export async function showDialog(options = {}) {
