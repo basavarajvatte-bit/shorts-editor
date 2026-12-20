@@ -10,9 +10,16 @@
 // The dialog closes on Cancel, on Confirm, on tapping the dark area around it,
 // on the phone's Back button and on the Escape key. It always resolves: true
 // for Confirm, false for everything else.
+//
+// History care: opening a dialog pushes one history entry so the Back button
+// has something to close. Closing it calls history.back(), and that fires a
+// popstate event a moment LATER. To stop that late event from closing a dialog
+// that was opened in the meantime, a close is not finished until its popstate
+// arrives (or 300 ms pass), and showDialog() waits for that before opening.
 
 let elements = null;
-let current = null;
+let session = null;          // the open dialog: { close }
+let closing = Promise.resolve(); // resolves when the last close is fully done
 
 function build() {
   if (elements) return elements;
@@ -59,11 +66,21 @@ function build() {
   return elements;
 }
 
-export function showDialog(options = {}) {
-  const ui = build();
+// A unique mark for our own history entry, so we never react to someone else's
+// popstate event.
+function makeToken() {
+  return 'dialog-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+}
 
-  // Only one dialog at a time: an open one counts as a cancel.
-  if (current) current.close(false);
+export async function showDialog(options = {}) {
+  // 1. An open dialog counts as a cancel.
+  if (session) session.close(false);
+
+  // 2. Never open a new dialog while an old one is still removing its history
+  //    entry: its popstate would arrive and close the new one.
+  await closing;
+
+  const ui = build();
 
   ui.title.textContent = options.title || '';
   ui.message.textContent = options.message || '';
@@ -74,37 +91,70 @@ export function showDialog(options = {}) {
   ui.message.hidden = !options.message;
 
   const previousFocus = document.activeElement;
+  const token = makeToken();
   ui.backdrop.hidden = false;
 
   return new Promise((resolve) => {
     let done = false;
-    let closedByBack = false;
+    let entryAdded = false;
+    let finished;
 
-    function cleanup() {
-      window.removeEventListener('popstate', onBack);
+    function removeListeners() {
+      window.removeEventListener('popstate', onBackPressed);
       document.removeEventListener('keydown', onKey);
       ui.cancel.removeEventListener('click', onCancel);
       ui.confirm.removeEventListener('click', onConfirm);
       ui.backdrop.removeEventListener('click', onBackdrop);
     }
 
+    // Waits for our own history.back() to land, or 300 ms, whichever is first.
+    function removeHistoryEntry() {
+      if (!entryAdded || !window.history.state || window.history.state.appDialog !== token) {
+        return Promise.resolve();
+      }
+      return new Promise((finish) => {
+        let settled = false;
+
+        function complete() {
+          if (settled) return;
+          settled = true;
+          window.removeEventListener('popstate', onOurBack);
+          clearTimeout(timer);
+          finish();
+        }
+
+        // Only our own history.back() can fire this while we listen.
+        function onOurBack() {
+          complete();
+        }
+
+        const timer = setTimeout(complete, 300);
+        window.addEventListener('popstate', onOurBack);
+
+        try {
+          window.history.back();
+        } catch (err) {
+          complete();
+        }
+      });
+    }
+
     function close(result) {
-      if (done) return;
+      if (done) return finished;
       done = true;
-      cleanup();
+      removeListeners();
       ui.backdrop.hidden = true;
-      current = null;
+      session = null;
 
-      // Drop the history entry that made the Back button work. If the user
-      // already pressed Back, the entry is gone and we must not go back again.
-      if (!closedByBack && window.history.state && window.history.state.appDialog) {
-        window.history.back();
-      }
-
-      if (previousFocus && typeof previousFocus.focus === 'function') {
-        try { previousFocus.focus(); } catch (err) { /* element is gone */ }
-      }
-      resolve(result);
+      const removing = removeHistoryEntry();
+      finished = removing.then(() => {
+        if (previousFocus && typeof previousFocus.focus === 'function') {
+          try { previousFocus.focus(); } catch (err) { /* element is gone */ }
+        }
+        resolve(result);
+      });
+      closing = finished;
+      return finished;
     }
 
     function onCancel() { close(false); }
@@ -121,24 +171,26 @@ export function showDialog(options = {}) {
       }
     }
 
-    function onBack() {
-      closedByBack = true;
+    // The phone's Back button: only counts when our own entry has gone.
+    function onBackPressed() {
+      if (window.history.state && window.history.state.appDialog === token) return;
       close(false);
     }
 
-    current = { close };
+    session = { close };
 
     ui.cancel.addEventListener('click', onCancel);
     ui.confirm.addEventListener('click', onConfirm);
     ui.backdrop.addEventListener('click', onBackdrop);
     document.addEventListener('keydown', onKey);
-    window.addEventListener('popstate', onBack);
+    window.addEventListener('popstate', onBackPressed);
 
     // Give the Back button something to close.
     try {
-      window.history.pushState({ appDialog: true }, '');
+      window.history.pushState({ appDialog: token }, '');
+      entryAdded = true;
     } catch (err) {
-      // A browser that refuses pushState just loses the Back shortcut.
+      entryAdded = false;
     }
 
     // Put the keyboard focus on the safe button.
