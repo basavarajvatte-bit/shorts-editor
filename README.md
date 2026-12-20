@@ -73,6 +73,7 @@ node tests/storage.test.mjs
 node tests/fileCheck.test.mjs
 node tests/ai-schema-parse.test.mjs
 node tests/ai-validate-apply.test.mjs
+node tests/ai-stage1.test.mjs
 ```
 
 ## AI Edit scripts
@@ -83,9 +84,11 @@ the script Claude sends back, tap **Check** and **Apply**. The script is checked
 first and applied as one undo step. Everything still happens on the phone: the
 script is just text you paste in.
 
-Stage 0 covers the script format, the checker, the guide, the project info, the
-contact sheet and the panel, with today's editing features. Speed, grades,
-effects, transitions and the rest arrive in later stages.
+Stage 0 covered the script format, the checker, the guide, the project info, the
+contact sheet and the panel. Stage 1 adds speed, still frames, colour cards,
+transform with movement over time, the three fit modes, fades, and the canvas
+shapes 9:16, 1:1, 4:5 and 16:9. Colour grading, effects, transitions and the
+rest arrive in later stages.
 
 ## Privacy
 

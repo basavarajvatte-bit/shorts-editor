@@ -99,6 +99,18 @@ function collectRows(node, path, rows, depth) {
   if (!node) return;
   const pad = '  '.repeat(Math.min(depth, 3));
 
+  // An array item written as a plain map of fields.
+  if (typeof node.type !== 'string' && !node.fields && !node.item && !node.status) {
+    for (const [key, child] of Object.entries(node)) {
+      if (!child || typeof child !== 'object') continue;
+      if (child.status === 'live') {
+        rows.push(pad + key + ' | ' + typeText(child) + ' | ' + neutralText(child) + ' | ' + child.desc);
+      }
+      if (child.fields) collectRows(child, path + '.' + key, rows, depth + 1);
+    }
+    return;
+  }
+
   if (node.fields) {
     const liveChildren = Object.values(node.fields).filter((child) => child && child.status === 'live');
     if (node.status === 'live' && !liveChildren.length) return;

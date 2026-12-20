@@ -65,17 +65,43 @@ export function buildEdit(normalized, project) {
 
   const segments = [];
   for (const item of normalized.timeline || []) {
+    const kind = item.type || 'clip';
+
+    if (kind === 'color') {
+      segments.push({
+        id: item.id,
+        type: 'color',
+        color: item.color || '#000000',
+        duration: item.duration === undefined ? 1 : item.duration,
+        muted: true,
+      });
+      continue;
+    }
+
     const sourceId = sourceFor(item.source);
     if (!sourceId) continue;
+
     segments.push({
       id: item.id,
+      type: kind,
       sourceId,
       inPoint: item.in === undefined ? 0 : item.in,
       outPoint: item.out === undefined ? 0 : item.out,
+      at: item.at === undefined ? 0 : item.at,
+      duration: kind === 'freeze' ? (item.duration === undefined ? 1 : item.duration) : undefined,
+      speed: item.speed === undefined ? 1 : item.speed,
       volume: item.volume === undefined ? 1 : item.volume,
       muted: !!item.muted,
+      fit: item.fit || null,
+      fadeIn: item.fadeIn || 0,
+      fadeOut: item.fadeOut || 0,
+      transform: item.transform ? { ...item.transform } : undefined,
     });
   }
+
+  const canvas = normalized.canvas
+    ? { aspect: normalized.canvas.aspect || '9:16', background: normalized.canvas.background || '#000000' }
+    : undefined;
 
   const overlays = (normalized.layers || []).map(layerToOverlay);
 
@@ -110,7 +136,7 @@ export function buildEdit(normalized, project) {
     audio.music = null;
   }
 
-  return { segments, overlays, captions, audio };
+  return { segments, overlays, captions, audio, canvas };
 }
 
 // Update mode: change only what the script mentions, by id.
@@ -149,14 +175,27 @@ export function mergeEdit(normalized, project) {
       if (item.out !== undefined) existing.outPoint = item.out;
       if (item.volume !== undefined) existing.volume = item.volume;
       if (item.muted !== undefined) existing.muted = item.muted;
+      if (item.speed !== undefined) existing.speed = item.speed;
+      if (item.fit !== undefined) existing.fit = item.fit;
+      if (item.fadeIn !== undefined) existing.fadeIn = item.fadeIn;
+      if (item.fadeOut !== undefined) existing.fadeOut = item.fadeOut;
+      if (item.transform !== undefined) {
+        existing.transform = { ...(existing.transform || {}), ...item.transform };
+      }
     } else {
       segments.push({
         id: item.id,
+        type: 'clip',
         sourceId,
         inPoint: item.in === undefined ? 0 : item.in,
         outPoint: item.out === undefined ? 0 : item.out,
+        speed: item.speed === undefined ? 1 : item.speed,
         volume: item.volume === undefined ? 1 : item.volume,
         muted: !!item.muted,
+        fit: item.fit || null,
+        fadeIn: item.fadeIn || 0,
+        fadeOut: item.fadeOut || 0,
+        transform: item.transform ? { ...item.transform } : undefined,
       });
     }
   }
@@ -244,6 +283,9 @@ export function mergeEdit(normalized, project) {
     overlays: keptOverlays,
     captions: { ...captions, cues: keptCues },
     audio,
+    canvas: normalized.canvas
+      ? { aspect: normalized.canvas.aspect || project.getCanvas().aspect, background: normalized.canvas.background || project.getCanvas().background }
+      : undefined,
   };
 }
 

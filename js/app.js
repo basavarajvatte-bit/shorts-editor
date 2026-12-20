@@ -18,6 +18,7 @@ import { buildTimelineSamples, decodeSourceToMono, SAMPLE_RATE } from './timelin
 import { buildCues, chunksToWords } from './captionBuilder.js';
 import { showDialog, closeDialog } from './dialog.js';
 import { createAiPanel } from './ai/panel.js';
+import { canvasSize } from './ai/evaluate.js';
 import { checkClipFile, checkMusicFile, openFailureMessage } from './fileCheck.js';
 import {
   serialiseProject,
@@ -1616,10 +1617,24 @@ const aiPanel = createAiPanel({
 
 // --- export ------------------------------------------------------------
 
+// The short side decides the size; the shape comes from the project.
 const QUALITY = {
-  high: { width: 1080, height: 1920, bitrate: 10000000 },
-  light: { width: 720, height: 1280, bitrate: 5000000 },
+  high: { short: 1080, bitrate: 10000000 },
+  light: { short: 720, bitrate: 5000000 },
 };
+
+// Export size for the chosen quality and the canvas shape.
+function exportSize() {
+  const chosen = quality === 'light' ? QUALITY.light : QUALITY.high;
+  const aspect = project.getCanvas().aspect;
+  const base = canvasSize(aspect);
+  const scale = chosen.short / Math.min(base.width, base.height);
+  return {
+    width: Math.round(base.width * scale / 2) * 2,
+    height: Math.round(base.height * scale / 2) * 2,
+    bitrate: chosen.bitrate,
+  };
+}
 
 function showExportSection(which) {
   exportSetup.hidden = which !== 'setup';
@@ -1642,6 +1657,8 @@ function updateExportEstimate() {
     + formatBytes(light) + ' (Light).';
   const chosen = quality === 'light' ? light : high;
   exportBigWarn.hidden = chosen <= 300 * 1024 * 1024;
+  // Nothing to say about the shape unless it is unusual.
+  exportEstimate.textContent += ' Shape: ' + project.getCanvas().aspect + '.';
 }
 
 function openExportPanel() {
@@ -1780,7 +1797,7 @@ startExportBtn.addEventListener('click', () => {
   showExportSection('running');
   updateProgress(0);
 
-  const settings = QUALITY[quality] || QUALITY.high;
+  const settings = exportSize();
   exporter.start(settings);
 });
 

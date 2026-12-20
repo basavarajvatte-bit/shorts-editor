@@ -56,13 +56,26 @@ export function serialiseProject(input) {
       texts: (data.scripts && data.scripts.texts ? data.scripts.texts : []).slice(0, 5).map((entry) => ({ ...entry })),
     },
     sources,
+    canvas: {
+      aspect: (data.canvas && data.canvas.aspect) || '9:16',
+      background: (data.canvas && data.canvas.background) || '#000000',
+    },
     segments: (data.segments || []).map((segment) => ({
       id: segment.id,
+      type: segment.type || 'clip',
       sourceId: segment.sourceId,
       inPoint: Number(segment.inPoint) || 0,
       outPoint: Number(segment.outPoint) || 0,
+      at: Number(segment.at) || 0,
+      duration: segment.duration === undefined ? undefined : Number(segment.duration),
+      color: segment.color || undefined,
+      speed: segment.speed === undefined ? 1 : Number(segment.speed),
       volume: segment.volume === undefined ? 1 : Number(segment.volume),
       muted: !!segment.muted,
+      fit: segment.fit || 'fill',
+      fadeIn: Number(segment.fadeIn) || 0,
+      fadeOut: Number(segment.fadeOut) || 0,
+      transform: segment.transform ? { ...segment.transform } : undefined,
     })),
     overlays: (data.overlays || []).map((overlay) => ({ ...overlay })),
     captions: {
@@ -107,6 +120,10 @@ export function deserialiseProject(raw) {
   return {
     version: STORAGE_VERSION,
     savedAt: Number(raw.savedAt) || 0,
+    canvas: {
+      aspect: (raw.canvas && raw.canvas.aspect) || '9:16',
+      background: (raw.canvas && raw.canvas.background) || '#000000',
+    },
     // Old saves (version 1) simply have no script log.
     scripts: {
       log: (raw.scripts && Array.isArray(raw.scripts.log) ? raw.scripts.log : []).slice(0, 20).map((entry) => ({ ...entry })),
@@ -118,11 +135,20 @@ export function deserialiseProject(raw) {
       .filter((segment) => knownSources.has(segment.sourceId))
       .map((segment) => ({
         id: segment.id,
+        type: segment.type === 'freeze' || segment.type === 'color' ? segment.type : 'clip',
         sourceId: segment.sourceId,
         inPoint: Number(segment.inPoint) || 0,
         outPoint: Number(segment.outPoint) || 0,
+        at: Number(segment.at) || 0,
+        duration: segment.duration === undefined ? undefined : Number(segment.duration),
+        color: segment.color || undefined,
+        speed: Number.isFinite(Number(segment.speed)) && Number(segment.speed) > 0 ? Number(segment.speed) : 1,
         volume: segment.volume === undefined ? 1 : Number(segment.volume),
         muted: !!segment.muted,
+        fit: segment.fit || 'fill',
+        fadeIn: Number(segment.fadeIn) || 0,
+        fadeOut: Number(segment.fadeOut) || 0,
+        transform: segment.transform && typeof segment.transform === 'object' ? { ...segment.transform } : undefined,
       }))
       .filter((segment) => segment.outPoint > segment.inPoint),
     overlays: Array.isArray(raw.overlays) ? raw.overlays.filter((o) => o && o.id).map((o) => ({ ...o })) : [],

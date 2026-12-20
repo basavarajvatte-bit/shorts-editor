@@ -62,6 +62,9 @@ export function createProject() {
   };
 
   // Audio settings for the whole project.
+  // Canvas shape. 9:16 is today's phone shape and the default.
+  const canvas = { aspect: '9:16', background: '#000000' };
+
   const audio = {
     originalVolume: 1,
     originalMuted: false,
@@ -78,8 +81,27 @@ export function createProject() {
 
   // --- helpers ---------------------------------------------------------
 
+  function defaultTransform() {
+    return {
+      scale: 1, x: 0.5, y: 0.5, rotation: 0, opacity: 1,
+      flipX: false, flipY: false,
+      crop: { l: 0, t: 0, r: 0, b: 0 },
+    };
+  }
+
+  // Speed is 1 unless a script set something else. It never goes to zero.
+  function speedOf(segment) {
+    const speed = Number(segment && segment.speed);
+    return Number.isFinite(speed) && speed > 0 ? speed : 1;
+  }
+
+  // How long an item lasts on the timeline.
   function durationOf(segment) {
-    return segment.outPoint - segment.inPoint;
+    if (!segment) return 0;
+    if (segment.type === 'freeze' || segment.type === 'color') {
+      return Math.max(0, Number(segment.duration) || 0);
+    }
+    return Math.max(0, (segment.outPoint - segment.inPoint) / speedOf(segment));
   }
 
   function startOf(index) {
@@ -103,8 +125,9 @@ export function createProject() {
   // Everything undo and redo need to put the project back.
   function snapshotState() {
     return {
-      segments: segments.map((s) => ({ ...s })),
+      segments: segments.map((s) => ({ ...s, transform: s.transform ? { ...s.transform } : undefined })),
       overlays: overlays.map(copyOverlay),
+      canvas: { ...canvas },
       audio: {
         originalVolume: audio.originalVolume,
         originalMuted: audio.originalMuted,
@@ -175,12 +198,25 @@ export function createProject() {
 
     segments.length = 0;
     for (const segment of data.segments || []) {
-      if (!segment || !segment.id || !sourceById(segment.sourceId)) continue;
+      if (!segment || !segment.id) continue;
+      const kind = segment.type === 'freeze' || segment.type === 'color' ? segment.type : 'clip';
+      if (kind !== 'color' && !sourceById(segment.sourceId)) continue;
       segments.push({
         id: segment.id,
+        type: kind,
         sourceId: segment.sourceId,
         inPoint: Number(segment.inPoint) || 0,
         outPoint: Number(segment.outPoint) || 0,
+        at: Number(segment.at) || 0,
+        duration: segment.duration === undefined ? undefined : Number(segment.duration),
+        color: segment.color || '#000000',
+        speed: segment.speed === undefined ? 1 : Number(segment.speed),
+        volume: segment.volume === undefined ? 1 : Number(segment.volume),
+        muted: !!segment.muted,
+        fit: segment.fit || null,
+        fadeIn: Number(segment.fadeIn) || 0,
+        fadeOut: Number(segment.fadeOut) || 0,
+        transform: segment.transform ? { ...defaultTransform(), ...segment.transform } : defaultTransform(),
       });
       noteId(segment.id);
     }
@@ -226,16 +262,33 @@ export function createProject() {
 
     segments.length = 0;
     for (const item of data.segments || []) {
-      if (!item || !sourceById(item.sourceId)) continue;
+      if (!item) continue;
+      const kind = item.type === 'freeze' || item.type === 'color' ? item.type : 'clip';
+      if (kind === 'clip' && !sourceById(item.sourceId)) continue;
+      if (kind === 'freeze' && !sourceById(item.sourceId)) continue;
       segments.push({
         id: item.id || makeId('seg'),
+        type: kind,
         sourceId: item.sourceId,
         inPoint: Number(item.inPoint) || 0,
         outPoint: Number(item.outPoint) || 0,
+        at: Number(item.at) || 0,
+        duration: item.duration === undefined ? undefined : Number(item.duration),
+        color: item.color || '#000000',
+        speed: item.speed === undefined ? 1 : Number(item.speed),
         volume: item.volume === undefined ? 1 : Number(item.volume),
         muted: !!item.muted,
+        fit: item.fit || null,
+        fadeIn: Number(item.fadeIn) || 0,
+        fadeOut: Number(item.fadeOut) || 0,
+        transform: item.transform ? { ...defaultTransform(), ...item.transform } : defaultTransform(),
       });
       noteId(segments[segments.length - 1].id);
+    }
+
+    if (data.canvas) {
+      if (data.canvas.aspect) canvas.aspect = data.canvas.aspect;
+      if (data.canvas.background) canvas.background = data.canvas.background;
     }
 
     overlays.length = 0;
@@ -293,11 +346,17 @@ export function createProject() {
     pushHistory();
     const segment = {
       id: makeId('seg'),
+      type: 'clip',
       sourceId,
       inPoint: 0,
       outPoint: source.duration,
+      speed: 1,
       volume: 1,
       muted: false,
+      fit: null,
+      fadeIn: 0,
+      fadeOut: 0,
+      transform: defaultTransform(),
     };
     segments.push(segment);
     return segment;
@@ -316,15 +375,18 @@ export function createProject() {
     if (length - cut < MIN_SEGMENT - EPS) return false;
 
     pushHistory();
-    const right = {
-      id: makeId('seg'),
-      sourceId: segment.sourceId,
-      inPoint: segment.inPoint + cut,
-      outPoint: segment.outPoint,
-      volume: segment.volume === undefined ? 1 : segment.volume,
-      muted: !!segment.muted,
-    };
-    segment.outPoint = segment.inPoint + cut;
+    const right = { ...segment, id: makeId('seg'), transform: { ...(segment.transform || defaultTransform()) } };
+
+    if (segment.type === 'freeze' || segment.type === 'color') {
+      right.duration = length - cut;
+      segment.duration = cut;
+    } else {
+      // "cut" is timeline seconds; the source moves by cut x speed.
+      const sourceCut = cut * speedOf(segment);
+      right.inPoint = segment.inPoint + sourceCut;
+      right.outPoint = segment.outPoint;
+      segment.outPoint = segment.inPoint + sourceCut;
+    }
     segments.splice(index + 1, 0, right);
     return true;
   }
@@ -335,7 +397,16 @@ export function createProject() {
     if (index < 0) return false;
     const segment = segments[index];
     const cut = timelineTime - startOf(index);
-    const newIn = segment.inPoint + cut;
+    if (segment.type === 'freeze' || segment.type === 'color') {
+      const length = durationOf(segment);
+      if (!Number.isFinite(cut)) return false;
+      if (cut <= EPS) return false;
+      if (length - cut < MIN_SEGMENT - EPS) return false;
+      pushHistory();
+      segment.duration = length - cut;
+      return true;
+    }
+    const newIn = segment.inPoint + cut * speedOf(segment);
 
     if (!Number.isFinite(cut)) return false;
     if (newIn <= segment.inPoint + EPS) return false;               // nothing to cut
@@ -352,7 +423,16 @@ export function createProject() {
     if (index < 0) return false;
     const segment = segments[index];
     const cut = timelineTime - startOf(index);
-    const newOut = segment.inPoint + cut;
+    if (segment.type === 'freeze' || segment.type === 'color') {
+      const length = durationOf(segment);
+      if (!Number.isFinite(cut)) return false;
+      if (cut >= length - EPS) return false;
+      if (cut < MIN_SEGMENT - EPS) return false;
+      pushHistory();
+      segment.duration = cut;
+      return true;
+    }
+    const newOut = segment.inPoint + cut * speedOf(segment);
 
     if (!Number.isFinite(cut)) return false;
     if (newOut >= segment.outPoint - EPS) return false;             // nothing to cut
@@ -852,6 +932,80 @@ export function createProject() {
     return history.canRedo();
   }
 
+  // --- still items and canvas ------------------------------------------
+
+  // A still frame held for a while, taken from a video source.
+  function addFreeze(sourceId, sourceTime, duration) {
+    const source = sourceById(sourceId);
+    if (!source) return false;
+    const length = clamp(Number(duration) || 1, MIN_SEGMENT, 10);
+    const at = clamp(Number(sourceTime) || 0, 0, Math.max(0, source.duration - 0.01));
+    pushHistory();
+    segments.push({
+      id: makeId('seg'),
+      type: 'freeze',
+      sourceId,
+      at,
+      duration: length,
+      speed: 1,
+      volume: 1,
+      muted: true,
+      fit: 'fill',
+      fadeIn: 0,
+      fadeOut: 0,
+      transform: defaultTransform(),
+    });
+    return true;
+  }
+
+  // A solid colour card, for titles.
+  function addColorItem(color, duration) {
+    const length = clamp(Number(duration) || 1, MIN_SEGMENT, 30);
+    pushHistory();
+    segments.push({
+      id: makeId('seg'),
+      type: 'color',
+      color: typeof color === 'string' ? color : '#000000',
+      duration: length,
+      speed: 1,
+      volume: 1,
+      muted: true,
+      fit: 'fill',
+      fadeIn: 0,
+      fadeOut: 0,
+      transform: defaultTransform(),
+    });
+    return true;
+  }
+
+  function setCanvas(next) {
+    if (!next) return false;
+    pushHistory();
+    if (next.aspect) canvas.aspect = next.aspect;
+    if (next.background) canvas.background = next.background;
+    return true;
+  }
+
+  function getCanvas() {
+    return { ...canvas };
+  }
+
+  // Changes any fields of one item that a script asked for.
+  function updateSegment(segmentId, changes) {
+    const index = indexOfSegment(segmentId);
+    if (index < 0) return false;
+    const segment = segments[index];
+    pushHistory();
+    for (const [key, value] of Object.entries(changes || {})) {
+      if (key === 'transform' && value && typeof value === 'object') {
+        segment.transform = { ...(segment.transform || defaultTransform()), ...value };
+      } else if (['speed', 'fit', 'fadeIn', 'fadeOut', 'volume', 'muted', 'inPoint', 'outPoint', 'color'].includes(key)) {
+        segment[key] = value;
+      }
+    }
+    return true;
+  }
+
   // --- time ------------------------------------------------------------
 
   function totalDuration() {
@@ -887,7 +1041,9 @@ export function createProject() {
   function timelineTimeOf(segmentId, sourceTime) {
     const index = indexOfSegment(segmentId);
     if (index < 0) return null;
-    return startOf(index) + (sourceTime - segments[index].inPoint);
+    const segment = segments[index];
+    if (segment.type === 'freeze' || segment.type === 'color') return startOf(index);
+    return startOf(index) + (sourceTime - segment.inPoint) / speedOf(segment);
   }
 
   // --- whole project ---------------------------------------------------
@@ -919,7 +1075,13 @@ export function createProject() {
     setTrimEnd,
     deleteSegment,
     moveSegment,
-    getSegments: () => segments.map((s) => ({ ...s })),
+    getSegments: () => segments.map((s) => ({ ...s, transform: s.transform ? { ...s.transform } : undefined })),
+    addFreeze,
+    addColorItem,
+    updateSegment,
+    setCanvas,
+    getCanvas,
+    durationOf,
     // overlays
     addOverlay,
     updateOverlay,

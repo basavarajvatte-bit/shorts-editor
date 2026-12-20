@@ -4,6 +4,7 @@
 // user can copy it back to Claude.
 
 import { SCHEMA, LIMITS, FORMAT, SCHEMA_VERSION, isLive } from './schema.js';
+import { EASING_NAMES } from './easing.js';
 
 const NOT_YET = 'This feature is not available in this version of the app yet.';
 
@@ -148,11 +149,63 @@ function walk(node, value, path, out, ctx) {
 
   if (node.type === 'number') {
     if (value && typeof value === 'object' && !Array.isArray(value) && Array.isArray(value.keys)) {
-      if (node.keyframes === 'planned') {
-        out.errors.push(msg('error', 'not-available', 'Moving values over time is not available in this version yet.', 'Use one fixed number for now.', path, short(value)));
+      if (node.keyframes === 'planned' || !node.keyframes) {
+        out.errors.push(msg('error', 'not-available', 'Moving this value over time is not available in this version yet.', 'Use one fixed number for now.', path, short(value)));
         return undefined;
       }
-      return value;
+      const keys = value.keys;
+      if (!keys.length) {
+        out.errors.push(msg('error', 'empty-keys', 'A movement needs at least one key.', '', path + '.keys', 0));
+        return undefined;
+      }
+      if (keys.length > LIMITS.keyframes) {
+        out.errors.push(msg('error', 'too-many', 'A movement can have at most ' + LIMITS.keyframes + ' keys. You wrote ' + keys.length + '.', '', path + '.keys', keys.length));
+        return undefined;
+      }
+      const cleaned = [];
+      let previous = -1;
+      let unsorted = false;
+      keys.forEach((key, index) => {
+        const keyPath = path + '.keys[' + index + ']';
+        if (!key || typeof key !== 'object') {
+          out.errors.push(msg('error', 'type', 'Each key needs a "t" and a "v".', '', keyPath, short(key)));
+          return;
+        }
+        const seconds = key.t === 'end' ? 'end' : (typeof key.t === 'string' && key.t.endsWith('%')
+          ? key.t
+          : parseTime(key.t));
+        if (seconds === null) {
+          out.errors.push(msg('error', 'not-a-time', 'The key time should be seconds, "50%" or "end".', '', keyPath + '.t', short(key.t)));
+          return;
+        }
+        if (typeof key.v !== 'number' || !Number.isFinite(key.v)) {
+          out.errors.push(msg('error', 'not-a-number', 'The key value must be a number.', '', keyPath + '.v', short(key.v)));
+          return;
+        }
+        let v = key.v;
+        const min = node.min === undefined ? -Infinity : node.min;
+        const max = node.max === undefined ? Infinity : node.max;
+        if (v < min || v > max) {
+          const fixed = Math.min(max, Math.max(min, v));
+          out.warnings.push(msg('warning', 'clamped', 'This number must be between ' + min + ' and ' + max + '. You wrote ' + v + ', I used ' + fixed + '.', '', keyPath + '.v', v));
+          v = fixed;
+        }
+        const ease = key.ease === undefined ? 'linear' : key.ease;
+        if (!EASING_NAMES.includes(ease)) {
+          const guess = closest(String(ease), EASING_NAMES);
+          out.errors.push(msg('error', 'not-an-option', guess ? '"' + ease + '" is not one of the choices. Did you mean "' + guess + '"?' : '"' + ease + '" is not a choice.', '', keyPath + '.ease', short(ease)));
+          return;
+        }
+        const numeric = typeof seconds === 'number' ? seconds : 0;
+        if (numeric < previous) unsorted = true;
+        previous = numeric;
+        cleaned.push({ t: seconds, v, ease });
+      });
+      if (unsorted) {
+        out.warnings.push(msg('warning', 'sorted', 'The keys were not in time order. I sorted them for you.', '', path + '.keys', ''));
+        cleaned.sort((a, b) => (typeof a.t === 'number' ? a.t : 0) - (typeof b.t === 'number' ? b.t : 0));
+      }
+      return { keys: cleaned };
     }
     let number = value;
     if (typeof number === 'string' && number.trim() !== '' && Number.isFinite(Number(number))) {
@@ -269,7 +322,36 @@ function checkTimeline(normalized, ctx, out) {
 
   items.forEach((item, index) => {
     const path = 'timeline[' + index + ']';
-    if ((item.type || 'clip') !== 'clip') return; // other kinds are refused earlier
+    const kind = item.type || 'clip';
+
+    if (kind === 'color') {
+      item.duration = item.duration === undefined ? 1 : item.duration;
+      if (item.duration < 0.2) {
+        out.errors.push(msg('error', 'too-short', 'A colour card must last at least 0.2 seconds.', '', path + '.duration', item.duration));
+      }
+      item.start = 0;
+      return;
+    }
+
+    if (kind === 'freeze') {
+      const source = videos.find((entry) => entry.label === item.source);
+      if (!source) {
+        out.errors.push(msg('error', 'unknown-source',
+          videos.length ? String(item.source) + ' does not exist. You have ' + videos.map((entry) => entry.label).join(', ') + '.' : 'There are no video files yet.',
+          'Use a label from the project info.', path + '.source', short(item.source)));
+        return;
+      }
+      item.duration = item.duration === undefined ? 1 : item.duration;
+      if (item.duration < 0.2 || item.duration > 10) {
+        out.errors.push(msg('error', 'out-of-range', 'A freeze must last between 0.2 and 10 seconds.', '', path + '.duration', item.duration));
+      }
+      const at = item.at === undefined ? 0 : item.at;
+      if (source.duration > 0 && at > source.duration) {
+        out.warnings.push(msg('warning', 'clamped', 'The freeze point is past the end of ' + source.label + '. I used the last frame.', '', path + '.at', at));
+        item.at = Math.max(0, source.duration - 0.05);
+      }
+      return;
+    }
 
     const label = item.source;
     const source = videos.find((entry) => entry.label === label);
@@ -300,14 +382,17 @@ function checkTimeline(normalized, ctx, out) {
         return;
       }
     }
-    if (end - start < 0.2) {
-      out.errors.push(msg('error', 'too-short', 'A clip must be at least 0.2 seconds long.', '', path, short(end - start)));
+    const speed = item.speed === undefined ? 1 : item.speed;
+    const onTimeline = (end - start) / speed;
+    if (onTimeline < 0.2) {
+      out.errors.push(msg('error', 'too-short', 'A clip must be at least 0.2 seconds long on the timeline. At speed ' + speed + ' this one is ' + onTimeline.toFixed(2) + ' s.', 'Make the clip longer or the speed closer to 1.', path, short(onTimeline)));
       return;
     }
 
     item.in = start;
     item.out = end;
-    item.duration = Math.round((end - start) * 1000) / 1000;
+    item.speed = speed;
+    item.duration = Math.round(onTimeline * 1000) / 1000;
   });
 
   if (!items.length && normalized.mode !== 'update') {

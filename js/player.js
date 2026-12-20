@@ -3,6 +3,8 @@
 
 import { drawOverlay, drawOverlays, drawSelection } from './overlayRenderer.js';
 import { musicGainAt, musicPositionAt, originalGain } from './audioMix.js';
+import { evaluateFrame } from './ai/evaluate.js';
+import { renderFrame } from './ai/render.js';
 
 const FIT = 'fit';
 const FILL = 'fill';
@@ -38,40 +40,38 @@ export function createPlayer(canvas, project, handlers = {}) {
   let loopId = 0;
   let frameHandle = null;
   let rafHandle = null;
+  // Colour cards and still frames have no moving video, so they need a clock.
+  let virtual = null;
 
   // --- drawing ---------------------------------------------------------
 
-  // Puts the current video frame on the offscreen canvas (fit or fill).
-  function drawVideoFrame(target) {
-    const video = activeVideo;
-    const vw = video.videoWidth;
-    const vh = video.videoHeight;
+  // The evaluated frame for a timeline time, and the video to draw with it.
+  function frameAt(time) {
+    const frame = evaluateFrame(project, time);
+    let video = null;
+    if (frame.item && frame.item.type !== 'color') {
+      video = videos.get(frame.item.sourceId) || null;
+    }
+    return { frame, video };
+  }
 
-    target.fillStyle = '#000';
-    target.fillRect(0, 0, canvas.width, canvas.height);
-    if (!vw || !vh) return;
+  // Puts the current frame on the offscreen canvas, through the one renderer.
+  function drawVideoFrame(target, time) {
+    const at = time === undefined ? currentTime() : time;
+    const { frame, video } = frameAt(at);
 
-    // Fit = whole frame with black bars. Fill = cover the canvas, centre crop.
-    const scale = mode === FIT
-      ? Math.min(canvas.width / vw, canvas.height / vh)
-      : Math.max(canvas.width / vw, canvas.height / vh);
+    // A script can set the fit per item; otherwise the Fit button decides.
+    if (frame.item && !frame.item.fit) frame.item.fit = mode === FIT ? 'fit' : 'fill';
 
-    const dw = vw * scale;
-    const dh = vh * scale;
-    target.drawImage(video, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+    renderFrame(target, frame, canvas.width, canvas.height, video);
   }
 
   function draw() {
-    const video = activeVideo;
-    const ready = !!video && video.readyState >= 2 && video.videoWidth && video.videoHeight;
+    // The evaluated frame is drawn every time, so a colour card or a still
+    // frame needs no video at all.
+    drawVideoFrame(frameCtx);
+    hasFrame = true;
 
-    if (ready) {
-      drawVideoFrame(frameCtx);
-      hasFrame = true;
-    }
-
-    // While a new frame is being prepared the last one stays on screen, so the
-    // preview does not flash black at every segment change.
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (hasFrame) ctx.drawImage(frameCanvas, 0, 0);
@@ -124,28 +124,13 @@ export function createPlayer(canvas, project, handlers = {}) {
     const w = sink.width;
     const h = sink.height;
 
-    sctx.fillStyle = '#000';
-    sctx.fillRect(0, 0, w, h);
-
-    const video = activeVideo;
-    if (video && video.readyState >= 2 && video.videoWidth && video.videoHeight) {
-      const vw = video.videoWidth;
-      const vh = video.videoHeight;
-      const scale = mode === FIT
-        ? Math.min(w / vw, h / vh)
-        : Math.max(w / vw, h / vh);
-      const dw = vw * scale;
-      const dh = vh * scale;
-      sctx.drawImage(video, (w - dw) / 2, (h - dh) / 2, dw, dh);
-    } else if (hasFrame) {
-      // Keep the last picture instead of a black frame.
-      sctx.drawImage(frameCanvas, 0, 0, w, h);
-    }
+    const time = currentTime();
+    const { frame, video } = frameAt(time);
+    renderFrame(sctx, frame, w, h, video);
 
     // Text is laid out for 1080x1920 and scaled, so it keeps its size ratio.
     sctx.save();
     sctx.scale(w / 1080, h / 1920);
-    const time = currentTime();
     const caption = captionOverlay(time);
     if (caption) drawOverlay(sctx, caption, 1080, 1920);
     drawOverlays(sctx, project.getOverlays(), time, 1080, 1920);
@@ -398,11 +383,28 @@ export function createPlayer(canvas, project, handlers = {}) {
   }
 
   // Current playhead position on the whole timeline, in seconds.
+  function speedOfSegment(segment) {
+    const speed = Number(segment && segment.speed);
+    return Number.isFinite(speed) && speed > 0 ? speed : 1;
+  }
+
+  function isTimed(segment) {
+    return !!segment && (segment.type === 'freeze' || segment.type === 'color');
+  }
+
   function currentTime() {
     const segments = project.getSegments();
     const index = segmentIndexOf(activeSegmentId);
     if (index < 0) return 0;
     const segment = segments[index];
+
+    if (isTimed(segment)) {
+      const start = project.timelineTimeOf(segment.id, 0) || 0;
+      const length = project.durationOf(segment);
+      if (!virtual) return start;
+      const elapsed = (performance.now() - virtual.startMs) / 1000;
+      return Math.min(start + elapsed, start + length);
+    }
 
     let sourceTime = segment.inPoint;
     if (activeVideo) {
@@ -424,6 +426,31 @@ export function createPlayer(canvas, project, handlers = {}) {
     const segment = segments[index];
     if (!segment) return false;
 
+    if (isTimed(segment)) {
+      if (activeVideo && !activeVideo.paused) activeVideo.pause();
+      activeVideo = null;
+      activeSourceId = segment.sourceId || null;
+      activeSegmentId = segment.id;
+      virtual = autoplay ? { startMs: performance.now() } : null;
+      if (segment.type === 'freeze' && segment.sourceId) {
+        // Show the still frame the card was made from.
+        const stillVideo = videos.get(segment.sourceId);
+        if (stillVideo) {
+          activeVideo = stillVideo;
+          stillVideo.playbackRate = 1;
+          try {
+            stillVideo.currentTime = Number(segment.at) || 0;
+          } catch (err) { /* the frame stays where it was */ }
+        }
+      }
+      if (autoplay) startLoop();
+      else {
+        cancelLoop();
+        drawSoon();
+      }
+      return true;
+    }
+
     const video = videos.get(segment.sourceId);
     if (!video) return false;
 
@@ -437,7 +464,9 @@ export function createPlayer(canvas, project, handlers = {}) {
     activeSegmentId = segment.id;
     applySegmentGain(segment);
 
-    const target = Math.min(Math.max(segment.inPoint + offset, segment.inPoint), segment.outPoint);
+    virtual = null;
+    video.playbackRate = speedOfSegment(segment);
+    const target = Math.min(Math.max(segment.inPoint + offset * speedOfSegment(segment), segment.inPoint), segment.outPoint);
     seekVideo(video, target, autoplay);
 
     if (autoplay) startLoop();
@@ -499,6 +528,7 @@ export function createPlayer(canvas, project, handlers = {}) {
   }
 
   function stopAtEnd() {
+    virtual = null;
     playing = false;
     cancelLoop();
     if (activeVideo && !activeVideo.paused) activeVideo.pause();
@@ -516,6 +546,13 @@ export function createPlayer(canvas, project, handlers = {}) {
       return;
     }
     const segment = segments[index];
+
+    if (isTimed(segment)) {
+      const start = project.timelineTimeOf(segment.id, 0) || 0;
+      if (currentTime() >= start + project.durationOf(segment) - 0.02) advance();
+      return;
+    }
+
     const video = activeVideo;
     if (!video) return;
     if (video.ended || video.currentTime >= segment.outPoint - END_TOLERANCE) {
@@ -537,7 +574,10 @@ export function createPlayer(canvas, project, handlers = {}) {
       if (handlers.onFrame) handlers.onFrame(currentTime(), true);
 
       const video = activeVideo;
-      if (!video) return;
+      if (!video || isTimed(project.getSegments()[segmentIndexOf(activeSegmentId)])) {
+        rafHandle = requestAnimationFrame(step);
+        return;
+      }
       if (typeof video.requestVideoFrameCallback === 'function') {
         frameHandle = video.requestVideoFrameCallback(step);
       } else {
