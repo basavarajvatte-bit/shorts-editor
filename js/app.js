@@ -9,6 +9,20 @@ import { createExporter, makeFileName, formatBytes, formatDurationText, formatLa
 import { buildTimelineSamples, decodeSourceToMono, SAMPLE_RATE } from './timelineAudio.js';
 import { buildCues, chunksToWords } from './captionBuilder.js';
 import { showDialog } from './dialog.js';
+import {
+  serialiseProject,
+  deserialiseProject,
+  isEmptyProject,
+  saveProjectData,
+  loadProjectData,
+  saveFileBlob,
+  loadFileBlob,
+  savedFileKeys,
+  deleteSavedProject,
+  storageStatus,
+  requestPersistentStorage,
+  isQuotaError,
+} from './storage.js';
 import { runDeviceCheck } from './deviceCheck.js';
 
 const $ = (id) => document.getElementById(id);
@@ -85,6 +99,9 @@ const presetHighlight = $('presetHighlight');
 const removeCaptionsBtn = $('removeCaptionsBtn');
 const captionTinyNote = $('captionTinyNote');
 
+const storageLine = $('storageLine');
+const deleteSavedBtn = $('deleteSavedBtn');
+
 const audioBtn = $('audioBtn');
 const audioPanel = $('audioPanel');
 const originalVolInput = $('originalVolInput');
@@ -145,6 +162,12 @@ let generating = false;     // Whisper is running
 let captionWorker = null;
 let renderedCueIds = '';
 const musicUrls = new Set(); // every music file URL this session, revoked on Clear all
+const savedFileIds = new Set(); // files already in IndexedDB (never saved twice)
+let musicFile = null;           // the chosen song, kept so it can be saved
+let savedBytes = 0;             // bytes this project uses in IndexedDB
+let saveTimer = null;
+let storageReady = false;       // false until the startup restore has finished
+let persistAsked = false;
 
 const player = createPlayer(canvas, project, {
   onFrame: (t) => showTime(t),
@@ -372,6 +395,7 @@ function refreshAll() {
   emptyHint.hidden = segments.length > 0;
   timeLabel.textContent = formatTime(playheadT) + ' / ' + formatTime(total);
   seek.value = total > 0 ? String(Math.round((playheadT / total) * 1000)) : '0';
+  scheduleSave();
 }
 
 // After any edit: keep the playhead valid and put the preview on it.
@@ -792,6 +816,13 @@ clearBtn.addEventListener('click', async () => {
   musicUrls.clear();
   project.clearAll();
 
+  // The saved copy goes too: there is nothing left to continue.
+  musicFile = null;
+  savedFileIds.clear();
+  savedBytes = 0;
+  clearTimeout(saveTimer);
+  deleteSavedProject().then(updateStorageLine);
+
   selectedId = null;
   selectedOverlayId = null;
   playheadT = 0;
@@ -949,6 +980,7 @@ musicFileInput.addEventListener('change', async () => {
   audioError.hidden = true;
   try {
     const loaded = await loadMusicFile(file);
+    musicFile = file;
     musicUrls.add(loaded.url);
     const added = project.setMusic({ name: loaded.name, url: loaded.url, duration: loaded.duration });
     if (!added) {
@@ -1280,6 +1312,7 @@ async function generateCaptions() {
 
         project.setCaptions(cues, project.currentSignature());
         renderedCueIds = '';
+        scheduleSave();
         stopCaptionWorker();
         setCaptionProgress(100, 'Done.');
         captionProgress.hidden = true;
@@ -1508,6 +1541,7 @@ function showExportResult(result) {
 
   showExportSection('done');
   exportPanel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  scheduleSave();
 }
 
 exportBtn.addEventListener('click', () => {
@@ -1604,7 +1638,219 @@ seek.addEventListener('input', () => {
 refreshAll();
 showTime(0, true);
 updatePlayButton();
+updateStorageLine();
 runDeviceCheck(deviceList);
+
+// Bring back the project saved on this phone, if there is one.
+restoreSavedProject();
+
+
+// --- autosave and restore ----------------------------------------------
+
+function updateStorageLine() {
+  if (!storageLine) return;
+  if (!savedBytes && !savedFileIds.size) {
+    storageLine.textContent = 'Nothing saved yet. Your work is saved here about a second after each change.';
+    return;
+  }
+  const mb = savedBytes / (1024 * 1024);
+  const size = mb >= 0.1 ? mb.toFixed(1) + ' MB' : Math.max(1, Math.round(savedBytes / 1024)) + ' KB';
+  storageLine.textContent = 'Saved on this phone: ' + size;
+}
+
+// Save one clip or song, but only if it fits with 20% of the free space left.
+async function saveOneFile(key, blob, name, type) {
+  const status = await storageStatus();
+  if (status.free > 0 && blob.size > status.free * 0.8) {
+    showToast('This video is too big to save. Your edits are saved, but you will need to add the video again.');
+    return false;
+  }
+  try {
+    await saveFileBlob(key, blob, name, type);
+    savedBytes += blob.size;
+    return true;
+  } catch (err) {
+    if (isQuotaError(err)) showToast('Phone storage is full. The project could not be saved.');
+    return false;
+  }
+}
+
+// Called about a second after each change.
+async function saveNow() {
+  if (!storageReady || exporting || generating) return;
+
+  try {
+    if (!persistAsked) {
+      persistAsked = true;
+      requestPersistentStorage();
+    }
+
+    // 1. Files that are not saved yet. Each one is stored once, by its id.
+    for (const source of project.getSources()) {
+      if (!source.file || savedFileIds.has(source.id)) continue;
+      const done = await saveOneFile(source.id, source.file, source.file.name, source.file.type);
+      if (done) savedFileIds.add(source.id);
+    }
+
+    const audio = project.getAudio();
+    if (audio.music && musicFile && !savedFileIds.has(audio.music.id)) {
+      const done = await saveOneFile(audio.music.id, musicFile, musicFile.name, musicFile.type);
+      if (done) savedFileIds.add(audio.music.id);
+    }
+
+    // 2. The project itself: small, saved every time.
+    const data = serialiseProject({
+      sources: project.getSources(),
+      segments: project.getSegments(),
+      overlays: project.getOverlays(),
+      captions: project.getCaptions(),
+      audio,
+      storedFiles: [...savedFileIds],
+      savedAt: Date.now(),
+    });
+
+    // An empty project is not worth keeping: remove the saved copy instead.
+    if (isEmptyProject(data)) {
+      await deleteSavedProject();
+      savedFileIds.clear();
+      savedBytes = 0;
+      updateStorageLine();
+      return;
+    }
+
+    await saveProjectData(data);
+    updateStorageLine();
+  } catch (err) {
+    if (isQuotaError(err)) showToast('Phone storage is full. The project could not be saved.');
+  }
+}
+
+function scheduleSave() {
+  if (!storageReady) return;
+  if (exporting || generating) return; // never while exporting or listening
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { saveNow(); }, 1000);
+}
+
+// Rebuild everything from the saved data, with fresh object URLs.
+async function restoreSavedProject() {
+  let raw = null;
+  try {
+    raw = await loadProjectData();
+  } catch (err) {
+    raw = null;
+  }
+
+  const data = deserialiseProject(raw);
+  if (!data || isEmptyProject(data)) {
+    storageReady = true;
+    updateStorageLine();
+    return;
+  }
+
+  const keep = await showDialog({
+    title: 'Continue your last project?',
+    message: 'A project saved on this phone was found. Continue where you left off, or start new?',
+    confirmLabel: 'Continue',
+    cancelLabel: 'Start new',
+  });
+
+  if (!keep) {
+    await deleteSavedProject();
+    savedFileIds.clear();
+    savedBytes = 0;
+    storageReady = true;
+    updateStorageLine();
+    return;
+  }
+
+  const restored = {
+    sources: [],
+    segments: data.segments,
+    overlays: data.overlays,
+    captions: data.captions,
+    audio: data.audio,
+  };
+
+  let missing = 0;
+
+  // Clips: make a fresh object URL from the saved blob.
+  for (const source of data.sources) {
+    if (!source.hasFile) {
+      missing++;
+      continue;
+    }
+    const record = await loadFileBlob(source.id);
+    if (!record || !record.blob) {
+      missing++;
+      continue;
+    }
+    const file = new File([record.blob], record.name || source.name, { type: record.type || source.type });
+    try {
+      const prepared = await player.prepareSource(file);
+      const entry = {
+        id: source.id,
+        file,
+        url: prepared.url,
+        duration: prepared.duration,
+        width: prepared.width,
+        height: prepared.height,
+      };
+      player.register(entry, prepared.video);
+      restored.sources.push(entry);
+      savedFileIds.add(source.id);
+      savedBytes += record.blob.size;
+    } catch (err) {
+      missing++;
+    }
+  }
+
+  // Music, if it was saved.
+  if (data.audio && data.audio.music && data.audio.music.hasFile) {
+    const record = await loadFileBlob(data.audio.music.id);
+    if (record && record.blob) {
+      musicFile = new File([record.blob], record.name || data.audio.music.name, { type: record.type || 'audio/*' });
+      const url = URL.createObjectURL(musicFile);
+      musicUrls.add(url);
+      restored.audio = { ...data.audio, music: { ...data.audio.music, url } };
+      savedFileIds.add(data.audio.music.id);
+      savedBytes += record.blob.size;
+    } else {
+      restored.audio = { ...data.audio, music: null };
+    }
+  }
+
+  project.restoreProject(restored);
+
+  selectedId = null;
+  selectedOverlayId = null;
+  playheadT = 0;
+  canvas.classList.remove('can-drag');
+  storageReady = true;
+  refreshAll();
+  showTime(0, true);
+  player.seek(0);
+
+  if (missing) {
+    showToast(missing + ' clip could not be restored. Add it again.');
+  }
+}
+
+deleteSavedBtn.addEventListener('click', async () => {
+  const ok = await showDialog({
+    title: 'Delete saved project?',
+    message: 'The saved copy on this phone will be removed. Your current work stays open on screen.',
+    confirmLabel: 'Delete',
+    danger: true,
+  });
+  if (!ok) return;
+
+  await deleteSavedProject();
+  savedFileIds.clear();
+  savedBytes = 0;
+  updateStorageLine();
+  showToast('Saved project deleted.');
+});
 
 // --- offline banner ----------------------------------------------------
 

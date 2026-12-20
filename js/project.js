@@ -17,6 +17,17 @@ const MAX_HISTORY = 50;           // undo/redo steps kept
 const MAX_TEXT = 300;             // characters in one overlay
 const EPS = 0.0005;               // float safety for time comparisons
 
+const DEFAULT_CAPTION_STYLE = {
+  family: 'sans-serif',
+  size: 80,
+  color: '#ffffff',
+  bold: true,
+  italic: false,
+  outline: true,
+  box: false,
+  y: 0.78,
+};
+
 let idCounter = 1;
 function makeId(prefix) {
   return prefix + '-' + (idCounter++);
@@ -46,16 +57,7 @@ export function createProject() {
   // Captions: timed cues plus one style for all of them.
   const captions = {
     cues: [],   // { id, start, end, text }
-    style: {
-      family: 'sans-serif',
-      size: 80,
-      color: '#ffffff',
-      bold: true,
-      italic: false,
-      outline: true,
-      box: false,
-      y: 0.78,
-    },
+    style: { ...DEFAULT_CAPTION_STYLE },
     signature: '', // which timeline these captions were made for
   };
 
@@ -138,6 +140,70 @@ export function createProject() {
       captions.style = { ...snapshot.captions.style };
       captions.signature = snapshot.captions.signature;
     }
+  }
+
+  // Keep the id counter ahead of anything we restore, so new ids never clash.
+  function noteId(id) {
+    const number = parseInt(String(id || '').split('-')[1], 10);
+    if (Number.isFinite(number) && number >= idCounter) idCounter = number + 1;
+  }
+
+  // Replace everything with saved data. Undo history starts empty afterwards.
+  // Segments that point at a source we did not get back are dropped.
+  function restoreProject(data) {
+    if (!data) return false;
+
+    sources.length = 0;
+    for (const source of data.sources || []) {
+      if (!source || !source.id) continue;
+      sources.push({
+        id: source.id,
+        file: source.file || null,
+        url: source.url || '',
+        duration: Number(source.duration) || 0,
+        width: Number(source.width) || 0,
+        height: Number(source.height) || 0,
+      });
+      noteId(source.id);
+    }
+
+    segments.length = 0;
+    for (const segment of data.segments || []) {
+      if (!segment || !segment.id || !sourceById(segment.sourceId)) continue;
+      segments.push({
+        id: segment.id,
+        sourceId: segment.sourceId,
+        inPoint: Number(segment.inPoint) || 0,
+        outPoint: Number(segment.outPoint) || 0,
+      });
+      noteId(segment.id);
+    }
+
+    overlays.length = 0;
+    for (const overlay of data.overlays || []) {
+      if (!overlay || !overlay.id) continue;
+      overlays.push(copyOverlay(overlay));
+      noteId(overlay.id);
+    }
+
+    const captionsIn = data.captions || {};
+    captions.cues = (captionsIn.cues || []).filter((c) => c && c.id).map((c) => ({ ...c }));
+    for (const cue of captions.cues) noteId(cue.id);
+    captions.style = { ...DEFAULT_CAPTION_STYLE, ...(captionsIn.style || {}) };
+    captions.signature = captionsIn.signature || '';
+
+    const audioIn = data.audio || {};
+    audio.originalVolume = Number.isFinite(Number(audioIn.originalVolume))
+      ? clamp(Number(audioIn.originalVolume), 0, 1)
+      : 1;
+    audio.originalMuted = !!audioIn.originalMuted;
+    audio.music = audioIn.music && audioIn.music.id ? { ...audioIn.music } : null;
+    if (audio.music) noteId(audio.music.id);
+
+    history.clear();
+    grouping = false;
+    groupSnapshotTaken = false;
+    return true;
   }
 
   // --- sources ---------------------------------------------------------
@@ -666,16 +732,7 @@ export function createProject() {
     audio.music = null;
     captions.cues = [];
     captions.signature = '';
-    captions.style = {
-      family: 'sans-serif',
-      size: 80,
-      color: '#ffffff',
-      bold: true,
-      italic: false,
-      outline: true,
-      box: false,
-      y: 0.78,
-    };
+    captions.style = { ...DEFAULT_CAPTION_STYLE };
     grouping = false;
     groupSnapshotTaken = false;
   }
@@ -729,5 +786,6 @@ export function createProject() {
     timelineTimeOf,
     // whole project
     clearAll,
+    restoreProject,
   };
 }

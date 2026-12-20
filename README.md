@@ -33,6 +33,7 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 - `js/captionBuilder.js` — recognised words into short cues (pure)
 - `js/captionWorker.js` — Whisper in a worker, using the vendored library
 - `js/history.js` — the undo/redo stack (pure)
+- `js/storage.js` — autosave to IndexedDB, restore, storage size
 - `js/dialog.js` — the in-app confirm dialog
 - `js/deviceCheck.js` — capability check
 - `tests/project.test.mjs` — tests for `js/project.js`
@@ -42,6 +43,7 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 - `tests/captionBuilder.test.mjs` — tests for the cue rules
 - `tests/timelineAudio.test.mjs` — tests for the audio slicing
 - `tests/history.test.mjs` — tests for the undo/redo stack
+- `tests/storage.test.mjs` — tests for the saved-data format
 - `vendor/` — the one external library (transformers.js), see `vendor/README.md`
 - `manifest.json`, `sw.js`, `icons/` — installable app (PWA)
 
@@ -57,7 +59,27 @@ node tests/audioMix.test.mjs
 node tests/captionBuilder.test.mjs
 node tests/timelineAudio.test.mjs
 node tests/history.test.mjs
+node tests/storage.test.mjs
 ```
+
+## Privacy
+
+Everything stays on your phone. Your clips, music, text and captions are never
+uploaded anywhere: the editing, the recording and the export all happen inside
+the browser, and the autosave writes to the phone's own storage (IndexedDB).
+The only thing that leaves the phone is the Whisper speech model, which is
+downloaded once from huggingface.co when you first make captions, and nothing
+about your video is sent with it.
+
+## Autosave
+
+About one second after each change, the project is saved on the phone: the clip
+list, trims, text, captions and audio settings as small data, and each video or
+song file once as a Blob. When you open the app again it asks whether to
+continue where you left off. The "Saved on this phone" line shows how much room
+the project takes, and "Delete saved project" removes it. Clear all removes it
+too. Files are only saved when they fit with 20% of the free space left, so a
+very large video may need to be added again.
 
 ## How captions work
 
