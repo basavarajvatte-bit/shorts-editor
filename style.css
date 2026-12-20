@@ -91,8 +91,10 @@ body {
 
 .stage {
   position: relative;
-  /* 9:16 preview, at most 40vh tall so the panel still fits. */
-  width: min(100%, calc(40vh * 0.5625));
+  /* The shape comes from the project: --preview-ratio is set from app.js. */
+  aspect-ratio: var(--preview-ratio, 9 / 16);
+  width: min(100%, calc(40vh * var(--preview-ratio, 0.5625)));
+  margin: 0 auto;
   border-radius: 14px;
   overflow: hidden;
   background: #000;
@@ -102,8 +104,8 @@ body {
 #preview {
   display: block;
   width: 100%;
-  height: auto;
-  aspect-ratio: 9 / 16;
+  height: 100%;
+  object-fit: contain;
   background: #000;
 }
 

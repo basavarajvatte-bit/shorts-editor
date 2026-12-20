@@ -589,8 +589,9 @@ export function summarise(normalized, ctx) {
   } else {
     const seconds = Math.round(total);
     lines.push('Will make ' + items.length + ' clip' + (items.length === 1 ? '' : 's') + ' (total ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ').');
-    const sources = [...new Set(items.map((item) => item.source))].join(', ');
-    if (sources) lines.push('Using ' + sources + '.');
+    // Colour cards have no source, so they must not leave an empty name.
+    const names = [...new Set(items.map((item) => item.source).filter((name) => typeof name === 'string' && name.trim()))];
+    if (names.length) lines.push('Using ' + names.join(', ') + '.');
   }
 
   const layers = normalized.layers || [];

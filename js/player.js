@@ -36,7 +36,7 @@ export function createPlayer(canvas, project, handlers = {}) {
   const frameCanvas = document.createElement('canvas');
   frameCanvas.width = canvas.width;
   frameCanvas.height = canvas.height;
-  const frameCtx = frameCanvas.getContext('2d');
+  let frameCtx = frameCanvas.getContext('2d');
   let loopId = 0;
   let frameHandle = null;
   let rafHandle = null;
@@ -66,6 +66,19 @@ export function createPlayer(canvas, project, handlers = {}) {
     renderFrame(target, frame, canvas.width, canvas.height, video);
   }
 
+  // Text is laid out for a 1080 wide canvas and scaled to the real one, so it
+  // looks the same in every shape.
+  function drawText(target, width, height, time) {
+    const scale = width / 1080;
+    target.save();
+    target.scale(scale, scale);
+    const logicalHeight = height / scale;
+    const caption = captionOverlay(time);
+    if (caption) drawOverlay(target, caption, 1080, logicalHeight);
+    drawOverlays(target, project.getOverlays(), time, 1080, logicalHeight);
+    target.restore();
+  }
+
   function draw() {
     // The evaluated frame is drawn every time, so a colour card or a still
     // frame needs no video at all.
@@ -78,10 +91,7 @@ export function createPlayer(canvas, project, handlers = {}) {
 
     // Captions first, then the text overlays on top of them.
     const time = currentTime();
-    const caption = captionOverlay(time);
-    if (caption) drawOverlay(ctx, caption, canvas.width, canvas.height);
-
-    drawOverlays(ctx, project.getOverlays(), time, canvas.width, canvas.height);
+    drawText(ctx, canvas.width, canvas.height, time);
 
     // The dashed box is drawn here only, never inside drawOverlays.
     if (selectedOverlayId) {
@@ -128,13 +138,7 @@ export function createPlayer(canvas, project, handlers = {}) {
     const { frame, video } = frameAt(time);
     renderFrame(sctx, frame, w, h, video);
 
-    // Text is laid out for 1080x1920 and scaled, so it keeps its size ratio.
-    sctx.save();
-    sctx.scale(w / 1080, h / 1920);
-    const caption = captionOverlay(time);
-    if (caption) drawOverlay(sctx, caption, 1080, 1920);
-    drawOverlays(sctx, project.getOverlays(), time, 1080, 1920);
-    sctx.restore();
+    drawText(sctx, w, h, time);
   }
 
   // Record at a steady rate even when the video frame has not changed.
@@ -361,6 +365,17 @@ export function createPlayer(canvas, project, handlers = {}) {
   }
 
   // Draw again once the browser has the frame ready (after a load or a seek).
+  // The preview canvas can change shape, so the offscreen canvas follows it.
+  function resize() {
+    if (frameCanvas.width !== canvas.width || frameCanvas.height !== canvas.height) {
+      frameCanvas.width = canvas.width;
+      frameCanvas.height = canvas.height;
+      frameCtx = frameCanvas.getContext('2d');
+      hasFrame = false;
+    }
+    drawSoon();
+  }
+
   function drawSoon() {
     requestAnimationFrame(draw);
     const video = activeVideo;
@@ -815,6 +830,7 @@ export function createPlayer(canvas, project, handlers = {}) {
     setMusicSource,
     applyAudioSettings,
     draw,
+    resize,
     refresh: draw,
   };
 }

@@ -223,7 +223,8 @@ const timeline = createTimeline({
   onSeek: (t) => seekTo(t),
   onSelect: (id) => {
     selectedId = id;
-    timeline.render(selectedId, selectedOverlayId);
+    applyCanvasShape();
+  timeline.render(selectedId, selectedOverlayId);
     updateButtons();
   },
   onSelectOverlay: (id) => selectOverlay(id),
@@ -463,6 +464,27 @@ function setAudioControlsDisabled(disabled) {
 }
 
 // Redraw everything that depends on the project.
+// The preview must be the same shape as the export, or what the user sees is
+// not what they get. The long side stays at 1920 so the phone stays fast.
+function applyCanvasShape() {
+  const aspect = project.getCanvas().aspect;
+  const size = canvasSize(aspect);
+  const [w, h] = aspect.split(':').map(Number);
+  const ratio = w / h;
+
+  const stage = canvas.parentElement;
+  if (stage) {
+    stage.style.setProperty('--preview-ratio', String(ratio));
+  }
+
+  if (canvas.width !== size.width || canvas.height !== size.height) {
+    canvas.width = size.width;
+    canvas.height = size.height;
+  }
+
+  player.resize();
+}
+
 function refreshAll() {
   const segments = project.getSegments();
   if (selectedId && !segments.some((s) => s.id === selectedId)) selectedId = null;
@@ -473,6 +495,7 @@ function refreshAll() {
   const total = project.totalDuration();
   if (playheadT > total) playheadT = total;
 
+  applyCanvasShape();
   timeline.render(selectedId, selectedOverlayId);
   // render() rebuilds the strip, so put the playhead back where it belongs.
   timeline.setPlayhead(playheadT);
@@ -511,6 +534,7 @@ function selectOverlay(overlayId) {
   selectedOverlayId = overlayId;
   canvas.classList.toggle('can-drag', !!overlayId);
   player.setSelectedOverlay(overlayId);
+  applyCanvasShape();
   timeline.render(selectedId, selectedOverlayId);
   renderPanel();
   updateButtons();
@@ -553,6 +577,7 @@ function renderPanel() {
 
 // Redraw after a change to the selected overlay.
 function afterOverlayChange() {
+  applyCanvasShape();
   timeline.render(selectedId, selectedOverlayId);
   renderPanel();
   updateButtons();
@@ -735,6 +760,7 @@ function endDrag() {
   drag = null;
   project.endUndoGroup();
   renderPanel();
+  applyCanvasShape();
   timeline.render(selectedId, selectedOverlayId);
 }
 
@@ -1290,7 +1316,8 @@ function renderCueList(cues) {
     input.addEventListener('focus', () => project.beginUndoGroup());
     input.addEventListener('input', () => {
       project.updateCue(cue.id, { text: input.value });
-      timeline.render(selectedId, selectedOverlayId);
+      applyCanvasShape();
+  timeline.render(selectedId, selectedOverlayId);
       player.refresh();
     });
     input.addEventListener('blur', () => project.endUndoGroup());
@@ -2198,6 +2225,14 @@ function onUnexpectedError(event) {
 
 window.addEventListener('error', onUnexpectedError);
 window.addEventListener('unhandledrejection', onUnexpectedError);
+
+// A small hook used by the browser tests to compare the preview and the
+// export drawing paths. It exposes nothing that is not already on the page.
+window.__shortsEditorTest = {
+  get project() { return project; },
+  get player() { return player; },
+  get preview() { return canvas; },
+};
 
 // --- offline banner ----------------------------------------------------
 
