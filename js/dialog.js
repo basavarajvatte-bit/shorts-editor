@@ -72,6 +72,13 @@ function makeToken() {
   return 'dialog-' + Date.now() + '-' + Math.random().toString(36).slice(2);
 }
 
+// Close the dialog that is open, as if Cancel was tapped. Used when something
+// finishes behind the dialog (an export, for example).
+export function closeDialog() {
+  if (session) session.close(false);
+  return !!session;
+}
+
 export async function showDialog(options = {}) {
   // 1. An open dialog counts as a cancel.
   if (session) session.close(false);

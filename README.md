@@ -34,6 +34,7 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 - `js/captionWorker.js` — Whisper in a worker, using the vendored library
 - `js/history.js` — the undo/redo stack (pure)
 - `js/storage.js` — autosave to IndexedDB, restore, storage size
+- `js/fileCheck.js` — the plain-English checks on chosen files
 - `js/dialog.js` — the in-app confirm dialog
 - `js/deviceCheck.js` — capability check
 - `tests/project.test.mjs` — tests for `js/project.js`
@@ -44,6 +45,7 @@ Open it in Chrome on Android, then use "Add to Home screen" to install it.
 - `tests/timelineAudio.test.mjs` — tests for the audio slicing
 - `tests/history.test.mjs` — tests for the undo/redo stack
 - `tests/storage.test.mjs` — tests for the saved-data format
+- `tests/fileCheck.test.mjs` — tests for the import checks
 - `vendor/` — the one external library (transformers.js), see `vendor/README.md`
 - `manifest.json`, `sw.js`, `icons/` — installable app (PWA)
 
@@ -60,6 +62,7 @@ node tests/captionBuilder.test.mjs
 node tests/timelineAudio.test.mjs
 node tests/history.test.mjs
 node tests/storage.test.mjs
+node tests/fileCheck.test.mjs
 ```
 
 ## Privacy

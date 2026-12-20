@@ -16,7 +16,8 @@ import {
 } from './exporter.js';
 import { buildTimelineSamples, decodeSourceToMono, SAMPLE_RATE } from './timelineAudio.js';
 import { buildCues, chunksToWords } from './captionBuilder.js';
-import { showDialog } from './dialog.js';
+import { showDialog, closeDialog } from './dialog.js';
+import { checkClipFile, checkMusicFile, openFailureMessage } from './fileCheck.js';
 import {
   serialiseProject,
   deserialiseProject,
@@ -107,6 +108,17 @@ const presetHighlight = $('presetHighlight');
 const removeCaptionsBtn = $('removeCaptionsBtn');
 const captionTinyNote = $('captionTinyNote');
 
+const hintAdd = $('hintAdd');
+const hintProject = $('hintProject');
+const hintEdit = $('hintEdit');
+const hintClips = $('hintClips');
+const hintHistory = $('hintHistory');
+const clipStatus = $('clipStatus');
+const textEmpty = $('textEmpty');
+const textControls = $('textControls');
+const exportEmpty = $('exportEmpty');
+const captionsEmpty = $('captionsEmpty');
+
 const storageLine = $('storageLine');
 const deleteSavedBtn = $('deleteSavedBtn');
 
@@ -180,6 +192,8 @@ let savedBytes = 0;             // bytes this project uses in IndexedDB
 let saveTimer = null;
 let storageReady = false;       // false until the startup restore has finished
 let persistAsked = false;
+let readingClip = false;   // a clip is being read right now
+let lastGlobalToastAt = 0; // rate limit for the "something went wrong" toast
 const skippedFileIds = new Set(); // files we will not try to save again this session
 let saving = false;             // a save is running right now
 let saveAgain = false;          // an edit came in while saving
@@ -302,6 +316,42 @@ function targetSegment() {
 }
 
 // Which buttons make sense right now.
+function setHint(element, text) {
+  if (!element) return;
+  element.textContent = text || '';
+  element.hidden = !text;
+}
+
+// One short line per button row, so a greyed button always says why.
+function updateHints({ empty, segment, canSplit, canTrimStart, canTrimEnd }) {
+  if (!storageReady) {
+    setHint(hintAdd, 'Getting your saved project…');
+  } else if (readingClip) {
+    setHint(hintAdd, 'Reading your video…');
+  } else if (empty) {
+    setHint(hintAdd, 'Add a clip to start.');
+  } else if (project.getSources().length >= MAX_SOURCES) {
+    setHint(hintAdd, 'You can add up to ' + MAX_SOURCES + ' clips.');
+  } else {
+    setHint(hintAdd, '');
+  }
+
+  setHint(hintProject, empty ? 'Add a clip to export or add music.' : '');
+
+  if (empty) setHint(hintEdit, 'Add a clip first.');
+  else if (!segment) setHint(hintEdit, 'Tap a clip in the timeline to work on it.');
+  else if (!canSplit && !canTrimStart && !canTrimEnd) setHint(hintEdit, 'Move the playhead inside the clip, away from both ends.');
+  else setHint(hintEdit, '');
+
+  if (empty) setHint(hintClips, 'Add a clip first.');
+  else if (!segment) setHint(hintClips, 'Tap a clip in the timeline first.');
+  else setHint(hintClips, '');
+
+  if (empty && !project.canUndo() && !project.canRedo()) setHint(hintHistory, 'Nothing to undo yet.');
+  else if (!project.canUndo() && !project.canRedo()) setHint(hintHistory, 'Nothing to undo or redo.');
+  else setHint(hintHistory, '');
+}
+
 function updateButtons() {
   const segments = project.getSegments();
   const segment = targetSegment();
@@ -313,9 +363,9 @@ function updateButtons() {
   addTextBtn.disabled = empty;
 
   // While the saved project is being restored, adding clips or music could
-  // overwrite it. Wait until that is done.
-  addClipBtn.disabled = !storageReady;
-  addMusicBtn.disabled = !storageReady;
+  // overwrite it. While a clip is being read, adding another would be a mess.
+  addClipBtn.disabled = !storageReady || readingClip;
+  addMusicBtn.disabled = !storageReady || readingClip;
 
   let canSplit = false;
   let canTrimStart = false;
@@ -365,15 +415,17 @@ function updateButtons() {
     setCaptionControlsDisabled(true);
   } else {
     fitBtn.disabled = false;
-    addClipBtn.disabled = !storageReady;
+    addClipBtn.disabled = !storageReady || readingClip;
     audioBtn.disabled = false;
     captionsBtn.disabled = false;
     setAudioControlsDisabled(false);
     setCaptionControlsDisabled(false);
     // setAudioControlsDisabled() just re-enabled Add music, so set it last.
-    addMusicBtn.disabled = !storageReady;
+    addMusicBtn.disabled = !storageReady || readingClip;
     generateCaptionsBtn.disabled = empty || generating;
   }
+
+  updateHints({ empty, segment, canSplit, canTrimStart, canTrimEnd });
 }
 
 function setCaptionControlsDisabled(disabled) {
@@ -453,12 +505,22 @@ function selectOverlay(overlayId) {
 // Fill the edit panel from the selected overlay.
 function renderPanel() {
   const overlay = currentOverlay();
+
   if (!overlay) {
-    textPanel.hidden = true;
+    // Nothing selected: keep the panel open while the video still has text,
+    // with a line that says what to do.
+    const hasText = project.getOverlays().length > 0;
+    textPanel.hidden = !hasText;
+    if (textEmpty) textEmpty.hidden = !hasText;
+    if (hasText) {
+      textControls.hidden = true;
+    }
     return;
   }
 
   textPanel.hidden = false;
+  if (textEmpty) textEmpty.hidden = true;
+  if (textControls) textControls.hidden = false;
 
   // Do not fight the keyboard while the user is typing.
   if (document.activeElement !== textInput) textInput.value = overlay.text;
@@ -682,8 +744,18 @@ fileInput.addEventListener('change', async () => {
   fileInput.value = ''; // let the same file be picked again later
   if (!file || busy) return;
 
+  // Say plainly why a file cannot be used, before trying to open it.
+  const problem = checkClipFile(file);
+  if (problem) {
+    showToast(problem);
+    return;
+  }
+
   busy = true;
-  addClipBtn.disabled = true;
+  readingClip = true;
+  clipStatus.hidden = false;
+  updateButtons();
+
   try {
     const prepared = await player.prepareSource(file);
 
@@ -717,10 +789,13 @@ fileInput.addEventListener('change', async () => {
     player.seek(playheadT);
     showTime(playheadT, true);
   } catch (err) {
-    showToast('This video could not be opened. Try an MP4 (H.264) video.');
+    console.warn('Clip import failed:', err);
+    showToast(openFailureMessage('video'));
   } finally {
     busy = false;
-    addClipBtn.disabled = false;
+    readingClip = false;
+    clipStatus.hidden = true;
+    updateButtons();
   }
 });
 
@@ -895,7 +970,7 @@ function renderAudioPanel() {
   musicControls.hidden = !music;
 
   if (!music) {
-    musicInfo.textContent = 'No music yet. Add a song from your phone.';
+    musicInfo.textContent = 'No music yet. Tap Add music to choose a song from your phone.';
     return;
   }
 
@@ -1003,6 +1078,12 @@ musicFileInput.addEventListener('change', async () => {
   musicFileInput.value = '';
   if (!file) return;
 
+  const problem = checkMusicFile(file);
+  if (problem) {
+    showToast(problem);
+    return;
+  }
+
   audioError.hidden = true;
   try {
     const loaded = await loadMusicFile(file);
@@ -1017,7 +1098,8 @@ musicFileInput.addEventListener('change', async () => {
     player.applyAudioSettings();
   } catch (err) {
     // The old music stays as it was.
-    showAudioError('This audio file could not be opened. Try an MP3 or M4A file.');
+    console.warn('Music import failed:', err);
+    showAudioError(openFailureMessage('music'));
   }
 });
 
@@ -1124,6 +1206,7 @@ function renderCaptionsPanel() {
   captionTinyNote.hidden = captionModel.value !== 'tiny';
 
   captionListWrap.hidden = !hasCues;
+  if (captionsEmpty) captionsEmpty.hidden = hasCues;
   captionStyleWrap.hidden = !hasCues;
   removeCaptionsBtn.hidden = !hasCues;
 
@@ -1516,6 +1599,10 @@ function openExportPanel() {
   exportLongWarn.hidden = !(total > 180);
   updateExportEstimate();
 
+  const hasClips = project.getSegments().length > 0;
+  exportEmpty.hidden = hasClips;
+  startExportBtn.disabled = !hasClips;
+
   // A tap here also unlocks audio, so the recording can carry sound.
   player.resumeAudio();
 
@@ -1540,6 +1627,7 @@ function updateProgress(percent, time) {
 }
 
 function showExportError(message) {
+  closeDialog(); // if the Stop question is open, close it so the message is seen
   exporting = false;
   updateButtons();
   exportRunning.hidden = true;
@@ -1551,6 +1639,7 @@ function showExportError(message) {
 }
 
 function showExportResult(result) {
+  closeDialog(); // if the Stop question is open, close it so the result is seen
   exporting = false;
   updateButtons();
   releaseBlobUrl();
@@ -1647,6 +1736,10 @@ cancelExportBtn.addEventListener('click', async () => {
     danger: true,
   });
   if (!stop) return;
+
+  // The export may have finished or failed while the question was open.
+  // Never touch a finished file.
+  if (!exporting) return;
 
   exporter.cancel();
   releaseBlobUrl();   // free the old file as well
@@ -1983,6 +2076,24 @@ deleteSavedBtn.addEventListener('click', async () => {
   updateStorageLine();
   showToast('Saved project deleted.');
 });
+
+// --- global error handlers ---------------------------------------------
+
+// One calm toast, at most once every 10 seconds, and never during an export
+// (the export panel already says what happened).
+function onUnexpectedError(event) {
+  const detail = event && (event.error || event.reason || event.message);
+  console.error('Unexpected error:', detail);
+
+  if (exporting) return;
+  const now = Date.now();
+  if (now - lastGlobalToastAt < 10000) return;
+  lastGlobalToastAt = now;
+  showToast('Something went wrong. Your project is saved.');
+}
+
+window.addEventListener('error', onUnexpectedError);
+window.addEventListener('unhandledrejection', onUnexpectedError);
 
 // --- offline banner ----------------------------------------------------
 

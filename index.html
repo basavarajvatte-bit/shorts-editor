@@ -63,32 +63,40 @@
         <button id="addClipBtn" class="btn primary" type="button">Add clip</button>
         <button id="addTextBtn" class="btn primary" type="button" disabled>Add text</button>
       </div>
+      <p class="row-hint" id="hintAdd" hidden></p>
+      <p class="reading" id="clipStatus" hidden><span class="spinner" aria-hidden="true"></span> Reading your video…</p>
       <div class="row">
         <button id="audioBtn" class="btn" type="button">Audio</button>
         <button id="captionsBtn" class="btn" type="button">Captions</button>
         <button id="exportBtn" class="btn" type="button" disabled>Export</button>
       </div>
+      <p class="row-hint" id="hintProject" hidden></p>
       <div class="row">
         <button id="splitBtn" class="btn small" type="button" disabled>Split</button>
         <button id="trimStartBtn" class="btn small" type="button" disabled>Trim start</button>
         <button id="trimEndBtn" class="btn small" type="button" disabled>Trim end</button>
       </div>
+      <p class="row-hint" id="hintEdit" hidden></p>
       <div class="row">
         <button id="deleteBtn" class="btn small" type="button" disabled>Delete</button>
         <button id="moveLeftBtn" class="btn small" type="button" disabled>Move left</button>
         <button id="moveRightBtn" class="btn small" type="button" disabled>Move right</button>
       </div>
+      <p class="row-hint" id="hintClips" hidden></p>
       <div class="row">
         <button id="undoBtn" class="btn small" type="button" disabled>Undo</button>
         <button id="redoBtn" class="btn small" type="button" disabled>Redo</button>
         <button id="clearBtn" class="btn small danger" type="button" disabled>Clear all</button>
       </div>
+      <p class="row-hint" id="hintHistory" hidden></p>
 
       <input id="fileInput" type="file" accept="video/*" hidden>
     </section>
 
     <!-- Text edit panel: shown only while a text overlay is selected. -->
     <section class="text-panel" id="textPanel" hidden>
+      <p class="empty-state" id="textEmpty" hidden>Tap a text bar in the timeline to edit it, or tap Add text to add more.</p>
+      <div id="textControls">
       <label class="field">
         <span class="field-label">Text</span>
         <textarea id="textInput" rows="2" placeholder="Your text"></textarea>
@@ -141,6 +149,7 @@
       <div class="row">
         <button id="centerBtn" class="btn small" type="button">Center</button>
         <button id="deleteTextBtn" class="btn small danger" type="button">Delete text</button>
+      </div>
       </div>
     </section>
 
@@ -238,6 +247,7 @@
         <p class="progress-text" id="captionProgressText">0%</p>
         <p class="note" id="captionStatus"></p>
       </div>
+      <p class="empty-state" id="captionsEmpty">No captions yet. Tap Generate captions to make them from the speech in your video.</p>
 
       <p class="captions-error" id="captionError" hidden></p>
       <p class="note warn" id="captionStale" hidden>You changed the clips after making captions. The timing may be wrong. Generate again.</p>
@@ -315,6 +325,7 @@
         <p class="note">Keep this screen open and do not switch apps while exporting.</p>
         <p class="note warn" id="exportLongWarn" hidden>This video is longer than 3 minutes. Export will take a while.</p>
         <div class="row">
+          <p class="empty-state" id="exportEmpty" hidden>Add a clip first, then come back to export.</p>
           <button id="startExportBtn" class="btn primary" type="button">Start export</button>
           <button id="closeExportBtn" class="btn" type="button">Close</button>
         </div>
