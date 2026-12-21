@@ -95,6 +95,13 @@ runs on the **2D path** in both the preview and the export. That keeps the two
 pictures identical at the cost of speed. The single-band cases already match
 (0.05 to 0.07).
 
+## Imported colour tables (LUT)
+
+A `.cube` file is read by `js/ai/lut.js` (size 17 to 65, 0 to 1 domain, at
+most 3 MB) and applied with trilinear interpolation, blended with the original
+by `strength`. **The shader has no 3D texture for it yet**, so a grade with a
+LUT runs on the 2D path in both preview and export — the same picture, slower.
+
 ## Everything else
 
 The tone part of the grade (exposure, temperature, tint, brightness, contrast,

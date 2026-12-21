@@ -129,6 +129,10 @@ const gradeFields = {
     name: { type: 'enum', values: LOOKS.map((l) => l.name), status: L, desc: 'Look name.', example: '"vivid_pop"' },
     strength: { type: 'number', min: 0, max: 1, default: 1, status: L, keyframes: P, desc: 'How strong.', example: '0.6' },
   } },
+  lut: { type: 'object', status: L, desc: 'A colour LUT the user imported with Add LUT.', example: '{"source":"L1","strength":1}', fields: {
+    source: { type: 'string', status: L, desc: 'LUT label like L1.', example: '"L1"' },
+    strength: { type: 'number', min: 0, max: 1, default: 1, status: L, keyframes: L, desc: 'How strong.', example: '0.8' },
+  } },
 };
 
 const effectNames = [

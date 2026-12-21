@@ -62,6 +62,9 @@ export function createProject() {
   };
 
   // Audio settings for the whole project.
+  // Imported colour lookup tables: { id, label, name, size, data }
+  const luts = [];
+
   // Colour ranges over the whole picture (adjustment layers).
   const adjustments = [];
 
@@ -169,6 +172,7 @@ export function createProject() {
       overlays: overlays.map(copyOverlay),
       canvas: { ...canvas },
       adjustments: adjustments.map((entry) => ({ ...entry })),
+      luts: luts.map((lut) => ({ ...lut })),
       audio: {
         originalVolume: audio.originalVolume,
         originalMuted: audio.originalMuted,
@@ -292,6 +296,11 @@ export function createProject() {
     if (audio.music) noteId(audio.music.id);
     audio.files = (audioIn.files || []).filter((file) => file && file.id).map((file) => ({ ...file }));
     for (const file of audio.files) noteId(file.id);
+
+    luts.length = 0;
+    for (const lut of data.luts || []) {
+      if (lut && lut.size && Array.isArray(lut.data)) luts.push({ ...lut, data: lut.data.slice() });
+    }
 
     const scriptsIn = data.scripts || {};
     scripts.log = (scriptsIn.log || []).slice(0, 20).map((entry) => ({ ...entry }));
@@ -1077,6 +1086,33 @@ export function createProject() {
     return { ...canvas };
   }
 
+  // --- LUTs ------------------------------------------------------------
+
+  function addLut(info) {
+    if (luts.length >= 3) return false;
+    if (!info || !info.size || !Array.isArray(info.data)) return false;
+    const number = luts.length + 1;
+    const lut = {
+      id: makeId('lut'),
+      label: 'L' + number,
+      name: String(info.name || 'LUT ' + number).slice(0, 60),
+      size: Number(info.size),
+      data: info.data.slice(),
+    };
+    pushHistory();
+    luts.push(lut);
+    return { label: lut.label, id: lut.id, name: lut.name, size: lut.size };
+  }
+
+  function getLuts() {
+    return luts.map((lut) => ({ id: lut.id, label: lut.label, name: lut.name, size: lut.size }));
+  }
+
+  function lutByLabel(label) {
+    const found = luts.find((lut) => lut.label === String(label).toUpperCase());
+    return found ? { size: found.size, data: found.data.slice() } : null;
+  }
+
   function getAdjustments() {
     return adjustments.map((entry) => ({ ...entry, grade: entry.grade ? { ...entry.grade } : null }));
   }
@@ -1105,6 +1141,14 @@ export function createProject() {
     for (const [key, value] of Object.entries(changes || {})) {
       if (key === 'transform' && value && typeof value === 'object') {
         segment.transform = { ...(segment.transform || defaultTransform()), ...value };
+      } else if (key === 'grade' && value && typeof value === 'object') {
+        segment.grade = { ...value };
+      } else if (key === 'effects' && Array.isArray(value)) {
+        segment.effects = value.map((effect) => ({ ...effect }));
+      } else if (key === 'mask') {
+        segment.mask = value ? { ...value } : null;
+      } else if (key === 'transition') {
+        segment.transition = value ? { ...value } : null;
       } else if (['speed', 'fit', 'fadeIn', 'fadeOut', 'volume', 'muted', 'inPoint', 'outPoint', 'color'].includes(key)) {
         segment[key] = value;
       }
@@ -1231,6 +1275,9 @@ export function createProject() {
     getCanvas,
     getAdjustments,
     setAdjustments,
+    addLut,
+    getLuts,
+    lutByLabel,
     durationOf,
     overlapOf,
     transitionOf,

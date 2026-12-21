@@ -110,7 +110,9 @@ export function runPipeline(sourceCanvas, options) {
   // preview and the export. Same picture, just slower.
   const usesHsl = !!(grade && grade.hsl && Object.values(grade.hsl).some((band) => band
     && (band.hue || band.sat || band.lum)));
-  const useGl = options.useGl === false || usesHsl ? false : gl.available;
+  // The shader has no colour tables yet either.
+  const usesLut = !!(grade && grade.lut && grade.lutData);
+  const useGl = options.useGl === false || usesHsl || usesLut ? false : gl.available;
 
   const hasGrade = !!grade && Object.keys(grade).length > 0;
   const finishingGrade = {

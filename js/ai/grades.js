@@ -14,6 +14,8 @@ export const NEUTRAL_GRADE = {
 
 // The 18 looks (5.7). Each is a plain recipe of grade fields. Tuned so that
 // strength 1 is clearly visible and strength 0.5 is subtle.
+import { applyLut } from './lut.js';
+
 // The eight colour bands, in degrees. Shared by both render paths.
 export const HSL_BANDS = [
   { name: 'red', centre: 0 },
@@ -129,6 +131,8 @@ export function normaliseGrade(grade) {
   if (source.splitTone && typeof source.splitTone === 'object') result.splitTone = { ...source.splitTone };
   if (source.curves && typeof source.curves === 'object') result.curves = source.curves;
   if (source.hsl && typeof source.hsl === 'object') result.hsl = source.hsl;
+  if (source.lut) result.lut = source.lut;
+  if (source.lutData) result.lutData = source.lutData;
   if (typeof source.skinProtect === 'number') result.skinProtect = source.skinProtect;
   if (source.lift) result.lift = source.lift;
   if (source.midtones) result.midtones = source.midtones;
@@ -314,6 +318,15 @@ export function gradePixel(r, g, b, grade) {
     }
   }
 
+  // an imported colour table
+  if (grade.lutData && grade.lut) {
+    const strength = grade.lut.strength === undefined ? 1 : grade.lut.strength;
+    const mapped = applyLut(clamp01(outR), clamp01(outG), clamp01(outB), grade.lutData, strength);
+    outR = mapped[0];
+    outG = mapped[1];
+    outB = mapped[2];
+  }
+
   // split tone: tint the shadows and the highlights differently
   if (grade.splitTone && grade.splitTone.strength) {
     const shadowColor = hexToRgb(grade.splitTone.shadows || '#000000');
@@ -376,6 +389,7 @@ export function isNeutral(grade) {
     } else if (Math.abs(g[key] || 0) > 1e-6) return false;
   }
   if (g.curves) return false;
+  if (g.lut && g.lutData) return false;
   if (g.lift || g.midtones || g.gain) return false;
   if (g.splitTone && Math.abs(g.splitTone.strength || 0) > 1e-6) return false;
   if (g.hsl) {

@@ -361,6 +361,16 @@
 
       <div class="row">
         <button id="aiSheetBtn" class="btn small" type="button">Save contact sheet</button>
+        <button id="addLutBtn" class="btn small" type="button">Add LUT</button>
+      </div>
+      <input type="file" id="lutFileInput" accept=".cube" hidden>
+      <div class="lut-row" id="lutRow" hidden>
+        <label class="field grow">
+          <span class="field-label">LUT strength: <output id="lutStrengthOut">100%</output></span>
+          <input type="range" id="lutStrength" class="seek" min="0" max="100" step="5" value="100"
+                 aria-label="LUT strength, 0 to 100 percent">
+        </label>
+        <span class="note" id="lutName"></span>
       </div>
       <div class="ai-sheet-options" id="aiSheetOptions" hidden>
         <label class="field">

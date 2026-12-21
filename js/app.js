@@ -20,6 +20,7 @@ import { showDialog, closeDialog } from './dialog.js';
 import { createAiPanel } from './ai/panel.js';
 import { canvasSize } from './ai/evaluate.js';
 import { analyseVideo } from './ai/analysis.js';
+import { parseCube } from './ai/lut.js';
 import { frameStats, diagnose } from './ai/gradeStats.js';
 import { checkClipFile, checkMusicFile, openFailureMessage } from './fileCheck.js';
 import {
@@ -125,6 +126,12 @@ const captionsEmpty = $('captionsEmpty');
 
 const zoomInput = $('zoomInput');
 const previewQuality = $('previewQuality');
+const addLutBtn = $('addLutBtn');
+const lutFileInput = $('lutFileInput');
+const lutRow = $('lutRow');
+const lutStrength = $('lutStrength');
+const lutStrengthOut = $('lutStrengthOut');
+const lutName = $('lutName');
 const compareBtn = $('compareBtn');
 const compareSplitBtn = $('compareSplitBtn');
 const scopesBtn = $('scopesBtn');
@@ -242,6 +249,7 @@ const timeline = createTimeline({
   onSelect: (id) => {
     selectedId = id;
     applyCanvasShape();
+  refreshLutRow();
   if (scopesOpen) updateScopes();
   timeline.render(selectedId, selectedOverlayId);
     updateButtons();
@@ -574,6 +582,7 @@ function refreshAll() {
   if (playheadT > total) playheadT = total;
 
   applyCanvasShape();
+  refreshLutRow();
   if (scopesOpen) updateScopes();
   timeline.render(selectedId, selectedOverlayId);
   // render() rebuilds the strip, so put the playhead back where it belongs.
@@ -614,6 +623,7 @@ function selectOverlay(overlayId) {
   canvas.classList.toggle('can-drag', !!overlayId);
   player.setSelectedOverlay(overlayId);
   applyCanvasShape();
+  refreshLutRow();
   if (scopesOpen) updateScopes();
   timeline.render(selectedId, selectedOverlayId);
   renderPanel();
@@ -658,6 +668,7 @@ function renderPanel() {
 // Redraw after a change to the selected overlay.
 function afterOverlayChange() {
   applyCanvasShape();
+  refreshLutRow();
   if (scopesOpen) updateScopes();
   timeline.render(selectedId, selectedOverlayId);
   renderPanel();
@@ -842,6 +853,7 @@ function endDrag() {
   project.endUndoGroup();
   renderPanel();
   applyCanvasShape();
+  refreshLutRow();
   if (scopesOpen) updateScopes();
   timeline.render(selectedId, selectedOverlayId);
 }
@@ -1403,6 +1415,7 @@ function renderCueList(cues) {
     input.addEventListener('input', () => {
       project.updateCue(cue.id, { text: input.value });
       applyCanvasShape();
+  refreshLutRow();
   if (scopesOpen) updateScopes();
   timeline.render(selectedId, selectedOverlayId);
       player.refresh();
@@ -2334,6 +2347,75 @@ function prefersReducedMotion() {
 function scrollToElement(element, block = 'center') {
   if (!element || typeof element.scrollIntoView !== 'function') return;
   element.scrollIntoView({ block, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+
+// --- LUTs ---------------------------------------------------------------
+
+// The clip the strength slider changes: the selected one, or the first.
+function lutTarget() {
+  const segments = project.getSegments();
+  return segments.find((segment) => segment.id === selectedId) || segments[0] || null;
+}
+
+function refreshLutRow() {
+  const luts = project.getLuts();
+  if (!lutRow) return;
+  lutRow.hidden = luts.length === 0;
+  if (!luts.length) return;
+  const target = lutTarget();
+  const grade = target && target.grade ? target.grade : null;
+  const strength = grade && grade.lut && grade.lut.strength !== undefined ? grade.lut.strength : 1;
+  lutStrength.value = String(Math.round(strength * 100));
+  lutStrengthOut.textContent = Math.round(strength * 100) + '%';
+  lutName.textContent = luts.map((lut) => lut.label + ': ' + lut.name).join(' · ');
+}
+
+if (addLutBtn && lutFileInput) {
+  addLutBtn.addEventListener('click', () => lutFileInput.click());
+  lutFileInput.addEventListener('change', async () => {
+    const file = lutFileInput.files && lutFileInput.files[0];
+    lutFileInput.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseCube(text);
+      if (!parsed.ok) {
+        showToast(parsed.error);
+        return;
+      }
+      const added = project.addLut({ name: file.name, size: parsed.lut.size, data: parsed.lut.data });
+      if (!added) {
+        showToast('You can add up to 3 LUTs.');
+        return;
+      }
+      refreshLutRow();
+      scheduleSave();
+      showToast('Added ' + added.label + '. Use it in a script as "lut": {"source": "' + added.label + '"}');
+    } catch (err) {
+      showToast('That file could not be read.');
+    }
+  });
+}
+
+if (lutStrength) {
+  lutStrength.addEventListener('input', () => {
+    const target = lutTarget();
+    if (!target || !target.grade || !target.grade.lut) {
+      lutStrengthOut.textContent = lutStrength.value + '%';
+      return;
+    }
+    project.beginUndoGroup();
+    project.updateSegment(target.id, {
+      grade: { ...target.grade, lut: { ...target.grade.lut, strength: Number(lutStrength.value) / 100 } },
+    });
+    lutStrengthOut.textContent = lutStrength.value + '%';
+    player.refresh();
+    if (scopesOpen) updateScopes();
+  });
+  lutStrength.addEventListener('change', () => {
+    project.endUndoGroup();
+    scheduleSave();
+  });
 }
 
 // --- compare and split (preview only) ------------------------------------

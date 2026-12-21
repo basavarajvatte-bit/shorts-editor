@@ -82,6 +82,7 @@ node tests/ai-stage1.test.mjs
 node tests/ai-stage2.test.mjs
 node tests/ai-stage3.test.mjs
 node tests/ai-gradestats.test.mjs
+node tests/ai-lut.test.mjs
 ```
 
 ## AI Edit scripts
@@ -101,7 +102,9 @@ letterbox and adjustment ranges. The grade and the effects run on WebGL2 when th
 has it, with the 2D canvas as the fallback; a Speed test button in the device
 check reports the frame rate and which engine ran. Stage 2e adds the grading analysis (numbers and a diagnosis per clip), the
 "auto" grade and "matchTo", the eight-band HSL tool, a grading cookbook in the guide and a
-Scopes panel (RGB histograms, a luma curve and a plain readout). Stage 3 adds the 21 transitions, with the incoming clip overlapping the one
+Scopes panel (RGB histograms, a luma curve and a plain readout), and Stage 2g
+adds hold-to-compare, a split divider, contact sheets in Original / Graded /
+Before-After and .cube LUT import with a strength slider. Stage 3 adds the 21 transitions, with the incoming clip overlapping the one
 before it, a sound crossfade and a shadow video element when both clips come
 from the same file. Layers arrive in a later stage.
 

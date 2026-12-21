@@ -55,6 +55,12 @@ function bakeGrade(item, project, summary, timeline) {
     delete grade.matchTo;
   }
 
+  // A LUT is stored by label; the picture needs the table itself.
+  if (grade.lut && grade.lut.source && project.lutByLabel) {
+    const table = project.lutByLabel(grade.lut.source);
+    if (table) grade.lutData = table;
+  }
+
   return grade;
 }
 
