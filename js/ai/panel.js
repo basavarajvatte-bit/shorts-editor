@@ -47,6 +47,7 @@ export function createAiPanel({ project, actions }) {
     sheetSource: el('aiSheetSource'),
     sheetFrames: el('aiSheetFrames'),
     sheetGo: el('aiSheetGoBtn'),
+    sheetMode: el('aiSheetMode'),
   };
 
   let result = null;   // the last validation result
@@ -209,7 +210,7 @@ export function createAiPanel({ project, actions }) {
     lines.push('Start of the script:');
     lines.push((ui.text ? ui.text.value : '').slice(0, 200));
     lines.push('');
-    lines.push('App build: Phase 8 · stage 2f');
+    lines.push('App build: Phase 8 · stage 2g');
     copyText(lines.join('\n'), 'the errors');
   }
 
@@ -307,7 +308,7 @@ export function createAiPanel({ project, actions }) {
 
   if (ui.info) {
     ui.info.addEventListener('click', () => {
-      const built = buildProjectInfo(project, { build: 'Phase 8 · stage 2f' });
+      const built = buildProjectInfo(project, { build: 'Phase 8 · stage 2g' });
       if (ui.infoSize) ui.infoSize.textContent = 'Info is ' + infoSizeText(built.bytes) + '.';
       copyText(built.text, 'the info (' + infoSizeText(built.bytes) + ')');
     });
@@ -320,10 +321,15 @@ export function createAiPanel({ project, actions }) {
       if (ui.sheetOptions) ui.sheetOptions.hidden = !ui.sheetOptions.hidden;
       if (!ui.sheetOptions.hidden && ui.sheetSource) {
         ui.sheetSource.replaceChildren();
-        for (const video of project.videoLabels()) {
+        const whole = document.createElement('option');
+        whole.value = 'whole';
+        whole.textContent = 'Whole edit';
+        ui.sheetSource.append(whole);
+        for (const segment of project.getSegments()) {
+          const label = project.labelForSourceId(segment.sourceId);
           const option = document.createElement('option');
-          option.value = video.id;
-          option.textContent = video.label + ' · ' + video.name;
+          option.value = segment.id;
+          option.textContent = (label || 'clip') + ' · ' + segment.id;
           ui.sheetSource.append(option);
         }
       }
@@ -332,23 +338,39 @@ export function createAiPanel({ project, actions }) {
 
   if (ui.sheetGo) {
     ui.sheetGo.addEventListener('click', async () => {
-      const sourceId = ui.sheetSource.value;
-      const video = project.videoLabels().find((entry) => entry.id === sourceId);
-      const element = actions.videoFor(sourceId);
-      if (!video || !element) {
-        toast('That video is not ready.');
-        return;
+      const choice = ui.sheetSource.value;
+      const mode = ui.sheetMode ? ui.sheetMode.value : 'graded';
+      const count = Number(ui.sheetFrames.value) || 12;
+
+      // A single clip means its own part of the timeline; "whole" means all of it.
+      let start = 0;
+      let end = project.totalDuration();
+      let title = 'the whole edit';
+      if (choice !== 'whole') {
+        const segments = project.getSegments();
+        const segment = segments.find((entry) => entry.id === choice);
+        if (!segment) {
+          toast('That clip is not on the timeline.');
+          return;
+        }
+        start = project.timelineTimeOf(segment.id, segment.inPoint) || 0;
+        end = start + project.durationOf(segment);
+        const label = project.labelForSourceId(segment.sourceId);
+        title = label || 'the clip';
       }
+
       busy = true;
       if (ui.apply) ui.apply.disabled = true;
       toast('Making the picture...');
       try {
         const blob = await makeContactSheet({
-          video: element,
-          label: video.label,
-          title: video.name,
-          duration: video.duration,
-          count: Number(ui.sheetFrames.value) || 12,
+          player: actions.player(),
+          project,
+          mode,
+          start,
+          end,
+          count,
+          title,
         });
         if (!blob) {
           toast('The picture could not be made.');
@@ -357,7 +379,7 @@ export function createAiPanel({ project, actions }) {
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = 'contact-sheet-' + video.label + '.jpg';
+        link.download = 'contact-sheet-' + mode + '.jpg';
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 20000);
         toast('Picture saved.');

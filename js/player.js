@@ -40,6 +40,9 @@ export function createPlayer(canvas, project, handlers = {}) {
   let loopId = 0;
   let frameHandle = null;
   let rafHandle = null;
+  // Preview-only: show the picture without the grade, or half and half.
+  // The export never looks at this.
+  let compare = null; // null | 'original' | { split: 0..1 }
   // Rolling frame times, for the performance monitor.
   const frameTimes = [];
   let lastDrawAt = 0;
@@ -63,6 +66,37 @@ export function createPlayer(canvas, project, handlers = {}) {
         ? transitionVideo(sourceId)
         : (videos.get(sourceId) || null)),
     };
+  }
+
+  // The picture only, graded or plain, into any 2D context.
+  function paintPicture(target, width, height, time, original) {
+    const { frame, video, videoFor } = frameAt(time);
+    if (!original) {
+      renderFrame(target, frame, width, height, video, videoFor);
+      return;
+    }
+    // The original: no grade, no effects, no mask, no adjustments.
+    const plain = { ...frame, adjustments: [] };
+    if (plain.item) {
+      plain.item = { ...plain.item, grade: null, effects: [], mask: null };
+    }
+    if (plain.transition) {
+      plain.transition = {
+        ...plain.transition,
+        from: { ...plain.transition.from, grade: null, effects: [], mask: null },
+        to: { ...plain.transition.to, grade: null, effects: [], mask: null },
+      };
+    }
+    renderFrame(target, plain, width, height, video, videoFor);
+  }
+
+  function setCompare(mode) {
+    compare = mode || null;
+    drawSoon();
+  }
+
+  function getCompare() {
+    return compare;
   }
 
   // Puts the current frame on the offscreen canvas, through the one renderer.
@@ -177,12 +211,28 @@ export function createPlayer(canvas, project, handlers = {}) {
     lastDrawAt = now;
     // The evaluated frame is drawn every time, so a colour card or a still
     // frame needs no video at all.
-    drawVideoFrame(frameCtx);
+    const compareTime = currentTime();
+    if (compare === 'original') {
+      paintPicture(frameCtx, canvas.width, canvas.height, compareTime, true);
+    } else {
+      drawVideoFrame(frameCtx, compareTime);
+    }
     hasFrame = true;
 
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (hasFrame) ctx.drawImage(frameCanvas, 0, 0);
+
+    // Split: the graded picture on the right, the original on the left.
+    if (compare && compare.split !== undefined) {
+      const splitX = Math.max(0, Math.min(1, compare.split)) * canvas.width;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, splitX, canvas.height);
+      ctx.clip();
+      paintPicture(ctx, canvas.width, canvas.height, compareTime, true);
+      ctx.restore();
+    }
 
     // Captions first, then the text overlays on top of them.
     const time = currentTime();
@@ -946,6 +996,10 @@ export function createPlayer(canvas, project, handlers = {}) {
     applyAudioSettings,
     draw,
     resize,
+    setCompare,
+    getCompare,
+    drawCleanFrame,
+    paintPicture,
     // Average frames per second over the last 60 frames.
     stats() {
       if (!frameTimes.length) return { fps: 0, frameMs: 0, samples: 0 };

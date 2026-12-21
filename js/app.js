@@ -125,6 +125,8 @@ const captionsEmpty = $('captionsEmpty');
 
 const zoomInput = $('zoomInput');
 const previewQuality = $('previewQuality');
+const compareBtn = $('compareBtn');
+const compareSplitBtn = $('compareSplitBtn');
 const scopesBtn = $('scopesBtn');
 const scopesPanel = $('scopesPanel');
 const scopeCanvas = $('scopeCanvas');
@@ -1730,6 +1732,7 @@ const aiPanel = createAiPanel({
     },
     scroll: (element) => scrollToElement(element, 'start'),
     videoFor: (sourceId) => player.getVideoFor(sourceId),
+    player: () => player,
   },
 });
 
@@ -2331,6 +2334,67 @@ function prefersReducedMotion() {
 function scrollToElement(element, block = 'center') {
   if (!element || typeof element.scrollIntoView !== 'function') return;
   element.scrollIntoView({ block, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+
+// --- compare and split (preview only) ------------------------------------
+
+let splitOn = false;
+let splitAt = 0.5;
+let divider = null;
+
+function applyCompare() {
+  if (splitOn) player.setCompare({ split: splitAt });
+  else player.setCompare(null);
+  if (divider) {
+    divider.hidden = !splitOn;
+    divider.style.left = (splitAt * 100) + '%';
+  }
+}
+
+function ensureDivider() {
+  if (divider || !canvas || !canvas.parentElement) return;
+  divider = document.createElement('div');
+  divider.className = 'compare-divider';
+  divider.hidden = true;
+  canvas.parentElement.append(divider);
+
+  let dragging = false;
+  const move = (event) => {
+    if (!dragging) return;
+    const rect = canvas.getBoundingClientRect();
+    splitAt = Math.max(0.05, Math.min(0.95, (event.clientX - rect.left) / rect.width));
+    applyCompare();
+  };
+  const stop = () => { dragging = false; };
+
+  canvas.parentElement.addEventListener('pointerdown', (event) => {
+    if (!splitOn) return;
+    dragging = true;
+    move(event);
+  });
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', stop);
+  window.addEventListener('pointercancel', stop);
+}
+
+if (compareBtn) {
+  const showOriginal = () => { player.setCompare('original'); };
+  const showGraded = () => { applyCompare(); };
+  compareBtn.addEventListener('pointerdown', showOriginal);
+  compareBtn.addEventListener('pointerup', showGraded);
+  compareBtn.addEventListener('pointerleave', showGraded);
+  compareBtn.addEventListener('pointercancel', showGraded);
+  // A tap on a keyboard or a screen reader should still work.
+  compareBtn.addEventListener('click', () => {});
+}
+
+if (compareSplitBtn) {
+  compareSplitBtn.addEventListener('click', () => {
+    splitOn = !splitOn;
+    compareSplitBtn.setAttribute('aria-pressed', splitOn ? 'true' : 'false');
+    ensureDivider();
+    applyCompare();
+  });
 }
 
 // --- scopes -------------------------------------------------------------

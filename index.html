@@ -46,6 +46,11 @@
 
     <!-- Timeline: video blocks and text bars in one scrollable strip. -->
     <section class="timeline">
+      <div class="row compare-row">
+        <button id="compareBtn" class="btn small" type="button">Hold to compare</button>
+        <button id="compareSplitBtn" class="btn small toggle" type="button" aria-pressed="false">Split</button>
+      </div>
+
       <div class="tl-zoom">
         <label class="zoom-label" for="zoomInput">Zoom</label>
         <input type="range" id="zoomInput" class="zoom" min="1" max="6" step="0.5" value="1"
@@ -369,6 +374,14 @@
             <option value="24">24</option>
           </select>
         </label>
+        <label class="field">
+          <span class="field-label">Show</span>
+          <select id="aiSheetMode">
+            <option value="graded">Graded</option>
+            <option value="original">Original</option>
+            <option value="beforeAfter">Before | After</option>
+          </select>
+        </label>
         <button id="aiSheetGoBtn" class="btn small primary" type="button">Make the picture</button>
       </div>
 
@@ -453,7 +466,7 @@
   </main>
 
   <footer class="foot">
-    <span id="buildStamp">Phase 8 &middot; stage 2f</span>
+    <span id="buildStamp">Phase 8 &middot; stage 2g</span>
   </footer>
 
   <script type="module" src="./js/app.js"></script>

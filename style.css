@@ -606,6 +606,21 @@ input[type="color"] {
 
 .audio-error[hidden] { display: none; }
 
+.compare-row { margin: 2px; }
+
+.compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1.5px;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.compare-divider[hidden] { display: none; }
+
 /* ---- scopes ---- */
 .scopes-panel {
   display: flex;
