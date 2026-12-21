@@ -407,6 +407,20 @@ export function createPlayer(canvas, project, handlers = {}) {
   }
 
   // Current playhead position on the whole timeline, in seconds.
+  // Speed changes must not change the pitch of a voice. Chrome uses
+  // preservesPitch; older Safari/Chrome use webkitPreservesPitch.
+  function setPlaybackRate(video, rate) {
+    if (!video) return;
+    try {
+      if ('preservesPitch' in video) video.preservesPitch = true;
+      if ('webkitPreservesPitch' in video) video.webkitPreservesPitch = true;
+      if ('mozPreservesPitch' in video) video.mozPreservesPitch = true;
+      video.playbackRate = rate;
+    } catch (err) {
+      // a browser that refuses the rate keeps playing at 1x
+    }
+  }
+
   function speedOfSegment(segment) {
     const speed = Number(segment && segment.speed);
     return Number.isFinite(speed) && speed > 0 ? speed : 1;
@@ -461,7 +475,7 @@ export function createPlayer(canvas, project, handlers = {}) {
         const stillVideo = videos.get(segment.sourceId);
         if (stillVideo) {
           activeVideo = stillVideo;
-          stillVideo.playbackRate = 1;
+          setPlaybackRate(stillVideo, 1);
           try {
             stillVideo.currentTime = Number(segment.at) || 0;
           } catch (err) { /* the frame stays where it was */ }
@@ -489,7 +503,7 @@ export function createPlayer(canvas, project, handlers = {}) {
     applySegmentGain(segment);
 
     virtual = null;
-    video.playbackRate = speedOfSegment(segment);
+    setPlaybackRate(video, speedOfSegment(segment));
     const target = Math.min(Math.max(segment.inPoint + offset * speedOfSegment(segment), segment.inPoint), segment.outPoint);
     seekVideo(video, target, autoplay);
 
