@@ -20,6 +20,7 @@ import { showDialog, closeDialog } from './dialog.js';
 import { createAiPanel } from './ai/panel.js';
 import { canvasSize } from './ai/evaluate.js';
 import { analyseVideo } from './ai/analysis.js';
+import { frameStats, diagnose } from './ai/gradeStats.js';
 import { checkClipFile, checkMusicFile, openFailureMessage } from './fileCheck.js';
 import {
   serialiseProject,
@@ -124,6 +125,12 @@ const captionsEmpty = $('captionsEmpty');
 
 const zoomInput = $('zoomInput');
 const previewQuality = $('previewQuality');
+const scopesBtn = $('scopesBtn');
+const scopesPanel = $('scopesPanel');
+const scopeCanvas = $('scopeCanvas');
+const scopeReadout = $('scopeReadout');
+const scopeCopyBtn = $('scopeCopyBtn');
+const scopeSaveBtn = $('scopeSaveBtn');
 const zoomOut = $('zoomOut');
 
 const storageLine = $('storageLine');
@@ -206,6 +213,9 @@ let lastGlobalToastAt = 0; // rate limit for the "something went wrong" toast
 let lastSaveOk = false;    // did the last autosave actually write the project?
 let previewScale = 1;      // 1 = full, 0.667 = 720, 0.5 = 540
 let slowHintShown = false; // the "effects are heavy" hint is shown once
+let scopesOpen = false;    // the scopes panel is open
+let scopesTimer = null;
+let lastScopeStats = null;
 let perfTimer = null;
 const skippedFileIds = new Set(); // files we will not try to save again this session
 let saving = false;             // a save is running right now
@@ -230,6 +240,7 @@ const timeline = createTimeline({
   onSelect: (id) => {
     selectedId = id;
     applyCanvasShape();
+  if (scopesOpen) updateScopes();
   timeline.render(selectedId, selectedOverlayId);
     updateButtons();
   },
@@ -561,6 +572,7 @@ function refreshAll() {
   if (playheadT > total) playheadT = total;
 
   applyCanvasShape();
+  if (scopesOpen) updateScopes();
   timeline.render(selectedId, selectedOverlayId);
   // render() rebuilds the strip, so put the playhead back where it belongs.
   timeline.setPlayhead(playheadT);
@@ -600,6 +612,7 @@ function selectOverlay(overlayId) {
   canvas.classList.toggle('can-drag', !!overlayId);
   player.setSelectedOverlay(overlayId);
   applyCanvasShape();
+  if (scopesOpen) updateScopes();
   timeline.render(selectedId, selectedOverlayId);
   renderPanel();
   updateButtons();
@@ -643,6 +656,7 @@ function renderPanel() {
 // Redraw after a change to the selected overlay.
 function afterOverlayChange() {
   applyCanvasShape();
+  if (scopesOpen) updateScopes();
   timeline.render(selectedId, selectedOverlayId);
   renderPanel();
   updateButtons();
@@ -826,6 +840,7 @@ function endDrag() {
   project.endUndoGroup();
   renderPanel();
   applyCanvasShape();
+  if (scopesOpen) updateScopes();
   timeline.render(selectedId, selectedOverlayId);
 }
 
@@ -1386,6 +1401,7 @@ function renderCueList(cues) {
     input.addEventListener('input', () => {
       project.updateCue(cue.id, { text: input.value });
       applyCanvasShape();
+  if (scopesOpen) updateScopes();
   timeline.render(selectedId, selectedOverlayId);
       player.refresh();
     });
@@ -2315,6 +2331,134 @@ function prefersReducedMotion() {
 function scrollToElement(element, block = 'center') {
   if (!element || typeof element.scrollIntoView !== 'function') return;
   element.scrollIntoView({ block, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+
+// --- scopes -------------------------------------------------------------
+
+// Reads the picture on screen and draws the histograms.
+function updateScopes() {
+  if (!scopesOpen || !scopeCanvas) return;
+  const width = 120;
+  const height = 214;
+  const scratch = document.createElement('canvas');
+  scratch.width = width;
+  scratch.height = height;
+  const sctx = scratch.getContext('2d');
+  sctx.drawImage(canvas, 0, 0, width, height);
+  const image = sctx.getImageData(0, 0, width, height);
+
+  const red = new Array(256).fill(0);
+  const green = new Array(256).fill(0);
+  const blue = new Array(256).fill(0);
+  const luma = new Array(256).fill(0);
+  const data = image.data;
+  for (let i = 0; i < data.length; i += 4) {
+    red[data[i]]++;
+    green[data[i + 1]]++;
+    blue[data[i + 2]]++;
+    luma[Math.round(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2])]++;
+  }
+
+  lastScopeStats = frameStats(data, width, height, 1);
+
+  const ctx = scopeCanvas.getContext('2d');
+  const w = scopeCanvas.width;
+  const h = scopeCanvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#0b0b0f';
+  ctx.fillRect(0, 0, w, h);
+
+  // Three histograms side by side, each in its own colour.
+  const peak = Math.max(1, ...red, ...green, ...blue);
+  const panelWidth = w / 3;
+  const draw = (bins, colour, offset) => {
+    ctx.beginPath();
+    ctx.moveTo(offset, h);
+    for (let i = 0; i < 256; i++) {
+      const x = offset + (i / 255) * panelWidth;
+      const y = h - (bins[i] / peak) * (h - 12);
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(offset + panelWidth, h);
+    ctx.closePath();
+    ctx.fillStyle = colour;
+    ctx.fill();
+  };
+  draw(red, 'rgba(255,90,95,0.55)', 0);
+  draw(green, 'rgba(53,199,89,0.5)', panelWidth);
+  draw(blue, 'rgba(80,140,255,0.5)', panelWidth * 2);
+
+  // A luma curve over the top, so the shape is easy to read.
+  const lumaPeak = Math.max(1, ...luma);
+  ctx.beginPath();
+  for (let i = 0; i < 256; i++) {
+    const x = (i / 255) * w;
+    const y = h - (luma[i] / lumaPeak) * (h - 12);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = '#f2f2f5';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  if (scopeReadout && lastScopeStats) {
+    const stats = lastScopeStats;
+    const cast = stats.cast.warmCool > 0.08 ? 'slightly warm'
+      : stats.cast.warmCool < -0.08 ? 'slightly cool'
+        : stats.cast.greenMagenta < -0.08 ? 'slightly green'
+          : stats.cast.greenMagenta > 0.08 ? 'slightly magenta' : 'neutral';
+    scopeReadout.textContent = 'Brightness ' + stats.meanLuma.toFixed(2)
+      + ', blacks clipped ' + Math.round(stats.clippedBlack * 100) + '%, whites clipped '
+      + Math.round(stats.clippedWhite * 100) + '%, cast: ' + cast + '.'
+      + ' (' + diagnose(stats).join(', ') + ')';
+  }
+}
+
+function toggleScopes() {
+  scopesOpen = !scopesOpen;
+  if (scopesPanel) scopesPanel.hidden = !scopesOpen;
+  if (scopesOpen) {
+    updateScopes();
+    if (!scopesTimer) scopesTimer = setInterval(() => { if (player.isPlaying()) updateScopes(); }, 100);
+  }
+}
+
+if (scopesBtn) scopesBtn.addEventListener('click', toggleScopes);
+if (scopeCopyBtn) {
+  scopeCopyBtn.addEventListener('click', async () => {
+    if (!lastScopeStats) return;
+    const stats = lastScopeStats;
+    const text = 'Current frame: brightness ' + stats.meanLuma + ', p2 ' + stats.p2 + ', p50 ' + stats.p50
+      + ', p98 ' + stats.p98 + ', contrast ' + stats.contrast
+      + ', blacks clipped ' + Math.round(stats.clippedBlack * 100) + '%'
+      + ', whites clipped ' + Math.round(stats.clippedWhite * 100) + '%'
+      + ', saturation ' + stats.meanSaturation
+      + ', cast warmCool ' + stats.cast.warmCool + ' greenMagenta ' + stats.cast.greenMagenta
+      + ', skin ' + Math.round(stats.skinShare * 100) + '%'
+      + '. Diagnosis: ' + diagnose(stats).join(', ') + '.';
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Copied the readout.');
+    } catch (err) {
+      showToast('Could not copy. Select the text and copy it by hand.');
+    }
+  });
+}
+
+if (scopeSaveBtn) {
+  scopeSaveBtn.addEventListener('click', () => {
+    if (!scopeCanvas) return;
+    scopeCanvas.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'scopes.png';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
+      showToast('Scopes picture saved.');
+    }, 'image/png');
+  });
 }
 
 // --- performance monitor -----------------------------------------------

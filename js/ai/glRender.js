@@ -58,6 +58,8 @@ uniform float uLetterboxRatio;
 uniform float uSharpen;
 uniform float uTone;
 uniform float uFinishing;
+uniform vec3 uHsl[8];
+uniform float uSkinProtect;
 
 out vec4 outColor;
 
@@ -79,6 +81,29 @@ vec3 hueRotate(vec3 color, float degrees) {
     0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072
   );
   return clamp(color * m, 0.0, 1.0);
+}
+
+// The eight colour bands, the same formula as bandWeight() in grades.js.
+float bandWeight(float hue, float centre) {
+  float d = abs(mod(hue - centre + 540.0, 360.0) - 180.0);
+  d = 180.0 - d;
+  float reach = 45.0;
+  if (d >= reach) return 0.0;
+  float t = 1.0 - d / reach;
+  return t * t * (3.0 - 2.0 * t);
+}
+
+float hueOf(vec3 c) {
+  float maxC = max(max(c.r, c.g), c.b);
+  float minC = min(min(c.r, c.g), c.b);
+  float delta = maxC - minC;
+  if (delta <= 0.0001) return 0.0;
+  float h;
+  if (maxC == c.r) h = 60.0 * mod((c.g - c.b) / delta, 6.0);
+  else if (maxC == c.g) h = 60.0 * ((c.b - c.r) / delta + 2.0);
+  else h = 60.0 * ((c.r - c.g) / delta + 4.0);
+  if (h < 0.0) h += 360.0;
+  return h;
 }
 
 float hash(vec2 cell, float row) {
@@ -126,6 +151,53 @@ void main() {
 
   // hue
   if (uHue != 0.0) color = hueRotate(clamp(color, 0.0, 1.0), uHue);
+
+  // the eight colour bands, after hue and before split tone
+  if (uHsl[0] != vec3(0.0) || uHsl[1] != vec3(0.0) || uHsl[2] != vec3(0.0) || uHsl[3] != vec3(0.0)
+    || uHsl[4] != vec3(0.0) || uHsl[5] != vec3(0.0) || uHsl[6] != vec3(0.0) || uHsl[7] != vec3(0.0)) {
+    vec3 safe = clamp(color, 0.0, 1.0);
+    float hue = hueOf(safe);
+    float maxC = max(max(safe.r, safe.g), safe.b);
+    float minC = min(min(safe.r, safe.g), safe.b);
+    float saturation = maxC <= 0.0 ? 0.0 : (maxC - minC) / maxC;
+    float luma = dot(safe, vec3(0.2126, 0.7152, 0.0722));
+
+    float turn = 0.0;
+    float sat = 0.0;
+    float lum = 0.0;
+    float total = 0.0;
+    float centres[8] = float[8](0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 280.0, 320.0);
+    for (int i = 0; i < 8; i++) {
+      vec3 change = uHsl[i];
+      if (change == vec3(0.0)) continue;
+      float w = bandWeight(hue, centres[i]);
+      if (w <= 0.0) continue;
+      turn += change.x * w;
+      sat += change.y * w;
+      lum += change.z * w;
+      total += w;
+    }
+
+    if (total > 0.0) {
+      bool isSkin = hue >= 0.0 && hue <= 50.0 && saturation > 0.15 && saturation < 0.75 && luma > 0.25 && luma < 0.92;
+      float protect = isSkin ? 1.0 - uSkinProtect : 1.0;
+      if (protect > 0.0) {
+        float angle = radians((turn / total) * 30.0 * protect);
+        float cs = cos(angle);
+        float sn = sin(angle);
+        mat3 m = mat3(
+          0.213 + cs * 0.787 - sn * 0.213, 0.715 - cs * 0.715 - sn * 0.715, 0.072 - cs * 0.072 + sn * 0.928,
+          0.213 - cs * 0.213 + sn * 0.143, 0.715 + cs * 0.285 + sn * 0.140, 0.072 - cs * 0.072 - sn * 0.283,
+          0.213 - cs * 0.213 - sn * 0.787, 0.715 - cs * 0.715 + sn * 0.715, 0.072 + cs * 0.928 + sn * 0.072
+        );
+        color = clamp(color * m, 0.0, 1.0);
+
+        float grey2 = dot(color, vec3(0.2126, 0.7152, 0.0722));
+        color = mix(vec3(grey2), color, 1.0 + (sat / total) * protect);
+        color += (lum / total) * protect * 0.35;
+      }
+    }
+  }
 
   // split tone
   if (uSplitStrength > 0.0) {
@@ -269,7 +341,7 @@ export function createGlRenderer() {
         'uVignetteAmount', 'uVignetteSize', 'uVignetteSoft', 'uGrain', 'uGrainSize',
         'uPixelate', 'uScanIntensity', 'uScanCount', 'uRgbSplit', 'uRgbDir',
         'uPosterize', 'uInvert', 'uDuotone', 'uDuoDark', 'uDuoLight', 'uLetterboxRatio', 'uSharpen',
-        'uTone', 'uFinishing',
+        'uTone', 'uFinishing', 'uHsl[0]', 'uSkinProtect',
       ];
       for (const name of names) uniforms[name] = gl.getUniformLocation(program, name);
 
@@ -386,6 +458,21 @@ export function createGlRenderer() {
     set1f('uSharpen', g.sharpen || 0);
     set1f('uTone', tone ? 1 : 0);
     set1f('uFinishing', finishing ? 1 : 0);
+
+    // The eight colour bands: three numbers each.
+    const bandNames = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'];
+    const hslLocation = gl.getUniformLocation(program, 'uHsl');
+    if (hslLocation) {
+      const values = new Float32Array(24);
+      bandNames.forEach((name, index) => {
+        const band = (g.hsl && g.hsl[name]) || {};
+        values[index * 3] = Number(band.hue) || 0;
+        values[index * 3 + 1] = Number(band.sat) || 0;
+        values[index * 3 + 2] = Number(band.lum) || 0;
+      });
+      gl.uniform3fv(hslLocation, values);
+    }
+    set1f('uSkinProtect', g.skinProtect || 0);
 
     // The per-pixel effects, in the order the script gives.
     let pixelate = 0;

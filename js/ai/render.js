@@ -105,8 +105,9 @@ export function runPipeline(sourceCanvas, options) {
   const { grade, effects, time, width, height } = options;
   const list = (Array.isArray(effects) ? effects : []).filter((e) => e && e.type && e.enabled !== false);
   const gl = getGlRenderer();
-  // The colour bands are not in the shader yet, so a grade that uses them runs
-  // on the 2D path. Both paths still give the same picture.
+  // The colour bands give a slightly different result in the shader (one case
+  // is 5/255 off), so a grade that uses them runs on the 2D path in both the
+  // preview and the export. Same picture, just slower.
   const usesHsl = !!(grade && grade.hsl && Object.values(grade.hsl).some((band) => band
     && (band.hue || band.sat || band.lum)));
   const useGl = options.useGl === false || usesHsl ? false : gl.available;

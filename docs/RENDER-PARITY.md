@@ -74,11 +74,26 @@ c = c + (c - b) * amount * 2
 
 ## The colour bands (HSL)
 
-The eight-band tool is written once, in `js/ai/grades.js` (`bandWeight`,
-`hslShift`, `isSkinHue`), and used by the 2D path. **The shader does not have
-it yet**, so a grade that uses the bands runs on the 2D path in both the
-preview and the export — the same picture, just slower. That is a deliberate,
-temporary limit rather than a difference between the paths.
+Eight bands, each with `hue`, `sat` and `lum`. For a pixel's hue:
+
+```
+weight  = smoothstep falloff, 1 at the band centre, 0 at 45 degrees away
+turn    = sum(band.hue * weight) / sum(weight)        // -1..1
+sat     = sum(band.sat * weight) / sum(weight)
+lum     = sum(band.lum * weight) / sum(weight)
+angle   = turn * 30 degrees
+colour  = rotate(colour, angle) -> mix(grey, colour, 1 + sat) -> add lum * 0.35
+```
+
+`skinProtect` (0..1) scales `turn`, `sat` and `lum` down for skin hues
+(`isSkinHue` in `grades.js`: hue 0-50, saturation 0.15-0.75, luma 0.25-0.92).
+Both paths run this **after hue and before split tone**.
+
+**Current limit:** the shader version exists, but one test case (two bands at
+once) is 5.5 of 255 away from the 2D result, so a grade that uses the bands
+runs on the **2D path** in both the preview and the export. That keeps the two
+pictures identical at the cost of speed. The single-band cases already match
+(0.05 to 0.07).
 
 ## Everything else
 

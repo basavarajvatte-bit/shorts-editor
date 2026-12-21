@@ -85,6 +85,7 @@
         <button id="audioBtn" class="btn" type="button">Audio</button>
         <button id="captionsBtn" class="btn" type="button">Captions</button>
         <button id="aiBtn" class="btn" type="button">AI Edit</button>
+        <button id="scopesBtn" class="btn" type="button">Scopes</button>
         <button id="exportBtn" class="btn" type="button" disabled>Export</button>
       </div>
       <p class="row-hint" id="hintProject" hidden></p>
@@ -325,6 +326,16 @@
     </section>
 
     <!-- Export panel: quality, progress, and the finished file. -->
+    <section class="scopes-panel" id="scopesPanel" hidden>
+      <h2>Scopes</h2>
+      <canvas id="scopeCanvas" class="scope-canvas" width="360" height="150" aria-label="Histogram of the current frame"></canvas>
+      <p class="scope-readout" id="scopeReadout">—</p>
+      <div class="row">
+        <button id="scopeCopyBtn" class="btn small" type="button">Copy readout for Claude</button>
+        <button id="scopeSaveBtn" class="btn small" type="button">Save scopes picture</button>
+      </div>
+    </section>
+
     <section class="ai-panel" id="aiPanel" hidden>
       <h2>AI Edit</h2>
       <div class="ai-howto">
@@ -442,7 +453,7 @@
   </main>
 
   <footer class="foot">
-    <span id="buildStamp">Phase 8 &middot; stage 2e</span>
+    <span id="buildStamp">Phase 8 &middot; stage 2f</span>
   </footer>
 
   <script type="module" src="./js/app.js"></script>
