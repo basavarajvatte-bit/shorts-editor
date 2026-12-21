@@ -5,6 +5,7 @@ import { parseScriptText } from './parse.js';
 import { validateScript } from './validate.js';
 import { applyScript } from './apply.js';
 import { buildGuide } from './guide.js';
+import { LOOK_NAMES } from './grades.js';
 import { buildProjectInfo, infoSizeText } from './projectInfo.js';
 import { makeContactSheet } from './contactSheet.js';
 
@@ -48,6 +49,8 @@ export function createAiPanel({ project, actions }) {
     sheetFrames: el('aiSheetFrames'),
     sheetGo: el('aiSheetGoBtn'),
     sheetMode: el('aiSheetMode'),
+    looksBtn: el('looksBtn'),
+    looksStrip: el('looksStrip'),
   };
 
   let result = null;   // the last validation result
@@ -88,7 +91,58 @@ export function createAiPanel({ project, actions }) {
   function showResult(checked) {
     clearLists();
     if (!checked) {
-      setStatus('none', 'No script checked yet.');
+      // The looks strip: one small picture per look, drawn one at a time so the
+  // phone never holds 18 frames in memory at once.
+  async function showLooks() {
+    if (!ui.looksStrip) return;
+    if (!ui.looksStrip.hidden) {
+      ui.looksStrip.hidden = true;
+      ui.looksStrip.replaceChildren();
+      return;
+    }
+    const frame = actions.currentFrame ? actions.currentFrame() : null;
+    if (!frame) {
+      toast('Add a clip and put the playhead on it first.');
+      return;
+    }
+
+    ui.looksStrip.hidden = false;
+    ui.looksStrip.replaceChildren();
+    const tiles = [];
+
+    for (const name of LOOK_NAMES) {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'look-tile';
+      tile.title = name;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 96;
+      canvas.height = Math.round(96 / (frame.aspect || 0.5625));
+      tile.append(canvas);
+      const label = document.createElement('span');
+      label.textContent = name.replace(/_/g, ' ');
+      tile.append(label);
+
+      tile.addEventListener('click', () => {
+        copyText(name, 'the look name');
+      });
+
+      ui.looksStrip.append(tile);
+      tiles.push({ tile, canvas, name });
+    }
+
+    // Draw them one by one, yielding between tiles.
+    for (const entry of tiles) {
+      if (!actions.drawLook) continue;
+      await actions.drawLook(entry.canvas, entry.name, 0.6);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
+  if (ui.looksBtn) ui.looksBtn.addEventListener('click', () => { showLooks(); });
+
+  setStatus('none', 'No script checked yet.');
       if (ui.apply) ui.apply.disabled = true;
       return;
     }
@@ -282,7 +336,58 @@ export function createAiPanel({ project, actions }) {
       ui.text.value = '';
       result = null;
       clearLists();
-      setStatus('none', 'No script checked yet.');
+      // The looks strip: one small picture per look, drawn one at a time so the
+  // phone never holds 18 frames in memory at once.
+  async function showLooks() {
+    if (!ui.looksStrip) return;
+    if (!ui.looksStrip.hidden) {
+      ui.looksStrip.hidden = true;
+      ui.looksStrip.replaceChildren();
+      return;
+    }
+    const frame = actions.currentFrame ? actions.currentFrame() : null;
+    if (!frame) {
+      toast('Add a clip and put the playhead on it first.');
+      return;
+    }
+
+    ui.looksStrip.hidden = false;
+    ui.looksStrip.replaceChildren();
+    const tiles = [];
+
+    for (const name of LOOK_NAMES) {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'look-tile';
+      tile.title = name;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 96;
+      canvas.height = Math.round(96 / (frame.aspect || 0.5625));
+      tile.append(canvas);
+      const label = document.createElement('span');
+      label.textContent = name.replace(/_/g, ' ');
+      tile.append(label);
+
+      tile.addEventListener('click', () => {
+        copyText(name, 'the look name');
+      });
+
+      ui.looksStrip.append(tile);
+      tiles.push({ tile, canvas, name });
+    }
+
+    // Draw them one by one, yielding between tiles.
+    for (const entry of tiles) {
+      if (!actions.drawLook) continue;
+      await actions.drawLook(entry.canvas, entry.name, 0.6);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
+  if (ui.looksBtn) ui.looksBtn.addEventListener('click', () => { showLooks(); });
+
+  setStatus('none', 'No script checked yet.');
       if (ui.apply) ui.apply.disabled = true;
     });
   }
@@ -392,6 +497,57 @@ export function createAiPanel({ project, actions }) {
       }
     });
   }
+
+  // The looks strip: one small picture per look, drawn one at a time so the
+  // phone never holds 18 frames in memory at once.
+  async function showLooks() {
+    if (!ui.looksStrip) return;
+    if (!ui.looksStrip.hidden) {
+      ui.looksStrip.hidden = true;
+      ui.looksStrip.replaceChildren();
+      return;
+    }
+    const frame = actions.currentFrame ? actions.currentFrame() : null;
+    if (!frame) {
+      toast('Add a clip and put the playhead on it first.');
+      return;
+    }
+
+    ui.looksStrip.hidden = false;
+    ui.looksStrip.replaceChildren();
+    const tiles = [];
+
+    for (const name of LOOK_NAMES) {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'look-tile';
+      tile.title = name;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 96;
+      canvas.height = Math.round(96 / (frame.aspect || 0.5625));
+      tile.append(canvas);
+      const label = document.createElement('span');
+      label.textContent = name.replace(/_/g, ' ');
+      tile.append(label);
+
+      tile.addEventListener('click', () => {
+        copyText(name, 'the look name');
+      });
+
+      ui.looksStrip.append(tile);
+      tiles.push({ tile, canvas, name });
+    }
+
+    // Draw them one by one, yielding between tiles.
+    for (const entry of tiles) {
+      if (!actions.drawLook) continue;
+      await actions.drawLook(entry.canvas, entry.name, 0.6);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
+  if (ui.looksBtn) ui.looksBtn.addEventListener('click', () => { showLooks(); });
 
   setStatus('none', 'No script checked yet.');
   if (ui.apply) ui.apply.disabled = true;

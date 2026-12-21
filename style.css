@@ -621,6 +621,42 @@ input[type="color"] {
 
 .compare-divider[hidden] { display: none; }
 
+.looks-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.looks-strip[hidden] { display: none; }
+
+.look-tile {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 10.5px;
+  line-height: 1.2;
+  text-align: center;
+  touch-action: manipulation;
+  min-height: 44px;
+}
+
+.look-tile canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #000;
+}
+
+.look-tile span {
+  display: block;
+  padding: 3px 2px;
+}
+
 /* ---- scopes ---- */
 .scopes-panel {
   display: flex;

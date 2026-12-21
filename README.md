@@ -104,7 +104,8 @@ check reports the frame rate and which engine ran. Stage 2e adds the grading ana
 "auto" grade and "matchTo", the eight-band HSL tool, a grading cookbook in the guide and a
 Scopes panel (RGB histograms, a luma curve and a plain readout), and Stage 2g
 adds hold-to-compare, a split divider, contact sheets in Original / Graded /
-Before-After and .cube LUT import with a strength slider. Stage 3 adds the 21 transitions, with the incoming clip overlapping the one
+Before-After, .cube LUT import with a strength slider, and a Looks preview strip
+(every look on the current frame at 0.6, tap a tile to copy its name). Stage 3 adds the 21 transitions, with the incoming clip overlapping the one
 before it, a sound crossfade and a shadow video element when both clips come
 from the same file. Layers arrive in a later stage.
 

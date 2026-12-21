@@ -68,6 +68,26 @@ test('a look at strength 1 changes something', () => {
   }
 });
 
+test('every look is subtle at half strength and stylised at full', () => {
+  // At 0.5 nothing may jump out; at 1 it may be strong but not extreme.
+  const halfLimits = { contrast: 0.18, saturation: 0.6, temperature: 0.16, tint: 0.12, fade: 0.15, shadows: 0.12, highlights: 0.12, brightness: 0.1, sharpen: 0.2 };
+  const fullLimits = { contrast: 0.35, saturation: 1, temperature: 0.3, tint: 0.2, fade: 0.3, shadows: 0.25, highlights: 0.2, brightness: 0.15, sharpen: 0.4 };
+
+  for (const name of LOOK_NAMES) {
+    const half = lookGrade(name, 0.5);
+    const full = lookGrade(name, 1);
+    for (const [key, limit] of Object.entries(halfLimits)) {
+      const value = Math.abs(half[key] || 0);
+      assert.ok(value <= limit + 1e-9, name + ' at 0.5: ' + key + ' = ' + value);
+    }
+    for (const [key, limit] of Object.entries(fullLimits)) {
+      const value = Math.abs(full[key] || 0);
+      assert.ok(value <= limit + 1e-9, name + ' at 1: ' + key + ' = ' + value);
+    }
+    if (half.splitTone) assert.ok(half.splitTone.strength <= 0.3, name + ' split tone at 0.5');
+  }
+});
+
 test('a look at half strength is between neutral and full', () => {
   const half = lookGrade('vivid_pop', 0.5);
   const full = lookGrade('vivid_pop', 1);

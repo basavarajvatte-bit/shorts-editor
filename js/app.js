@@ -18,7 +18,8 @@ import { buildTimelineSamples, decodeSourceToMono, SAMPLE_RATE } from './timelin
 import { buildCues, chunksToWords } from './captionBuilder.js';
 import { showDialog, closeDialog } from './dialog.js';
 import { createAiPanel } from './ai/panel.js';
-import { canvasSize } from './ai/evaluate.js';
+import { canvasSize, evaluateFrame } from './ai/evaluate.js';
+import { renderFrame } from './ai/render.js';
 import { analyseVideo } from './ai/analysis.js';
 import { parseCube } from './ai/lut.js';
 import { frameStats, diagnose } from './ai/gradeStats.js';
@@ -1746,6 +1747,21 @@ const aiPanel = createAiPanel({
     scroll: (element) => scrollToElement(element, 'start'),
     videoFor: (sourceId) => player.getVideoFor(sourceId),
     player: () => player,
+    // The frame the playhead is on, for the looks strip.
+    currentFrame: () => {
+      const frame = evaluateFrame(project, playheadT);
+      if (!frame.item) return null;
+      return { time: playheadT, aspect: frame.canvas.width / frame.canvas.height };
+    },
+    // One look on one small canvas.
+    drawLook: async (target, name, strength) => {
+      const frame = evaluateFrame(project, playheadT);
+      if (!frame.item) return;
+      const video = player.getVideoFor(frame.item.sourceId);
+      const grade = { ...(frame.item.grade || {}), look: { name, strength } };
+      const ctx = target.getContext('2d');
+      renderFrame(ctx, { ...frame, item: { ...frame.item, grade } }, target.width, target.height, video);
+    },
   },
 });
 
