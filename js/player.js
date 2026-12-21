@@ -2,7 +2,7 @@
 // only the active one plays. Frames and text overlays are drawn on the canvas.
 
 import { drawOverlay, drawOverlays, drawSelection } from './overlayRenderer.js';
-import { musicGainAt, musicPositionAt, originalGain } from './audioMix.js';
+import { musicGainAt, musicPositionAt, originalGain, crossfadeGains } from './audioMix.js';
 import { evaluateFrame } from './ai/evaluate.js';
 import { renderFrame } from './ai/render.js';
 
@@ -55,18 +55,25 @@ export function createPlayer(canvas, project, handlers = {}) {
     if (frame.item && frame.item.type !== 'color') {
       video = videos.get(frame.item.sourceId) || null;
     }
-    return { frame, video };
+    const outgoingId = frame.transition ? frame.transition.from.sourceId : null;
+    return {
+      frame,
+      video,
+      videoFor: (sourceId) => (outgoingId && sourceId === outgoingId
+        ? transitionVideo(sourceId)
+        : (videos.get(sourceId) || null)),
+    };
   }
 
   // Puts the current frame on the offscreen canvas, through the one renderer.
   function drawVideoFrame(target, time) {
     const at = time === undefined ? currentTime() : time;
-    const { frame, video } = frameAt(at);
+    const { frame, video, videoFor } = frameAt(at);
 
     // A script can set the fit per item; otherwise the Fit button decides.
     if (frame.item && !frame.item.fit) frame.item.fit = mode === FIT ? 'fit' : 'fill';
 
-    renderFrame(target, frame, canvas.width, canvas.height, video);
+    renderFrame(target, frame, canvas.width, canvas.height, video, videoFor);
   }
 
   // Text is laid out for a 1080 wide canvas and scaled to the real one, so it
@@ -80,6 +87,85 @@ export function createPlayer(canvas, project, handlers = {}) {
     if (caption) drawOverlay(target, caption, 1080, logicalHeight);
     drawOverlays(target, project.getOverlays(), time, 1080, logicalHeight);
     target.restore();
+  }
+
+  // A transition between two clips of the SAME file needs a second element,
+  // because one element can only be at one moment. It is made on demand and
+  // released as soon as the transition is over.
+  let shadowVideo = null;
+
+  function ensureShadow() {
+    if (shadowVideo) return shadowVideo;
+    const source = activeVideo;
+    if (!source || !source.src) return null;
+    shadowVideo = document.createElement('video');
+    shadowVideo.muted = true;
+    shadowVideo.playsInline = true;
+    shadowVideo.preload = 'auto';
+    shadowVideo.src = source.src;
+    shadowVideo.style.display = 'none';
+    document.body.append(shadowVideo);
+    return shadowVideo;
+  }
+
+  function releaseShadow() {
+    if (!shadowVideo) return;
+    try {
+      shadowVideo.pause();
+      shadowVideo.removeAttribute('src');
+      shadowVideo.load();
+      shadowVideo.remove();
+    } catch (err) { /* it is going away anyway */ }
+    shadowVideo = null;
+  }
+
+  // The element to draw the outgoing clip from.
+  function transitionVideo(sourceId) {
+    if (!sourceId) return null;
+    if (sourceId !== activeSourceId) return videos.get(sourceId) || null;
+    return ensureShadow();
+  }
+
+  // During a transition the outgoing clip is still on screen, so its video has
+  // to be at the right place too. Only one extra element, never more.
+  function syncTransitionVideo(time) {
+    const running = project.transitionAt ? project.transitionAt(time) : null;
+
+    // The sound crossfades over the same time.
+    if (running) {
+      const active = project.getSegments().find((segment) => segment.id === activeSegmentId) || null;
+      applySegmentGain(active, {
+        progress: running.progress,
+        fromSourceId: running.from.segment.sourceId,
+        fromVolume: running.from.segment.volume,
+        fromMuted: running.from.segment.muted,
+      });
+    }
+
+    if (!running) {
+      releaseShadow();
+      return;
+    }
+    const fromId = running.from.segment.sourceId;
+    const video = transitionVideo(fromId);
+    if (!video || !fromSegmentPlayable(running.from.segment)) return;
+    const segment = running.from.segment;
+    const speed = speedOfSegment(segment);
+    const wanted = Math.min(Math.max(segment.inPoint + running.from.offsetInSegment * speed, segment.inPoint), segment.outPoint);
+    if (Math.abs(video.currentTime - wanted) > 0.15) {
+      try {
+        video.currentTime = wanted;
+      } catch (err) { /* it catches up on its own */ }
+    }
+    if (playing && video.paused) {
+      setPlaybackRate(video, speed);
+      video.play().catch(() => {});
+    }
+    if (!playing && !video.paused) video.pause();
+  }
+
+  function fromSegmentPlayable(segment) {
+    return !!segment && segment.type !== 'color';
   }
 
   function draw() {
@@ -112,6 +198,7 @@ export function createPlayer(canvas, project, handlers = {}) {
 
     // Music position and fade are kept in step with the timeline every frame.
     syncMusic(time);
+    syncTransitionVideo(time);
 
     // While exporting, every frame also goes to the clean canvas.
     if (exportSink) drawCleanFrame(exportSink);
@@ -144,8 +231,8 @@ export function createPlayer(canvas, project, handlers = {}) {
     const h = sink.height;
 
     const time = currentTime();
-    const { frame, video } = frameAt(time);
-    renderFrame(sctx, frame, w, h, video);
+    const { frame, video, videoFor } = frameAt(time);
+    renderFrame(sctx, frame, w, h, video, videoFor);
 
     drawText(sctx, w, h, time);
   }
@@ -224,14 +311,19 @@ export function createPlayer(canvas, project, handlers = {}) {
   // Volume and mute of the clips themselves, applied straight away.
   // Each clip can carry its own level (scripts set it); the global setting
   // multiplies it.
-  function applySegmentGain(segment) {
+  function applySegmentGain(segment, transition) {
     if (!audio) return;
     const settings = project.getAudio();
     const base = originalGain(settings.originalVolume, settings.originalMuted);
+    const fade = transition ? crossfadeGains(transition.progress) : null;
+
     for (const [sourceId, gain] of audio.originals.entries()) {
       if (segment && segment.sourceId === sourceId) {
         const own = segment.muted ? 0 : (segment.volume === undefined ? 1 : segment.volume);
-        gain.gain.value = base * own;
+        gain.gain.value = base * own * (fade ? fade.in : 1);
+      } else if (transition && transition.fromSourceId === sourceId) {
+        const own = transition.fromMuted ? 0 : (transition.fromVolume === undefined ? 1 : transition.fromVolume);
+        gain.gain.value = base * own * fade.out;
       } else {
         gain.gain.value = base;
       }

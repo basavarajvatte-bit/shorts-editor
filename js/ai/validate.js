@@ -395,15 +395,41 @@ function checkTimeline(normalized, ctx, out) {
     item.duration = Math.round(onTimeline * 1000) / 1000;
   });
 
+  // Transitions: the first clip's is ignored, and a transition may be at most
+  // half of either clip it joins.
+  items.forEach((item, index) => {
+    if (!item.transition) return;
+    const path = 'timeline[' + index + '].transition';
+    if (index === 0) {
+      out.warnings.push(msg('warning', 'first-transition', 'The first clip has nothing before it, so its transition is ignored.', '', path, short(item.transition.type)));
+      item.transition = null;
+      return;
+    }
+    const previous = items[index - 1];
+    const limit = Math.min(previous.duration || 0, item.duration || 0) / 2;
+    const wanted = item.transition.duration === undefined ? 0.5 : item.transition.duration;
+    if (limit <= 0) {
+      item.transition = null;
+      return;
+    }
+    if (wanted > limit) {
+      out.warnings.push(msg('warning', 'transition-clamped', 'A transition can be at most half of a clip. I used ' + (Math.round(limit * 100) / 100) + ' s.', '', path + '.duration', wanted));
+      item.transition.duration = Math.round(limit * 1000) / 1000;
+    }
+  });
+
   if (!items.length && normalized.mode !== 'update') {
     out.errors.push(msg('error', 'no-clips', 'The script has no clips, so there is nothing to show.', 'Ask Claude to include a "timeline" with at least one clip.', 'timeline'));
   }
 
   let time = 0;
-  items.forEach((item) => {
+  items.forEach((item, index) => {
+    const overlap = index > 0 && item.transition ? Math.min(item.transition.duration || 0.5, Math.min(items[index - 1].duration || 0, item.duration || 0) / 2) : 0;
+    if (index > 0) time -= overlap;
     item.start = Math.round(time * 1000) / 1000;
     time += item.duration || 0;
     item.end = Math.round(time * 1000) / 1000;
+    item.overlap = Math.round(overlap * 1000) / 1000;
   });
   normalized.totalDuration = Math.round(time * 1000) / 1000;
 

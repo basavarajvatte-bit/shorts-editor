@@ -183,11 +183,11 @@ export const SCHEMA = {
       softness: { type: 'number', min: 0, max: 1, default: 0.1, status: P, desc: 'Edge softness.', example: '0.1' },
       spill: { type: 'number', min: 0, max: 1, default: 0.5, status: P, desc: 'Remove colour spill.', example: '0.5' },
     } },
-    transition: { type: 'object', status: P, desc: 'How this clip comes in.', example: '{"type":"crossfade"}', fields: {
-      type: { type: 'enum', values: ['crossfade', 'dipBlack', 'dipWhite', 'dipColor', 'slideLeft', 'slideRight', 'slideUp', 'slideDown', 'pushLeft', 'pushRight', 'wipeLeft', 'wipeRight', 'wipeUp', 'wipeDown', 'zoomIn', 'zoomOut', 'blurDissolve', 'glitch', 'flash', 'circleOpen', 'whipPan'], status: P, desc: 'Transition name.', example: '"crossfade"' },
-      duration: { type: 'number', min: 0.1, max: 2, default: 0.5, status: P, desc: 'How long.', example: '0.5' },
-      ease: { type: 'enum', values: ['linear', 'easeIn', 'easeOut', 'easeInOut', 'hold', 'backOut', 'bounceOut', 'elasticOut'], default: 'linear', status: P, desc: 'Speed curve.', example: '"easeOut"' },
-      color: { type: 'color', default: '#000000', status: P, desc: 'Only for dipColor.', example: '"#000000"' },
+    transition: { type: 'object', status: L, desc: 'How this clip comes in. It overlaps the clip before it, so the video gets shorter by this much.', example: '{"type":"crossfade"}', fields: {
+      type: { type: 'enum', values: ['crossfade', 'dipBlack', 'dipWhite', 'dipColor', 'slideLeft', 'slideRight', 'slideUp', 'slideDown', 'pushLeft', 'pushRight', 'wipeLeft', 'wipeRight', 'wipeUp', 'wipeDown', 'zoomIn', 'zoomOut', 'blurDissolve', 'glitch', 'flash', 'circleOpen', 'whipPan'], default: 'crossfade', status: L, desc: 'Transition name.', example: '"crossfade"' },
+      duration: { type: 'number', min: 0.1, max: 2, default: 0.5, status: L, desc: 'How long; at most half of either clip.', example: '0.5' },
+      ease: { type: 'enum', values: ['linear', 'easeIn', 'easeOut', 'easeInOut', 'hold', 'backOut', 'bounceOut', 'elasticOut'], default: 'linear', status: L, desc: 'Speed curve.', example: '"easeOut"' },
+      color: { type: 'color', default: '#000000', status: L, desc: 'Only for dipColor.', example: '"#000000"' },
     } },
   } },
 

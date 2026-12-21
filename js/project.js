@@ -98,6 +98,40 @@ export function createProject() {
     return Number.isFinite(speed) && speed > 0 ? speed : 1;
   }
 
+  // How long two clips overlap because of the transition into "index".
+  // A transition can be at most half as long as either clip.
+  function overlapOf(index) {
+    const segment = segments[index];
+    if (!segment || index <= 0 || !segment.transition) return 0;
+    const previous = segments[index - 1];
+    if (!previous) return 0;
+    const wanted = Number(segment.transition.duration);
+    const duration = Number.isFinite(wanted) && wanted > 0 ? wanted : 0.5;
+    const limit = Math.min(durationOf(previous), durationOf(segment)) / 2;
+    return Math.max(0, Math.min(2, duration, limit));
+  }
+
+  function transitionOf(index) {
+    const segment = segments[index];
+    if (!segment || !segment.transition || index <= 0) return null;
+    const overlap = overlapOf(index);
+    if (overlap <= 0) return null;
+    return {
+      type: segment.transition.type || 'crossfade',
+      duration: overlap,
+      ease: segment.transition.ease || 'linear',
+      color: segment.transition.color || '#000000',
+    };
+  }
+
+  function setTransition(segmentId, transition) {
+    const index = indexOfSegment(segmentId);
+    if (index < 0) return false;
+    pushHistory();
+    segments[index].transition = transition ? { ...transition } : null;
+    return true;
+  }
+
   // How long an item lasts on the timeline.
   function durationOf(segment) {
     if (!segment) return 0;
@@ -107,10 +141,13 @@ export function createProject() {
     return Math.max(0, (segment.outPoint - segment.inPoint) / speedOf(segment));
   }
 
+  // Where an item starts on the output timeline. Each transition makes the
+  // timeline shorter, so the overlaps are taken off as we go.
   function startOf(index) {
     let start = 0;
     for (let i = 0; i < index; i++) start += durationOf(segments[i]);
-    return start;
+    for (let i = 1; i <= index; i++) start -= overlapOf(i);
+    return Math.max(0, start);
   }
 
   function indexOfSegment(segmentId) {
@@ -227,6 +264,7 @@ export function createProject() {
         grade: segment.grade ? { ...segment.grade } : null,
         effects: Array.isArray(segment.effects) ? segment.effects.map((e) => ({ ...e })) : [],
         mask: segment.mask ? { ...segment.mask } : null,
+        transition: segment.transition ? { ...segment.transition } : null,
       });
       noteId(segment.id);
     }
@@ -295,6 +333,7 @@ export function createProject() {
         grade: item.grade ? { ...item.grade } : null,
         effects: Array.isArray(item.effects) ? item.effects.map((e) => ({ ...e })) : [],
         mask: item.mask ? { ...item.mask } : null,
+        transition: item.transition ? { ...item.transition } : null,
       });
       noteId(segments[segments.length - 1].id);
     }
@@ -394,6 +433,9 @@ export function createProject() {
 
     pushHistory();
     const right = { ...segment, id: makeId('seg'), transform: { ...(segment.transform || defaultTransform()) } };
+    // The second half keeps no transition of its own; the first keeps the one
+    // that brings it in.
+    right.transition = null;
 
     if (segment.type === 'freeze' || segment.type === 'color') {
       right.duration = length - cut;
@@ -1059,7 +1101,10 @@ export function createProject() {
   // --- time ------------------------------------------------------------
 
   function totalDuration() {
-    return segments.reduce((sum, segment) => sum + durationOf(segment), 0);
+    let total = 0;
+    for (let i = 0; i < segments.length; i++) total += durationOf(segments[i]);
+    for (let i = 1; i < segments.length; i++) total -= overlapOf(i);
+    return Math.max(0, total);
   }
 
   // Which segment is playing at this timeline time.
@@ -1069,20 +1114,59 @@ export function createProject() {
     let t = Number.isFinite(timelineTime) ? timelineTime : 0;
     t = clamp(t, 0, total);
 
-    let start = 0;
     for (let i = 0; i < segments.length; i++) {
+      const start = startOf(i);
       const length = durationOf(segments[i]);
       const isLast = i === segments.length - 1;
-      if (t < start + length || isLast) {
-        const offsetInSegment = clamp(t - start, 0, length);
+      if (t < start + length - 1e-9 || isLast) {
         return {
           segment: segments[i],
           index: i,
-          offsetInSegment,
+          offsetInSegment: clamp(t - start, 0, length),
           segmentStart: start,
         };
       }
-      start += length;
+    }
+    return null;
+  }
+
+  // During a transition two clips are on screen: the one going out and the one
+  // coming in. Returns null when no transition is running at this time.
+  function transitionAt(timelineTime) {
+    if (segments.length < 2) return null;
+    const total = totalDuration();
+    let t = Number.isFinite(timelineTime) ? timelineTime : 0;
+    t = clamp(t, 0, total);
+
+    for (let i = 1; i < segments.length; i++) {
+      const overlap = overlapOf(i);
+      if (overlap <= 0) continue;
+      const start = startOf(i);
+      if (t < start || t >= start + overlap) continue;
+
+      const info = transitionOf(i);
+      const fromIndex = i - 1;
+      const fromStart = startOf(fromIndex);
+      return {
+        index: i,
+        type: info.type,
+        ease: info.ease,
+        color: info.color,
+        duration: overlap,
+        progress: clamp((t - start) / overlap, 0, 1),
+        from: {
+          segment: segments[fromIndex],
+          index: fromIndex,
+          offsetInSegment: clamp(t - fromStart, 0, durationOf(segments[fromIndex])),
+          segmentStart: fromStart,
+        },
+        to: {
+          segment: segments[i],
+          index: i,
+          offsetInSegment: clamp(t - start, 0, durationOf(segments[i])),
+          segmentStart: start,
+        },
+      };
     }
     return null;
   }
@@ -1134,6 +1218,10 @@ export function createProject() {
     getAdjustments,
     setAdjustments,
     durationOf,
+    overlapOf,
+    transitionOf,
+    transitionAt,
+    setTransition,
     // overlays
     addOverlay,
     updateOverlay,

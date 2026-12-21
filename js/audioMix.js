@@ -58,3 +58,13 @@ export function originalGain(volume, muted) {
   if (muted) return 0;
   return clamp(Number(volume) || 0, 0, 1);
 }
+
+// The sound of a transition: the clip going out fades down, the one coming in
+// fades up. Both use an equal-power curve, so the level does not dip.
+export function crossfadeGains(progress) {
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  return {
+    out: Math.cos((p * Math.PI) / 2),
+    in: Math.sin((p * Math.PI) / 2),
+  };
+}

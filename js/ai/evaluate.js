@@ -107,6 +107,24 @@ export function evaluateFrame(project, timelineTime) {
     item = evaluateItem({ ...hit.segment, durationOf: duration }, hit.offsetInSegment);
   }
 
+  // A transition puts two clips on screen at once.
+  let transition = null;
+  const running = project.transitionAt ? project.transitionAt(time) : null;
+  if (running) {
+    const fromLength = project.durationOf(running.from.segment);
+    const toLength = project.durationOf(running.to.segment);
+    transition = {
+      type: running.type,
+      ease: running.ease,
+      color: running.color,
+      duration: running.duration,
+      progress: running.progress,
+      from: evaluateItem({ ...running.from.segment, durationOf: fromLength }, running.from.offsetInSegment),
+      to: evaluateItem({ ...running.to.segment, durationOf: toLength }, running.to.offsetInSegment),
+    };
+    item = transition.to;
+  }
+
   // Adjustment ranges that are live at this moment.
   const adjustments = [];
   for (const adjustment of project.getAdjustments ? project.getAdjustments() : []) {
@@ -132,6 +150,7 @@ export function evaluateFrame(project, timelineTime) {
       background: canvas.background || '#000000',
     },
     item,
+    transition,
     // The first frame of the timeline has no item before the first clip.
     empty: !item,
   };

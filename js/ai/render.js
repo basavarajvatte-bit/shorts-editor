@@ -6,6 +6,8 @@
 import { applyEffects } from './effects.js';
 import { applyGrade, finishFrame, maskPath } from './grade2d.js';
 import { createGlRenderer } from './glRender.js';
+import { ease } from './easing.js';
+import { seededRandom, effectSeed } from './effects.js';
 
 let glRenderer = null;
 
@@ -186,8 +188,180 @@ function workedPicture(frame, width, height, video) {
   return { canvas: current, finished: true };
 }
 
+// One clip drawn into its own canvas, graded and with its effects.
+function itemCanvas(frame, item, width, height, video) {
+  const canvas = makeCanvas(width, height);
+  const ctx = canvas.getContext('2d');
+  const single = { ...frame, item, transition: null, adjustments: [] };
+  drawPicture(ctx, single, width, height, video);
+  return runPipeline(canvas, {
+    grade: item.grade || {},
+    effects: item.effects || [],
+    time: frame.time,
+    width,
+    height,
+  });
+}
+
+// The 21 transitions (5.10). "p" is the eased progress, 0 at the start.
+function drawTransition(ctx, frame, width, height, videoFor) {
+  const { type, ease: curve, color, from, to } = frame.transition;
+  const p = ease(curve || 'linear', frame.transition.progress);
+
+  const fromVideo = videoFor ? videoFor(from.sourceId) : null;
+  const toVideo = videoFor ? videoFor(to.sourceId) : null;
+  const a = itemCanvas(frame, from, width, height, fromVideo);
+  const b = itemCanvas(frame, to, width, height, toVideo);
+
+  const fill = color || '#000000';
+
+  if (type === 'dipBlack' || type === 'dipWhite' || type === 'dipColor') {
+    const dip = type === 'dipBlack' ? '#000000' : type === 'dipWhite' ? '#ffffff' : fill;
+    if (p < 0.5) {
+      ctx.drawImage(a, 0, 0);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, p * 2);
+      ctx.fillStyle = dip;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    } else {
+      ctx.drawImage(b, 0, 0);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 2 - p * 2);
+      ctx.fillStyle = dip;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+    return;
+  }
+
+  if (type === 'slideLeft' || type === 'slideRight' || type === 'slideUp' || type === 'slideDown'
+    || type === 'pushLeft' || type === 'pushRight') {
+    const horizontal = /Left|Right/.test(type);
+    const forward = /Left|Up/.test(type) ? 1 : -1;
+    const distance = horizontal ? width : height;
+
+    ctx.save();
+    if (horizontal) {
+      ctx.drawImage(a, -forward * p * distance, 0);
+      ctx.drawImage(b, forward * (1 - p) * distance, 0);
+    } else {
+      ctx.drawImage(a, 0, -forward * p * distance);
+      ctx.drawImage(b, 0, forward * (1 - p) * distance);
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (/^wipe/.test(type)) {
+    ctx.drawImage(a, 0, 0);
+    ctx.save();
+    ctx.beginPath();
+    if (type === 'wipeLeft') ctx.rect(width * (1 - p), 0, width * p, height);
+    else if (type === 'wipeRight') ctx.rect(0, 0, width * p, height);
+    else if (type === 'wipeUp') ctx.rect(0, height * (1 - p), width, height * p);
+    else ctx.rect(0, 0, width, height * p);
+    ctx.clip();
+    ctx.drawImage(b, 0, 0);
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'zoomIn' || type === 'zoomOut') {
+    const grow = type === 'zoomIn' ? 1 + p * 0.5 : 1 + (1 - p) * 0.5;
+    const shrink = type === 'zoomIn' ? 0.8 + p * 0.2 : 0.8 + (1 - p) * 0.2;
+    ctx.save();
+    ctx.globalAlpha = 1 - p;
+    ctx.drawImage(a, (width - width * grow) / 2, (height - height * grow) / 2, width * grow, height * grow);
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = p;
+    ctx.drawImage(b, (width - width * shrink) / 2, (height - height * shrink) / 2, width * shrink, height * shrink);
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'blurDissolve') {
+    const blur = Math.sin(Math.PI * p) * 12;
+    ctx.save();
+    ctx.globalAlpha = 1 - p;
+    ctx.filter = 'blur(' + blur + 'px)';
+    ctx.drawImage(a, 0, 0);
+    ctx.globalAlpha = p;
+    ctx.drawImage(b, 0, 0);
+    ctx.restore();
+    ctx.filter = 'none';
+    return;
+  }
+
+  if (type === 'circleOpen') {
+    ctx.drawImage(a, 0, 0);
+    ctx.save();
+    ctx.beginPath();
+    const radius = p * Math.hypot(width, height) * 0.6;
+    ctx.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(b, 0, 0);
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'flash') {
+    ctx.drawImage(a, 0, 0);
+    ctx.save();
+    ctx.globalAlpha = p;
+    ctx.drawImage(b, 0, 0);
+    ctx.globalAlpha = Math.sin(Math.PI * p) * 0.8;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'glitch') {
+    ctx.drawImage(a, 0, 0);
+    ctx.save();
+    ctx.globalAlpha = p;
+    ctx.drawImage(b, 0, 0);
+    ctx.restore();
+
+    const random = seededRandom(effectSeed(frame.time, 17));
+    const slices = 8 + Math.round(Math.abs(p - 0.5) * -20 + 10);
+    ctx.save();
+    for (let i = 0; i < slices; i++) {
+      const y = random() * height;
+      const sliceHeight = Math.max(2, random() * height * 0.08);
+      const dx = (random() - 0.5) * width * 0.1;
+      ctx.drawImage(p < 0.5 ? a : b, 0, y, width, sliceHeight, dx, y, width, sliceHeight);
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'whipPan') {
+    // A fast pan with a few motion-blurred samples.
+    const distance = width * 0.6;
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    for (let i = 0; i < 4; i++) {
+      const offset = distance * (i / 4) * (1 - p);
+      ctx.drawImage(a, -offset - p * distance, 0);
+      ctx.drawImage(b, width - offset - p * distance, 0);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // crossfade, and anything unknown
+  ctx.drawImage(a, 0, 0);
+  ctx.save();
+  ctx.globalAlpha = p;
+  ctx.drawImage(b, 0, 0);
+  ctx.restore();
+}
+
 // The whole frame: background, picture, grade, effects, masks, adjustments.
-export function renderFrame(ctx, frame, width, height, video) {
+export function renderFrame(ctx, frame, width, height, video, videoFor) {
   if (!ctx || !frame) return;
 
   const background = frame.canvas.background || '#000000';
@@ -200,6 +374,16 @@ export function renderFrame(ctx, frame, width, height, video) {
 
   const item = frame.item;
   if (!item) return;
+
+  // Two clips at once: draw the transition and stop here. The finishing steps
+  // are inside each clip's own canvas.
+  if (frame.transition) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, frame.transition.to.transform.opacity));
+    drawTransition(ctx, frame, width, height, videoFor || (() => video));
+    ctx.restore();
+    return;
+  }
 
   if (item.type === 'color') {
     ctx.save();

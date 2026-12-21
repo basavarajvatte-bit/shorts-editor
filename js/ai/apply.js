@@ -99,6 +99,7 @@ export function buildEdit(normalized, project) {
       grade: item.grade ? { ...item.grade } : null,
       effects: Array.isArray(item.effects) ? item.effects.map((e) => ({ ...e })) : [],
       mask: item.mask ? { ...item.mask } : null,
+      transition: item.transition ? { ...item.transition } : null,
     });
   }
 
@@ -190,6 +191,7 @@ export function mergeEdit(normalized, project) {
       if (item.grade !== undefined) existing.grade = { ...(existing.grade || {}), ...item.grade };
       if (item.effects !== undefined) existing.effects = item.effects.map((e) => ({ ...e }));
       if (item.mask !== undefined) existing.mask = { ...item.mask };
+      if (item.transition !== undefined) existing.transition = item.transition ? { ...item.transition } : null;
     } else {
       segments.push({
         id: item.id,

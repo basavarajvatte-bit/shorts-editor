@@ -80,6 +80,7 @@ export function serialiseProject(input) {
       grade: segment.grade ? { ...segment.grade } : null,
       effects: Array.isArray(segment.effects) ? segment.effects.map((e) => ({ ...e })) : [],
       mask: segment.mask ? { ...segment.mask } : null,
+      transition: segment.transition ? { ...segment.transition } : null,
     })),
     overlays: (data.overlays || []).map((overlay) => ({ ...overlay })),
     captions: {
@@ -157,6 +158,7 @@ export function deserialiseProject(raw) {
         grade: segment.grade && typeof segment.grade === 'object' ? { ...segment.grade } : null,
         effects: Array.isArray(segment.effects) ? segment.effects.map((e) => ({ ...e })) : [],
         mask: segment.mask && typeof segment.mask === 'object' ? { ...segment.mask } : null,
+        transition: segment.transition && typeof segment.transition === 'object' ? { ...segment.transition } : null,
       }))
       .filter((segment) => segment.outPoint > segment.inPoint),
     overlays: Array.isArray(raw.overlays) ? raw.overlays.filter((o) => o && o.id).map((o) => ({ ...o })) : [],
