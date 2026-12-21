@@ -45,10 +45,16 @@ export function buildLuts(grade) {
 }
 
 // Does the grade need the slower per-pixel cross-channel pass?
+// The fast path only runs the three tone tables, so anything that needs all
+// three channels together - saturation, vibrance, hue, fade, split tone, the
+// colour bands and an imported LUT - must use the full pixel pass.
 export function needsPixelPass(grade) {
   const g = prepareGrade(grade);
-  return !!(g.saturation || g.vibrance || g.hue || g.fade
-    || (g.splitTone && g.splitTone.strength));
+  if (g.saturation || g.vibrance || g.hue || g.fade) return true;
+  if (g.splitTone && g.splitTone.strength) return true;
+  if (g.hsl && Object.values(g.hsl).some((band) => band && (band.hue || band.sat || band.lum))) return true;
+  if (g.lut && g.lutData) return true;
+  return false;
 }
 
 function clamp255(value) {

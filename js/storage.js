@@ -61,6 +61,7 @@ export function serialiseProject(input) {
       background: (data.canvas && data.canvas.background) || '#000000',
     },
     adjustments: (data.adjustments || []).map((entry) => ({ ...entry })),
+    luts: (data.luts || []).map((lut) => ({ ...lut })),
     segments: (data.segments || []).map((segment) => ({
       id: segment.id,
       type: segment.type || 'clip',
@@ -130,6 +131,9 @@ export function deserialiseProject(raw) {
       background: (raw.canvas && raw.canvas.background) || '#000000',
     },
     adjustments: (Array.isArray(raw.adjustments) ? raw.adjustments : []).map((entry) => ({ ...entry })),
+    luts: (Array.isArray(raw.luts) ? raw.luts : [])
+      .filter((lut) => lut && lut.label && lut.size && Array.isArray(lut.data))
+      .map((lut) => ({ ...lut, data: lut.data.slice() })),
     // Old saves (version 1) simply have no script log.
     scripts: {
       log: (raw.scripts && Array.isArray(raw.scripts.log) ? raw.scripts.log : []).slice(0, 20).map((entry) => ({ ...entry })),

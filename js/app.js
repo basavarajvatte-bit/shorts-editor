@@ -2135,7 +2135,8 @@ async function saveNow() {
       overlays: project.getOverlays(),
       captions: project.getCaptions(),
       audio,
-      storedFiles: [...savedFileIds],
+      luts: project.getLuts().map((lut) => ({ ...lut, data: project.lutByLabel(lut.label).data })),
+    storedFiles: [...savedFileIds],
       savedAt: Date.now(),
     });
 

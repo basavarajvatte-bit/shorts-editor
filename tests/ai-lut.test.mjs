@@ -98,4 +98,55 @@ test('an empty file is refused', () => {
   assert.equal(parseCube(null).ok, false);
 });
 
+test('the table survives apply, undo, redo, save and restore', async () => {
+  const { createProject } = await import('../js/project.js');
+  const { validateScript } = await import('../js/ai/validate.js');
+  const { applyScript } = await import('../js/ai/apply.js');
+  const { serialiseProject, deserialiseProject } = await import('../js/storage.js');
+  const { gradePixel, normaliseGrade } = await import('../js/ai/grades.js');
+
+  const project = createProject();
+  project.addSource({ file: { name: 'a.mp4', size: 1 }, url: 'blob:a', duration: 10, width: 1080, height: 1920 });
+  const parsed = parseCube(invertedCube(17));
+  project.addLut({ name: 'inv.cube', size: parsed.lut.size, data: parsed.lut.data });
+
+  const script = {
+    format: 'shorts-editor-script', version: 1, mode: 'replace',
+    timeline: [{ id: 'c1', source: 'V1', in: 0, out: 4, grade: { lut: { source: 'L1', strength: 1 } } }],
+  };
+  const checked = validateScript(script, {
+    labels: { video: project.videoLabels(), audio: [] },
+    knownIds: { timeline: [], layers: [], cues: [] },
+  });
+  assert.equal(checked.ok, true, JSON.stringify(checked.errors));
+  applyScript(checked.normalized, project);
+
+  const pixel = (grade) => gradePixel(0.2, 0.4, 0.6, normaliseGrade(grade)).map((v) => Math.round(v * 1000) / 1000);
+  const applied = pixel(project.getSegments()[0].grade);
+  assert.deepEqual(applied, [0.8, 0.6, 0.4]);
+
+  project.undo();
+  project.redo();
+  assert.deepEqual(pixel(project.getSegments()[0].grade), applied, 'redo lost the table');
+
+  const saved = serialiseProject({
+    sources: project.getSources(),
+    segments: project.getSegments(),
+    overlays: project.getOverlays(),
+    captions: project.getCaptions(),
+    audio: project.getAudio(),
+    storedFiles: [],
+    scripts: project.getScripts(),
+    luts: project.getLuts().map((lut) => ({ ...lut, data: project.lutByLabel(lut.label).data })),
+  });
+  const back = deserialiseProject(JSON.parse(JSON.stringify(saved)));
+
+  assert.equal(back.luts.length, 1, 'the LUT library was not saved');
+  assert.equal(back.luts[0].label, 'L1');
+  assert.equal(back.luts[0].size, 17);
+  assert.equal(back.luts[0].data.length, parsed.lut.data.length);
+  assert.deepEqual(back.luts[0].data.slice(0, 9), parsed.lut.data.slice(0, 9));
+  assert.deepEqual(pixel(back.segments[0].grade), applied, 'restore lost the table');
+});
+
 console.log('\n' + count + ' tests passed');
