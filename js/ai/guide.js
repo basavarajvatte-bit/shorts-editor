@@ -56,6 +56,30 @@ export function buildGuide() {
     lines.push('');
   }
 
+  lines.push('--- HOW TO GRADE (read this before writing a grade) ---');
+  lines.push('The project info has a "grading" block for every source: meanLuma (0..1), p2/p50/p98,');
+  lines.push('contrast, clippedBlack, clippedWhite, saturation, cast {warmCool, greenMagenta}, skinShare,');
+  lines.push('and a "diagnosis" list in plain words. Fix the biggest problem first.');
+  lines.push('DECISION TABLE (the numbers are the schema ranges):');
+  lines.push('  underexposed          -> grade.auto {strength 0.7}, or exposure +0.3 to +1.0 and shadows +0.1');
+  lines.push('  overexposed           -> exposure -0.3 to -0.8, highlights -0.2');
+  lines.push('  flat/low contrast     -> contrast +0.1 to +0.3');
+  lines.push('  crushed blacks        -> shadows +0.15, blacks +0.1, fade 0.1');
+  lines.push('  blown highlights      -> highlights -0.2, whites -0.15');
+  lines.push('  too warm              -> temperature -0.1 to -0.4');
+  lines.push('  too cool              -> temperature +0.1 to +0.4');
+  lines.push('  green cast            -> tint +0.05 to +0.2');
+  lines.push('  magenta cast          -> tint -0.05 to -0.2');
+  lines.push('  washed out            -> saturation +0.1 to +0.25');
+  lines.push('  oversaturated         -> saturation -0.1 to -0.3');
+  lines.push('  clips from different lights -> matchTo {"clip":"<id>","strength":0.8}');
+  lines.push('RULES: (1) prefer grade.auto with a small manual correction and a look at strength 0.3 to 0.6;');
+  lines.push('(2) never change one number by more than about 0.4 unless the user asks for a strong style;');
+  lines.push('(3) with faces in frame (skinShare above 0.15) set skinProtect 0.4 to 0.8 and keep warmth small;');
+  lines.push('(4) use grade.hsl to fix ONE colour family (for example take the green out of grass or a shirt),');
+  lines.push('    not to re-grade the whole picture.');
+  lines.push('');
+
   lines.push('--- LOOKS (grade.look.name) ---');
   for (const look of LOOKS) lines.push(look.name + ' | ' + look.mood);
   lines.push('');

@@ -14,6 +14,54 @@ export const NEUTRAL_GRADE = {
 
 // The 18 looks (5.7). Each is a plain recipe of grade fields. Tuned so that
 // strength 1 is clearly visible and strength 0.5 is subtle.
+// The eight colour bands, in degrees. Shared by both render paths.
+export const HSL_BANDS = [
+  { name: 'red', centre: 0 },
+  { name: 'orange', centre: 30 },
+  { name: 'yellow', centre: 60 },
+  { name: 'green', centre: 120 },
+  { name: 'aqua', centre: 180 },
+  { name: 'blue', centre: 240 },
+  { name: 'purple', centre: 280 },
+  { name: 'magenta', centre: 320 },
+];
+
+// How much a hue belongs to a band: 1 at the centre, 0 half way to the next.
+export function bandWeight(hue, centre) {
+  let distance = Math.abs(((hue - centre + 540) % 360) - 180);
+  distance = 180 - distance; // 0 at the centre, 180 at the opposite colour
+  const reach = 45;          // smooth falloff, no banding
+  if (distance >= reach) return 0;
+  const t = 1 - distance / reach;
+  return t * t * (3 - 2 * t);
+}
+
+// The HSL change for one hue: how much to turn it, colour it and lighten it.
+export function hslShift(hue, hsl) {
+  if (!hsl) return { hue: 0, sat: 0, lum: 0 };
+  let turn = 0;
+  let sat = 0;
+  let lum = 0;
+  let total = 0;
+  for (const band of HSL_BANDS) {
+    const change = hsl[band.name];
+    if (!change) continue;
+    const weight = bandWeight(hue, band.centre);
+    if (!weight) continue;
+    turn += (change.hue || 0) * weight;
+    sat += (change.sat || 0) * weight;
+    lum += (change.lum || 0) * weight;
+    total += weight;
+  }
+  if (!total) return { hue: 0, sat: 0, lum: 0 };
+  return { hue: turn / total, sat: sat / total, lum: lum / total };
+}
+
+// Is this a skin hue? Used by skinProtect and by the analysis.
+export function isSkinHue(hue, saturation, luma) {
+  return hue >= 0 && hue <= 50 && saturation > 0.15 && saturation < 0.75 && luma > 0.25 && luma < 0.92;
+}
+
 export const LOOK_RECIPES = {
   natural_boost: { contrast: 0.12, saturation: 0.1, vibrance: 0.15, shadows: 0.05 },
   vivid_pop: { contrast: 0.25, saturation: 0.3, vibrance: 0.25, brightness: 0.03 },
@@ -80,6 +128,8 @@ export function normaliseGrade(grade) {
   }
   if (source.splitTone && typeof source.splitTone === 'object') result.splitTone = { ...source.splitTone };
   if (source.curves && typeof source.curves === 'object') result.curves = source.curves;
+  if (source.hsl && typeof source.hsl === 'object') result.hsl = source.hsl;
+  if (typeof source.skinProtect === 'number') result.skinProtect = source.skinProtect;
   if (source.lift) result.lift = source.lift;
   if (source.midtones) result.midtones = source.midtones;
   if (source.gain) result.gain = source.gain;
@@ -227,6 +277,43 @@ export function gradePixel(r, g, b, grade) {
     outB = nb;
   }
 
+  // HSL bands: change one colour family only.
+  if (grade.hsl) {
+    const hslInfo = rgbToHueSat(outR, outG, outB);
+    const shift = hslShift(hslInfo.hue, grade.hsl);
+    if (shift.hue || shift.sat || shift.lum) {
+      const protect = grade.skinProtect ? (isSkinHue(hslInfo.hue, hslInfo.saturation, hslInfo.luma) ? 1 - grade.skinProtect : 1) : 1;
+      if (protect > 0) {
+        const turn = (shift.hue * 30 * protect * Math.PI) / 180;
+        const cos = Math.cos(turn);
+        const sin = Math.sin(turn);
+        const nr = outR * (0.213 + cos * 0.787 - sin * 0.213)
+          + outG * (0.715 - cos * 0.715 - sin * 0.715)
+          + outB * (0.072 - cos * 0.072 + sin * 0.928);
+        const ng = outR * (0.213 - cos * 0.213 + sin * 0.143)
+          + outG * (0.715 + cos * 0.285 + sin * 0.140)
+          + outB * (0.072 - cos * 0.072 - sin * 0.283);
+        const nb = outR * (0.213 - cos * 0.213 - sin * 0.787)
+          + outG * (0.715 - cos * 0.715 + sin * 0.715)
+          + outB * (0.072 + cos * 0.928 + sin * 0.072);
+        outR = nr;
+        outG = ng;
+        outB = nb;
+
+        const grey2 = outR * 0.2126 + outG * 0.7152 + outB * 0.0722;
+        const satFactor = 1 + shift.sat * protect;
+        outR = grey2 + (outR - grey2) * satFactor;
+        outG = grey2 + (outG - grey2) * satFactor;
+        outB = grey2 + (outB - grey2) * satFactor;
+
+        const lift = shift.lum * protect * 0.35;
+        outR += lift;
+        outG += lift;
+        outB += lift;
+      }
+    }
+  }
+
   // split tone: tint the shadows and the highlights differently
   if (grade.splitTone && grade.splitTone.strength) {
     const shadowColor = hexToRgb(grade.splitTone.shadows || '#000000');
@@ -252,6 +339,22 @@ export function gradePixel(r, g, b, grade) {
   return [clamp01(outR), clamp01(outG), clamp01(outB)];
 }
 
+// Hue and saturation from linear-ish 0..1 channels.
+export function rgbToHueSat(r, g, b) {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  let hue = 0;
+  if (delta > 0) {
+    if (max === r) hue = 60 * (((g - b) / delta) % 6);
+    else if (max === g) hue = 60 * ((b - r) / delta + 2);
+    else hue = 60 * ((r - g) / delta + 4);
+  }
+  if (hue < 0) hue += 360;
+  const saturation = max === 0 ? 0 : delta / max;
+  return { hue, saturation, luma: 0.2126 * r + 0.7152 * g + 0.0722 * b };
+}
+
 export function hexToRgb(hex) {
   const text = String(hex || '#000000').replace('#', '');
   const full = text.length === 3 ? text.split('').map((c) => c + c).join('') : text.slice(0, 6);
@@ -275,5 +378,11 @@ export function isNeutral(grade) {
   if (g.curves) return false;
   if (g.lift || g.midtones || g.gain) return false;
   if (g.splitTone && Math.abs(g.splitTone.strength || 0) > 1e-6) return false;
+  if (g.hsl) {
+    for (const band of Object.values(g.hsl)) {
+      if (!band) continue;
+      if (Math.abs(band.hue || 0) > 1e-6 || Math.abs(band.sat || 0) > 1e-6 || Math.abs(band.lum || 0) > 1e-6) return false;
+    }
+  }
   return true;
 }

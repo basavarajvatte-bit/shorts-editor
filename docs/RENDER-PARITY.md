@@ -72,6 +72,14 @@ c = c + (c - b) * amount * 2
 * Five taps, one pixel away, at the edges of the frame the nearest pixel is
   reused. `amount` 0..1.
 
+## The colour bands (HSL)
+
+The eight-band tool is written once, in `js/ai/grades.js` (`bandWeight`,
+`hslShift`, `isSkinHue`), and used by the 2D path. **The shader does not have
+it yet**, so a grade that uses the bands runs on the 2D path in both the
+preview and the export — the same picture, just slower. That is a deliberate,
+temporary limit rather than a difference between the paths.
+
 ## Everything else
 
 The tone part of the grade (exposure, temperature, tint, brightness, contrast,

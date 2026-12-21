@@ -65,6 +65,15 @@ export const LOOKS = [
 const P = 'planned'; // shorthand for the fields that are still to come
 const L = 'live';
 
+// The three numbers every HSL band has.
+function bandFields() {
+  return {
+    hue: { type: 'number', min: -1, max: 1, default: 0, status: L, keyframes: L, desc: 'Turn this band towards the next colour.', example: '0' },
+    sat: { type: 'number', min: -1, max: 1, default: 0, status: L, keyframes: L, desc: 'More or less colour in this band.', example: '0.2' },
+    lum: { type: 'number', min: -1, max: 1, default: 0, status: L, keyframes: L, desc: 'Lighter or darker in this band.', example: '0' },
+  };
+}
+
 const gradeFields = {
   exposure: { type: 'number', min: -3, max: 3, default: 0, status: L, desc: 'Light in stops.', example: '0.3' },
   brightness: { type: 'number', min: -1, max: 1, default: 0, status: L, desc: 'Overall lightness.', example: '0.1' },
@@ -94,6 +103,28 @@ const gradeFields = {
     ratio: { type: 'number', min: 1.33, max: 3, default: 1.78, status: L, strict: true, desc: 'Bar ratio.', example: '2.35' },
     color: { type: 'color', default: '#000000', status: L, desc: 'Bar colour.', example: '"#000000"' },
   } },
+  auto: { type: 'object', status: L, desc: 'Fix the exposure, colour cast, contrast and saturation from the app\'s analysis of the footage. The numbers are written into the grade when the script is applied.', example: '{"strength":0.7}', fields: {
+    exposure: { type: 'bool', default: true, status: L, desc: 'Fix the brightness.', example: 'true' },
+    whiteBalance: { type: 'bool', default: true, status: L, desc: 'Take out a colour cast.', example: 'true' },
+    contrast: { type: 'bool', default: true, status: L, desc: 'Fix a flat or harsh picture.', example: 'true' },
+    saturation: { type: 'bool', default: true, status: L, desc: 'Bring the colour to a natural level.', example: 'true' },
+    strength: { type: 'number', min: 0, max: 1, default: 0.7, status: L, desc: 'How much of the fix to apply.', example: '0.7' },
+  } },
+  matchTo: { type: 'object', status: L, desc: 'Match this clip to another clip, so clips from different lights look like one scene.', example: '{"clip":"c1","strength":0.8}', fields: {
+    clip: { type: 'string', maxLength: LIMITS.idChars, status: L, desc: 'The id of the clip to match.', example: '"c1"' },
+    strength: { type: 'number', min: 0, max: 1, default: 1, status: L, desc: 'How closely to match.', example: '0.8' },
+  } },
+  hsl: { type: 'object', status: L, desc: 'Change one colour band only: red, orange, yellow, green, aqua, blue, purple, magenta.', example: '{"red":{"hue":-0.1,"sat":0.2}}', fields: {
+    red: { type: 'object', status: L, desc: 'The red band.', example: '{"hue":0,"sat":0}', fields: bandFields() },
+    orange: { type: 'object', status: L, desc: 'The orange band.', example: '{"hue":0,"sat":0}', fields: bandFields() },
+    yellow: { type: 'object', status: L, desc: 'The yellow band.', example: '{"hue":0,"sat":0}', fields: bandFields() },
+    green: { type: 'object', status: L, desc: 'The green band.', example: '{"hue":0,"sat":0}', fields: bandFields() },
+    aqua: { type: 'object', status: L, desc: 'The aqua band.', example: '{"hue":0,"sat":0}', fields: bandFields() },
+    blue: { type: 'object', status: L, desc: 'The blue band.', example: '{"hue":0,"sat":0}', fields: bandFields() },
+    purple: { type: 'object', status: L, desc: 'The purple band.', example: '{"hue":0,"sat":0}', fields: bandFields() },
+    magenta: { type: 'object', status: L, desc: 'The magenta band.', example: '{"hue":0,"sat":0}', fields: bandFields() },
+  } },
+  skinProtect: { type: 'number', min: 0, max: 1, default: 0, status: L, keyframes: L, desc: 'Leave skin tones alone: 1 means the looks and saturation changes barely touch faces.', example: '0.6' },
   look: { type: 'object', status: L, desc: 'A built-in look.', example: '{"name":"vivid_pop","strength":0.6}', fields: {
     name: { type: 'enum', values: LOOKS.map((l) => l.name), status: L, desc: 'Look name.', example: '"vivid_pop"' },
     strength: { type: 'number', min: 0, max: 1, default: 1, status: L, keyframes: P, desc: 'How strong.', example: '0.6' },

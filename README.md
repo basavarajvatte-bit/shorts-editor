@@ -81,6 +81,7 @@ node tests/ai-validate-apply.test.mjs
 node tests/ai-stage1.test.mjs
 node tests/ai-stage2.test.mjs
 node tests/ai-stage3.test.mjs
+node tests/ai-gradestats.test.mjs
 ```
 
 ## AI Edit scripts
@@ -98,7 +99,9 @@ shapes 9:16, 1:1, 4:5 and 16:9. Stage 2 adds colour grading in the documented
 order, the 18 built-in looks, all 13 effects, masks, vignette, grain,
 letterbox and adjustment ranges. The grade and the effects run on WebGL2 when the phone
 has it, with the 2D canvas as the fallback; a Speed test button in the device
-check reports the frame rate and which engine ran. Stage 3 adds the 21 transitions, with the incoming clip overlapping the one
+check reports the frame rate and which engine ran. Stage 2e adds the grading analysis (numbers and a diagnosis per clip), the
+"auto" grade and "matchTo", the eight-band HSL tool and a grading cookbook in
+the guide. Stage 3 adds the 21 transitions, with the incoming clip overlapping the one
 before it, a sound crossfade and a shadow video element when both clips come
 from the same file. Layers arrive in a later stage.
 

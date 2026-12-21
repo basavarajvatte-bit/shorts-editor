@@ -2,6 +2,7 @@
 // Pure: it only reads the project model.
 
 import { SCHEMA_VERSION, LIMITS, livePaths } from './schema.js';
+import { gradingSummary } from './analysis.js';
 
 const MAX_BYTES = 60 * 1024;
 
@@ -133,6 +134,7 @@ export function buildProjectInfo(project, meta = {}) {
         fps: video.fps === null || video.fps === undefined ? 'unknown' : round(video.fps, 2),
         hasAudio: video.hasAudio === null || video.hasAudio === undefined ? 'unknown' : !!video.hasAudio,
         sizeMB: video.sizeMB === null || video.sizeMB === undefined ? 'unknown' : round(video.sizeMB, 1),
+        grading: gradingSummary(project.getGrading ? project.getGrading(video.id) : null),
       })),
       ...audios.map((audio) => ({
         label: audio.label,

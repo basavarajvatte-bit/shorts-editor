@@ -1,6 +1,63 @@
 // apply.js - turn a checked script into a new edit, in one undo step.
 // Pure apart from the project object it is handed.
 
+import { autoGradeFrom, matchGrade, describeAuto } from './gradeStats.js';
+
+// "auto" and "matchTo" are turned into plain numbers here, once, using the
+// analysis the app made of the footage. The result is a normal grade, so it is
+// the same every time and the user can edit it.
+function bakeGrade(item, project, summary, timeline) {
+  const grade = item.grade ? { ...item.grade } : null;
+  if (!grade) return grade;
+
+  if (grade.auto) {
+    const wanted = grade.auto;
+    const sourceId = project.sourceIdForLabel ? project.sourceIdForLabel(item.source) : null;
+    const analysis = sourceId && project.getGrading ? project.getGrading(sourceId) : null;
+    if (analysis && analysis.stats) {
+      const { grade: computed, summary: words } = autoGradeFrom(analysis.stats, wanted.strength === undefined ? 0.7 : wanted.strength);
+      const keep = {};
+      if (wanted.exposure !== false && computed.exposure) keep.exposure = computed.exposure;
+      if (wanted.whiteBalance !== false) {
+        if (computed.temperature) keep.temperature = computed.temperature;
+        if (computed.tint) keep.tint = computed.tint;
+      }
+      if (wanted.contrast !== false && computed.contrast) keep.contrast = computed.contrast;
+      if (wanted.saturation !== false && computed.saturation) keep.saturation = computed.saturation;
+
+      for (const [key, value] of Object.entries(keep)) {
+        grade[key] = (grade[key] || 0) + value;
+      }
+      if (summary) summary.push(words);
+    }
+    delete grade.auto;
+  }
+
+  if (grade.matchTo && grade.matchTo.clip) {
+    // The clip to match may be another clip in the same script, or one that is
+    // already on the timeline.
+    const wantedId = grade.matchTo.clip;
+    const inScript = (timeline || []).find((entry) => entry && entry.id === wantedId);
+    const inProject = inScript ? null : (project.getSegments ? project.getSegments().find((segment) => segment.id === wantedId) : null);
+    const targetSourceId = inScript
+      ? (project.sourceIdForLabel ? project.sourceIdForLabel(inScript.source) : null)
+      : (inProject ? inProject.sourceId : null);
+    const fromId = project.sourceIdForLabel ? project.sourceIdForLabel(item.source) : null;
+    const fromAnalysis = fromId && project.getGrading ? project.getGrading(fromId) : null;
+    const toAnalysis = targetSourceId && project.getGrading ? project.getGrading(targetSourceId) : null;
+    if (fromAnalysis && fromAnalysis.stats && toAnalysis && toAnalysis.stats) {
+      const { grade: computed, summary: words } = matchGrade(fromAnalysis.stats, toAnalysis.stats, grade.matchTo.strength === undefined ? 1 : grade.matchTo.strength);
+      for (const [key, value] of Object.entries(computed)) {
+        grade[key] = (grade[key] || 0) + value;
+      }
+      if (summary) summary.push(words);
+    }
+    delete grade.matchTo;
+  }
+
+  return grade;
+}
+
 // Script text layer -> the overlay shape the app already uses.
 function layerToOverlay(layer) {
   const font = layer.font || {};
@@ -56,7 +113,7 @@ function musicFromScript(music, project) {
 }
 
 // The whole edit, built from the script and the current project.
-export function buildEdit(normalized, project) {
+export function buildEdit(normalized, project, summary) {
   const labels = project.videoLabels();
   const sourceFor = (label) => {
     const found = labels.find((entry) => entry.label === String(label).toUpperCase());
@@ -96,7 +153,7 @@ export function buildEdit(normalized, project) {
       fadeIn: item.fadeIn || 0,
       fadeOut: item.fadeOut || 0,
       transform: item.transform ? { ...item.transform } : undefined,
-      grade: item.grade ? { ...item.grade } : null,
+      grade: bakeGrade(item, project, summary, normalized.timeline),
       effects: Array.isArray(item.effects) ? item.effects.map((e) => ({ ...e })) : [],
       mask: item.mask ? { ...item.mask } : null,
       transition: item.transition ? { ...item.transition } : null,
@@ -188,7 +245,7 @@ export function mergeEdit(normalized, project) {
       if (item.transform !== undefined) {
         existing.transform = { ...(existing.transform || {}), ...item.transform };
       }
-      if (item.grade !== undefined) existing.grade = { ...(existing.grade || {}), ...item.grade };
+      if (item.grade !== undefined) existing.grade = { ...(existing.grade || {}), ...bakeGrade(item, project, [], normalized.timeline) };
       if (item.effects !== undefined) existing.effects = item.effects.map((e) => ({ ...e }));
       if (item.mask !== undefined) existing.mask = { ...item.mask };
       if (item.transition !== undefined) existing.transition = item.transition ? { ...item.transition } : null;
@@ -305,9 +362,10 @@ export function mergeEdit(normalized, project) {
 // Applies a validated script to the project. One undo step, all or nothing.
 export function applyScript(normalized, project) {
   if (!normalized) return { ok: false, error: 'Nothing to apply.' };
+  const summary = [];
   let edit;
   try {
-    edit = normalized.mode === 'update' ? mergeEdit(normalized, project) : buildEdit(normalized, project);
+    edit = normalized.mode === 'update' ? mergeEdit(normalized, project) : buildEdit(normalized, project, summary);
   } catch (err) {
     return { ok: false, error: 'The script could not be applied.' };
   }
@@ -318,5 +376,5 @@ export function applyScript(normalized, project) {
 
   const done = project.applyEdit(edit);
   if (!done) return { ok: false, error: 'The script could not be applied.' };
-  return { ok: true, edit };
+  return { ok: true, edit, summary: summary.join(' ') };
 }

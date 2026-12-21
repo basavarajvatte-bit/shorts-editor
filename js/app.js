@@ -19,6 +19,7 @@ import { buildCues, chunksToWords } from './captionBuilder.js';
 import { showDialog, closeDialog } from './dialog.js';
 import { createAiPanel } from './ai/panel.js';
 import { canvasSize } from './ai/evaluate.js';
+import { analyseVideo } from './ai/analysis.js';
 import { checkClipFile, checkMusicFile, openFailureMessage } from './fileCheck.js';
 import {
   serialiseProject,
@@ -471,6 +472,21 @@ function setAudioControlsDisabled(disabled) {
 // Redraw everything that depends on the project.
 // The preview must be the same shape as the export, or what the user sees is
 // not what they get. The long side stays at 1920 so the phone stays fast.
+// Look at the clip and remember how it looks, so "auto" can fix it.
+async function analyseSource(sourceId) {
+  try {
+    const video = player.getVideoFor(sourceId);
+    if (!video) return;
+    const analysis = await analyseVideo(video, {});
+    if (analysis) {
+      project.setGrading(sourceId, analysis);
+      scheduleSave();
+    }
+  } catch (err) {
+    // the grading fields will say "unknown"
+  }
+}
+
 // Frame rate from the video itself, and whether it carries sound.
 function measureSourceFacts(sourceId, video) {
   try {
@@ -866,6 +882,7 @@ fileInput.addEventListener('change', async () => {
 
     // Learn the frame rate and whether the clip has sound, for the project info.
     measureSourceFacts(source.id, prepared.video);
+    analyseSource(source.id);
 
     // A file that will not open never reaches the timeline.
     const segment = project.addSegment(source.id);

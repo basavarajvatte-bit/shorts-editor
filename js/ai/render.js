@@ -105,7 +105,11 @@ export function runPipeline(sourceCanvas, options) {
   const { grade, effects, time, width, height } = options;
   const list = (Array.isArray(effects) ? effects : []).filter((e) => e && e.type && e.enabled !== false);
   const gl = getGlRenderer();
-  const useGl = options.useGl === false ? false : gl.available;
+  // The colour bands are not in the shader yet, so a grade that uses them runs
+  // on the 2D path. Both paths still give the same picture.
+  const usesHsl = !!(grade && grade.hsl && Object.values(grade.hsl).some((band) => band
+    && (band.hue || band.sat || band.lum)));
+  const useGl = options.useGl === false || usesHsl ? false : gl.available;
 
   const hasGrade = !!grade && Object.keys(grade).length > 0;
   const finishingGrade = {

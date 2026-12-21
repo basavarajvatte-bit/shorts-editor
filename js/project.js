@@ -236,6 +236,7 @@ export function createProject() {
         fps: Number(source.fps) || null,
         hasAudio: source.hasAudio === undefined ? null : source.hasAudio,
         sizeMB: Number(source.sizeMB) || null,
+        grading: source.grading || null,
       });
       noteId(source.id);
     }
@@ -574,6 +575,19 @@ export function createProject() {
       hasAudio: source.hasAudio === undefined ? null : source.hasAudio,
       sizeMB: source.sizeMB === undefined ? null : source.sizeMB,
     }));
+  }
+
+  // The grading analysis of a source (js/ai/analysis.js), kept with the project.
+  function setGrading(sourceId, analysis) {
+    const source = sourceById(sourceId);
+    if (!source) return false;
+    source.grading = analysis ? JSON.parse(JSON.stringify(analysis)) : null;
+    return true;
+  }
+
+  function getGrading(sourceId) {
+    const source = sourceById(sourceId);
+    return source && source.grading ? JSON.parse(JSON.stringify(source.grading)) : null;
   }
 
   // Facts about a source that are learned after it is added.
@@ -1243,6 +1257,8 @@ export function createProject() {
     sourceIdForLabel,
     labelForSourceId,
     updateSource,
+    setGrading,
+    getGrading,
     addAudioFile,
     audioFileByLabel,
     audioFileById,
