@@ -215,3 +215,26 @@ footer {
   background: var(--panel-2);
   border-radius: 8px;
 }
+
+.export-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--panel-2);
+  border-radius: 12px;
+}
+
+.export-box[hidden] { display: none; }
+
+#exportBar {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--accent);
+}
+
+#saveLink {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}

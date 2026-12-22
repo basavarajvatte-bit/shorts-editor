@@ -7,7 +7,7 @@ import { drawScene } from './scene.js';
 import { drawCharacter, LOGICAL_W, LOGICAL_H } from './draw.js';
 import { cameraAt, driftKeys } from './scene.js';
 import { buildSwatches, setToggle, selectOne, setStatus, setTimeLabel, HAIR_COLOURS, EYE_COLOURS } from './ui.js';
-import { exportSize } from './recorder.js';
+import { exportSize, runExport, describeFormats, createExportLock, estimateExportBytes, frameCount } from './recorder.js';
 import { createClock } from './clock.js';
 import { createAudio } from './audio.js';
 
@@ -320,6 +320,30 @@ function wire() {
     });
   }
 
+  const exportBtn = document.getElementById('exportBtn');
+  if (exportBtn) exportBtn.addEventListener('click', () => { startExport(); });
+
+  const cancelExportBtn = document.getElementById('cancelExportBtn');
+  if (cancelExportBtn) {
+    cancelExportBtn.addEventListener('click', () => {
+      cancelRequested = true;
+      setStatus('Stopping the export...');
+    });
+  }
+
+  const shareBtn = document.getElementById('shareBtn');
+  if (shareBtn) {
+    shareBtn.addEventListener('click', async () => {
+      if (!lastExport || !navigator.share) return;
+      try {
+        const file = new File([lastExport.blob], 'anime-studio.' + lastExport.extension, { type: lastExport.mime });
+        await navigator.share({ files: [file], title: 'Anime Studio' });
+      } catch (err) {
+        // the user closed the share sheet
+      }
+    });
+  }
+
   const speedBtn = document.getElementById('speedBtn');
   if (speedBtn) {
     speedBtn.addEventListener('click', () => {
@@ -342,6 +366,159 @@ function wire() {
       setStatus('Speed test: ' + fps + ' fps, ' + (ms / frames).toFixed(1) + ' ms per frame at '
         + size.width + 'x' + size.height + '. This is this browser on this machine, not your phone.', 'ok');
     });
+  }
+}
+
+// --- export -------------------------------------------------------------
+
+const exportLock = createExportLock();
+let exporting = false;
+let cancelRequested = false;
+let exportUrl = null;
+let lastExport = null;
+
+function setExporting(on) {
+  exporting = on;
+  const button = document.getElementById('exportBtn');
+  const cancel = document.getElementById('cancelExportBtn');
+  if (button) {
+    button.hidden = on;
+    button.disabled = on;
+  }
+  if (cancel) cancel.hidden = !on;
+  const box = document.getElementById('exportBox');
+  if (box) box.hidden = !on;
+}
+
+function releaseExportUrl() {
+  if (exportUrl) {
+    URL.revokeObjectURL(exportUrl);
+    exportUrl = null;
+  }
+}
+
+function drawExportFrame(index, target) {
+  // The frame is a pure function of the time, so the file matches the preview.
+  const time = index / 30;
+  const pose = evaluatePose(state.params, time, audio.hasAudio() ? audio.mouthAtTime(time) : 0);
+  target.save();
+  target.fillStyle = '#000000';
+  target.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+  drawScene(target, {
+    background: state.background,
+    particles: state.particles ? 'petals' : 'none',
+    seed: state.params.seed,
+    t: time,
+    width: LOGICAL_W,
+    height: LOGICAL_H,
+    camera: cameraFor(time),
+  });
+  target.save();
+  target.translate(LOGICAL_W / 2, LOGICAL_H * 0.62);
+  target.scale(0.86, 0.86);
+  target.translate(-LOGICAL_W / 2, -LOGICAL_H * 0.62);
+  drawCharacter(target, pose, state.params);
+  target.restore();
+  target.restore();
+}
+
+async function startExport() {
+  if (!exportLock.take()) {
+    setStatus('An export is already running.', 'bad');
+    return;
+  }
+
+  const wasPlaying = state.playing;
+  const wasTime = state.time;
+  if (wasPlaying) setPlaying(false);
+
+  const duration = audio.hasAudio() ? audio.info().duration : LOOP_SECONDS;
+  const quality = 'normal';
+  const size = exportSize('9:16', quality);
+  const formats = describeFormats((type) => {
+    try { return MediaRecorder.isTypeSupported(type); } catch (err) { return false; }
+  });
+
+  if (!formats.mime) {
+    setStatus('This browser cannot record video, so export is not possible here.', 'bad');
+    exportLock.release();
+    return;
+  }
+
+  const scratch = document.createElement('canvas');
+  scratch.width = size.width;
+  scratch.height = size.height;
+  const sctx = scratch.getContext('2d', { alpha: false });
+
+  // Draw straight onto the export canvas, scaled from the logical 360x640.
+  const drawFrame = (index) => {
+    sctx.save();
+    sctx.scale(size.width / LOGICAL_W, size.height / LOGICAL_H);
+    drawExportFrame(index, sctx);
+    sctx.restore();
+  };
+
+  cancelRequested = false;
+  setExporting(true);
+  releaseExportUrl();
+  const started = Date.now();
+
+  try {
+    const result = await runExport({
+      canvas: scratch,
+      duration,
+      quality,
+      audioBuffer: audio.bufferForExport ? audio.bufferForExport() : null,
+      drawFrame,
+      shouldStop: () => cancelRequested,
+      onProgress: ({ percent, secondsLeft }) => {
+        const bar = document.getElementById('exportBar');
+        const text = document.getElementById('exportText');
+        if (bar) bar.value = String(percent);
+        if (text) {
+          text.textContent = 'Exporting ' + percent + '%'
+            + (secondsLeft === null || secondsLeft === undefined ? '' : ', about ' + Math.ceil(secondsLeft) + ' s left')
+            + '. Keep this screen open.';
+        }
+      },
+    });
+
+    if (result.cancelled) {
+      setStatus('Export cancelled. Nothing was saved.');
+      return;
+    }
+
+    exportUrl = URL.createObjectURL(result.blob);
+    lastExport = result;
+    const card = document.getElementById('resultCard');
+    const text = document.getElementById('resultText');
+    const link = document.getElementById('saveLink');
+    const share = document.getElementById('shareBtn');
+    if (card) card.hidden = false;
+    if (text) {
+      text.textContent = formats.label + ' · ' + (result.bytes / (1024 * 1024)).toFixed(1) + ' MB · '
+        + duration.toFixed(1) + ' s · ' + size.width + 'x' + size.height
+        + ' · ' + result.frames + ' frames in ' + result.seconds + ' s.';
+    }
+    if (link) {
+      link.href = exportUrl;
+      link.download = 'anime-studio.' + result.extension;
+    }
+    if (share) {
+      share.hidden = !(navigator.share && navigator.canShare);
+    }
+    setStatus('Export finished. ' + formats.honest, 'ok');
+  } catch (err) {
+    setStatus('The export failed: ' + (err && err.message ? err.message : 'unknown reason') + '.', 'bad');
+  } finally {
+    exporting = false;
+    cancelRequested = false;
+    setExporting(false);
+    exportLock.release();
+    // Back to how the user left it.
+    state.time = wasTime;
+    draw();
+    if (wasPlaying) setPlaying(true);
   }
 }
 
@@ -401,6 +578,18 @@ window.__anime = {
   },
   get audio() { return audio.info(); },
   mouthAt(t) { return audio.mouthAtTime(t); },
+  exportInfo() {
+    return {
+      busy: exporting,
+      formats: describeFormats((type) => {
+        try { return MediaRecorder.isTypeSupported(type); } catch (err) { return false; }
+      }),
+      estimate: estimateExportBytes(audio.hasAudio() ? audio.info().duration : LOOP_SECONDS),
+      frames: frameCount(audio.hasAudio() ? audio.info().duration : LOOP_SECONDS),
+    };
+  },
+  startExport() { return startExport(); },
+  cancelExport() { cancelRequested = true; },
   clock() {
     return {
       mode: clock.mode,

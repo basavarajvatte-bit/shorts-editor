@@ -28,6 +28,24 @@
         <button id="speedBtn" class="btn" type="button">Speed test</button>
       </div>
 
+      <div class="row">
+        <button id="exportBtn" class="btn primary" type="button">Export video</button>
+        <button id="cancelExportBtn" class="btn" type="button" hidden>Cancel</button>
+      </div>
+
+      <div class="export-box" id="exportBox" hidden>
+        <p class="note" id="exportText">Starting...</p>
+        <progress id="exportBar" max="100" value="0"></progress>
+      </div>
+
+      <div class="export-box" id="resultCard" hidden>
+        <p class="note" id="resultText"></p>
+        <div class="row">
+          <a id="saveLink" class="btn primary" download>Save video</a>
+          <button id="shareBtn" class="btn" type="button" hidden>Share</button>
+        </div>
+      </div>
+
       <label class="field">
         <span class="field-label">Time: <output id="timeOut">0.0 s</output></span>
         <input type="range" id="scrubber" class="seek" min="0" max="12000" step="10" value="0"

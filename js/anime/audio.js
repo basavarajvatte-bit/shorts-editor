@@ -203,6 +203,7 @@ export function createAudio() {
     info,
     // For the tests and the status line.
     envelope: () => envelope,
+    bufferForExport: () => buffer,
     hasAudio: () => !!buffer,
   };
 }
