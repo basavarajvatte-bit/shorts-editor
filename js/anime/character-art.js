@@ -503,8 +503,8 @@ function hand(ctx, x, y, look, mode) {
 function arm(ctx, look, side, angles) {
   const skin = look.skinTone;
   const sleeve = look.clothing;
-  const shoulderX = side * 30;
-  const shoulderY = 14;
+  const shoulderX = side * 40;
+  const shoulderY = 16;
 
   ctx.save();
   ctx.translate(shoulderX, shoulderY);
@@ -512,17 +512,17 @@ function arm(ctx, look, side, angles) {
   ctx.rotate((side * (angles.s || 0) * Math.PI) / 180);
 
   // Upper arm in the sleeve.
-  segment(ctx, 46, 20, 17, sleeve);
+  segment(ctx, 52, 20, 17, sleeve);
   ctx.save();
-  ctx.translate(0, 46);
+  ctx.translate(0, 52);
   ctx.rotate((-side * (angles.e || 0) * Math.PI) / 180);
   // The sleeve edge at the elbow.
   ctx.fillStyle = shade(sleeve, -40);
   ctx.fillRect(-9, -2, 18, 4);
   // Forearm, bare.
-  segment(ctx, 42, 15, 12, skin);
+  segment(ctx, 46, 15, 12, skin);
   ctx.save();
-  ctx.translate(0, 42);
+  ctx.translate(0, 46);
   hand(ctx, 0, 0, look, angles.g || 'relaxed');
   ctx.restore();
   ctx.restore();
@@ -530,7 +530,7 @@ function arm(ctx, look, side, angles) {
 }
 
 function torso(ctx, look) {
-  const wide = (Number(look.shoulderWidth) || 1) * (look.build === 'broad' ? 1.1 : look.build === 'slim' ? 0.92 : 1);
+  const wide = ((Number(look.shoulderWidth) || 1) * (look.build === 'broad' ? 1.1 : look.build === 'slim' ? 0.92 : 1)) * 0.86;
   const shirt = look.clothing;
   const trim = look.clothingTrim;
 
