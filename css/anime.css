@@ -360,3 +360,63 @@ footer {
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+
+.storyboard-panel h2,
+.scene-editor h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.scene-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scene-card {
+  display: flex;
+  gap: 10px;
+  padding: 8px;
+  background: var(--panel-2);
+  border: 2px solid transparent;
+  border-radius: 12px;
+  align-items: flex-start;
+}
+
+.scene-card.selected { border-color: var(--accent); }
+
+.scene-thumb {
+  width: 54px;
+  height: 96px;
+  border-radius: 8px;
+  background: #000;
+  flex: 0 0 auto;
+}
+
+.scene-info {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.scene-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 0 0 100%;
+}
+
+.scene-actions .btn { min-height: 44px; flex: 1 1 30%; }
+
+.scene-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.scene-editor[hidden] { display: none; }

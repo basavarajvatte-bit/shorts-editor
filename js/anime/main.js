@@ -18,6 +18,12 @@ import { planMappings, applyMappings, validateSceneReferences, serialiseMappings
 import { POSES, poseIds, getPose, poseLimitations } from './pose-system.js';
 import { stateAt, drawStateAt, addKeyframe, removeKeyframe, sortKeys, sceneLimitations } from './animation-engine.js';
 import { PRESETS, getPreset, presetIds, presetFor, resolveBackground, describeBackground } from './background-system.js';
+import {
+  blankStoryboard, fromScreenplay, addScene, deleteScene, duplicateScene, moveScene,
+  updateScene, setDuration, setTransition, addDialogue, removeDialogue,
+  sceneAt, totalDuration, fadeAt, validateStoryboard, storyboardLimitations,
+} from './storyboard-system.js';
+import { openProjectDb, createProjectStore, debounce } from './project-store.js';
 import { planLayers, drawLayerGroup } from './depth-system.js';
 // scene.js already exports cameraAt for the A1 drift; this one is the A2.4 camera.
 import { SHOTS, getShot, cameraAt as cameraStateAt, keyForShot, cameraTransform, shotLimitations } from './camera-system.js';
@@ -332,6 +338,74 @@ function wire() {
     });
   }
 
+  const playStoryBtn = document.getElementById('playStoryBtn');
+  if (playStoryBtn) {
+    playStoryBtn.addEventListener('click', () => {
+      if (!board || !board.scenes.length) {
+        setStatus('Make a storyboard first.', 'bad');
+        return;
+      }
+      clock.setAudio({ duration: totalDuration(board) });
+      state.time = 0;
+      setPlaying(true);
+    });
+  }
+
+  const boardBtn = document.getElementById('boardBtn');
+  if (boardBtn) {
+    boardBtn.addEventListener('click', () => {
+      if (!board || !board.scenes.length) makeStoryboard();
+      else afterBoardChange();
+    });
+  }
+
+  const sceneTitle = document.getElementById('sceneTitle');
+  if (sceneTitle) sceneTitle.addEventListener('change', () => {
+    if (!board) return;
+    board = updateScene(board, board.scenes[boardScene].id, { title: sceneTitle.value });
+    afterBoardChange();
+  });
+  const sceneDescription = document.getElementById('sceneDescription');
+  if (sceneDescription) sceneDescription.addEventListener('change', () => {
+    if (!board) return;
+    board = updateScene(board, board.scenes[boardScene].id, { description: sceneDescription.value });
+    afterBoardChange();
+  });
+  const sceneDuration = document.getElementById('sceneDuration');
+  if (sceneDuration) sceneDuration.addEventListener('change', () => {
+    if (!board) return;
+    const out = setDuration(board, board.scenes[boardScene].id, sceneDuration.value);
+    board = out.storyboard;
+    afterBoardChange();
+    if (out.warnings.length) setStatus(out.warnings.join(' '), 'bad');
+  });
+  const sceneTransition = document.getElementById('sceneTransition');
+  if (sceneTransition) sceneTransition.addEventListener('change', () => {
+    if (!board) return;
+    board = setTransition(board, board.scenes[boardScene].id, sceneTransition.value);
+    afterBoardChange();
+  });
+  const sceneBackground = document.getElementById('sceneBackground');
+  if (sceneBackground) sceneBackground.addEventListener('change', () => {
+    if (!board) return;
+    board = updateScene(board, board.scenes[boardScene].id, { backgroundId: sceneBackground.value });
+    afterBoardChange();
+  });
+  const addLineBtn = document.getElementById('addLineBtn');
+  if (addLineBtn) addLineBtn.addEventListener('click', () => {
+    if (!board) return;
+    const scene = board.scenes[boardScene];
+    const text = document.getElementById('newLine').value;
+    const out = addDialogue(board, scene.id, { text, character: scene.characters[0] || null });
+    if (!out.ok) {
+      setStatus(out.errors.join(' '), 'bad');
+      return;
+    }
+    board = out.storyboard;
+    document.getElementById('newLine').value = '';
+    afterBoardChange();
+  });
+
   const exportBtn = document.getElementById('exportBtn');
   if (exportBtn) exportBtn.addEventListener('click', () => { startExport(); });
 
@@ -412,6 +486,14 @@ function releaseExportUrl() {
 function drawExportFrame(index, target) {
   // The frame is a pure function of the time, so the file matches the preview.
   const time = index / 30;
+  if (board && board.scenes.length) {
+    storyFrameAt(time, target, {
+      mouth: audio.hasAudio() ? audio.mouthAtTime(time) : 0,
+      width: target.canvas ? target.canvas.width : LOGICAL_W,
+      height: target.canvas ? target.canvas.height : LOGICAL_H,
+    });
+    return;
+  }
   const current = animScenes[0] || null;
   if (current && (current.characters || []).length) {
     renderSceneFrame(current, time, target, {
@@ -454,7 +536,9 @@ async function startExport() {
   const wasTime = state.time;
   if (wasPlaying) setPlaying(false);
 
-  const duration = audio.hasAudio() ? audio.info().duration : LOOP_SECONDS;
+  const duration = board && board.scenes.length
+    ? totalDuration(board)
+    : (audio.hasAudio() ? audio.info().duration : LOOP_SECONDS);
   const quality = 'normal';
   const size = exportSize('9:16', quality);
   const formats = describeFormats((type) => {
@@ -937,6 +1021,266 @@ function wireAnimation() {
   }
 }
 
+// --- the storyboard ------------------------------------------------------
+
+let board = null;
+let boardScene = 0;
+let projectStore = null;
+let saveState = 'idle';
+
+function storyFrameAt(globalTime, target, options = {}) {
+  if (!board || !board.scenes.length) return null;
+  const found = sceneAt(board, globalTime);
+  if (!found) return null;
+
+  renderSceneFrame(found.scene, found.local, target, options);
+
+  // Fades are drawn on top, so a scene change is never a sudden jump.
+  const fade = fadeAt(board, globalTime);
+  if (fade > 0) {
+    const width = target.canvas ? target.canvas.width : LOGICAL_W;
+    const height = target.canvas ? target.canvas.height : LOGICAL_H;
+    target.save();
+    target.globalAlpha = Math.min(1, fade);
+    target.fillStyle = '#000000';
+    target.fillRect(0, 0, width, height);
+    target.restore();
+  }
+  return found;
+}
+
+// Draws a small, real picture of a scene for its card.
+function sceneThumbnail(scene, canvasEl) {
+  const thumb = canvasEl.getContext('2d');
+  thumb.save();
+  thumb.scale(canvasEl.width / LOGICAL_W, canvasEl.height / LOGICAL_H);
+  renderSceneFrame(scene, Math.min(0.5, scene.duration / 2), thumb);
+  thumb.restore();
+}
+
+function renderStoryboard() {
+  const list = document.getElementById('sceneCards');
+  const status = document.getElementById('boardStatus');
+  if (!list) return;
+
+  list.replaceChildren();
+  if (!board || !board.scenes.length) {
+    if (status) status.textContent = 'No storyboard yet. Break a story into scenes first.';
+    return;
+  }
+
+  board.scenes.forEach((scene, index) => {
+    const card = document.createElement('div');
+    card.className = 'scene-card' + (index === boardScene ? ' selected' : '');
+
+    const canvasEl = document.createElement('canvas');
+    canvasEl.width = 90;
+    canvasEl.height = 160;
+    canvasEl.className = 'scene-thumb';
+    sceneThumbnail(scene, canvasEl);
+
+    const info = document.createElement('div');
+    info.className = 'scene-info';
+    const title = document.createElement('strong');
+    title.textContent = (index + 1) + '. ' + scene.title;
+    const people = scene.characters.map((id) => {
+      const character = registry.get(id);
+      return character ? character.name : id;
+    });
+    const detail = document.createElement('span');
+    detail.className = 'scene-note';
+    detail.textContent = getPreset(scene.backgroundId).name + ' · ' + scene.duration + ' s · '
+      + scene.transition + (people.length ? ' · ' + people.join(', ') : ' · nobody');
+    info.append(title, detail);
+
+    const actions = document.createElement('div');
+    actions.className = 'scene-actions';
+    const make = (label, handler, disabled) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn small';
+      button.textContent = label;
+      button.disabled = !!disabled;
+      button.addEventListener('click', handler);
+      return button;
+    };
+    actions.append(
+      make('Up', () => { board = moveScene(board, scene.id, 'up'); afterBoardChange(); }, index === 0),
+      make('Down', () => { board = moveScene(board, scene.id, 'down'); afterBoardChange(); }, index === board.scenes.length - 1),
+      make('Copy', () => { board = duplicateScene(board, scene.id); afterBoardChange(); }),
+      make('Delete', () => {
+        if (!window.confirm('Delete scene ' + (index + 1) + '? This cannot be undone.')) return;
+        board = deleteScene(board, scene.id);
+        boardScene = Math.max(0, boardScene - (index <= boardScene ? 1 : 0));
+        afterBoardChange();
+      }),
+      make('Edit', () => { boardScene = index; renderStoryboard(); renderSceneEditor(); }),
+    );
+
+    card.append(canvasEl, info, actions);
+    card.addEventListener('click', (event) => {
+      if (event.target.closest('button')) return;
+      boardScene = index;
+      renderStoryboard();
+      renderSceneEditor();
+    });
+    list.append(card);
+  });
+
+  if (status) {
+    status.textContent = board.scenes.length + ' scene' + (board.scenes.length === 1 ? '' : 's')
+      + ' · ' + Math.round(totalDuration(board)) + ' s in total · saved: ' + saveState;
+  }
+}
+
+function renderSceneEditor() {
+  const panel = document.getElementById('sceneEditor');
+  const status = document.getElementById('sceneEditorStatus');
+  if (!panel) return;
+  const scene = board && board.scenes[boardScene];
+  if (!scene) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+
+  document.getElementById('sceneTitle').value = scene.title;
+  document.getElementById('sceneDescription').value = scene.description;
+  document.getElementById('sceneDuration').value = String(scene.duration);
+  document.getElementById('sceneTransition').value = scene.transition;
+  const presetSelect = document.getElementById('sceneBackground');
+  if (presetSelect && !presetSelect.options.length) {
+    for (const preset of PRESETS) {
+      const option = document.createElement('option');
+      option.value = preset.id;
+      option.textContent = preset.name;
+      presetSelect.append(option);
+    }
+  }
+  if (presetSelect) presetSelect.value = scene.backgroundId;
+
+  const people = document.getElementById('scenePeople');
+  if (people) {
+    people.textContent = scene.characters.length
+      ? 'People: ' + scene.characters.map((id) => {
+        const character = registry.get(id);
+        return character ? character.name : id;
+      }).join(', ')
+      : 'Nobody in this scene yet.';
+  }
+
+  const dialogue = document.getElementById('dialogueList');
+  if (dialogue) {
+    dialogue.replaceChildren();
+    scene.dialogue.forEach((line, index) => {
+      const item = document.createElement('li');
+      const who = line.character ? (registry.get(line.character) || {}).name || line.character : 'narrator';
+      item.textContent = who + ': "' + line.text + '" (' + line.start + ' s) ';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn small';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', () => {
+        board = removeDialogue(board, scene.id, index);
+        afterBoardChange();
+      });
+      item.append(remove);
+      dialogue.append(item);
+    });
+  }
+
+  if (status) {
+    const check = validateStoryboard(board, registry);
+    const limits = storyboardLimitations(board);
+    status.textContent = (check.ok ? '' : check.errors.join(' ') + ' ')
+      + (check.warnings.length ? check.warnings.join(' ') + ' ' : '')
+      + (limits.length ? 'Notes: ' + limits.join('; ') + '.' : '');
+  }
+}
+
+function afterBoardChange() {
+  // Keep the animation and background sections looking at the same scene list.
+  animScenes = board ? board.scenes : [];
+  selectedScene = Math.min(boardScene, Math.max(0, animScenes.length - 1));
+  bgSceneIndex = selectedScene;
+  renderStoryboard();
+  renderSceneEditor();
+  renderAnimControls();
+  renderBgControls();
+  scheduleSave();
+  previewAnimation();
+}
+
+const scheduleSave = debounce(() => { saveProject(); }, 1000);
+
+async function saveProject() {
+  if (!projectStore || !projectStore.available || !board) return;
+  const status = document.getElementById('boardStatus');
+  saveState = 'saving';
+  try {
+    await projectStore.save({
+      id: board.id,
+      title: board.title,
+      storyboard: board,
+      mappings: decisions,
+      settings: board.settings,
+      characters: registry.toJSON(),
+    });
+    saveState = 'saved ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  } catch (err) {
+    saveState = 'not saved';
+    if (status) status.textContent = 'The project could not be saved. ' + (err && err.message ? err.message : '');
+  }
+  renderStoryboard();
+}
+
+async function loadLastProject() {
+  const db = await openProjectDb(window.indexedDB);
+  projectStore = createProjectStore(db);
+  if (!projectStore.available) {
+    saveState = 'saving not available';
+    return;
+  }
+  try {
+    const list = await projectStore.list();
+    if (!list.length) return;
+    const record = await projectStore.load(list[0].id);
+    if (!record || !record.storyboard) return;
+    board = record.storyboard;
+    if (record.characters && record.characters.characters) {
+      registry.fromJSON(record.characters);
+      renderCharacterList();
+    }
+    decisions = record.mappings || {};
+    saveState = 'restored';
+    animScenes = board.scenes;
+    selectedScene = 0;
+    bgSceneIndex = 0;
+    renderStoryboard();
+    renderSceneEditor();
+    renderAnimControls();
+    renderBgControls();
+    setStatus('Your last project was opened.');
+  } catch (err) {
+    saveState = 'not restored';
+  }
+}
+
+function makeStoryboard() {
+  if (!screenplay) {
+    setStatus('Break a story into scenes first.', 'bad');
+    return null;
+  }
+  const source = bridged || screenplay;
+  const out = fromScreenplay(source);
+  board = out.storyboard;
+  if (registry.size) board.characterIds = registry.list().map((character) => character.id);
+  boardScene = 0;
+  afterBoardChange();
+  setStatus('Storyboard ready: ' + board.scenes.length + ' scene(s).', 'ok');
+  return board;
+}
+
 // --- background and camera ----------------------------------------------
 
 let bgSceneIndex = 0;
@@ -1333,6 +1677,59 @@ window.__anime = {
   get bridged() { return bridged; },
   matchPlan() { return screenplay ? planMappings(screenplay, registry) : null; },
   get animScenes() { return animScenes; },
+  get board() { return board; },
+  makeStoryboard() { return makeStoryboard(); },
+  addScene() {
+    if (!board) return null;
+    board = addScene(board, { title: 'New scene' });
+    afterBoardChange();
+    return board;
+  },
+  duplicateScene(index) {
+    if (!board) return null;
+    board = duplicateScene(board, board.scenes[index].id);
+    afterBoardChange();
+    return board;
+  },
+  moveScene(index, direction) {
+    if (!board) return null;
+    board = moveScene(board, board.scenes[index].id, direction);
+    afterBoardChange();
+    return board;
+  },
+  deleteScene(index) {
+    if (!board) return null;
+    board = deleteScene(board, board.scenes[index].id);
+    afterBoardChange();
+    return board;
+  },
+  setSceneDuration(index, seconds) {
+    if (!board) return null;
+    const out = setDuration(board, board.scenes[index].id, seconds);
+    board = out.storyboard;
+    afterBoardChange();
+    return { board, warnings: out.warnings };
+  },
+  addLine(index, text) {
+    if (!board) return null;
+    const scene = board.scenes[index];
+    const out = addDialogue(board, scene.id, { text, character: scene.characters[0] || null });
+    if (out.ok) board = out.storyboard;
+    afterBoardChange();
+    return { ok: out.ok, errors: out.errors };
+  },
+  storyTimeAt(t) {
+    if (!board) return null;
+    const found = sceneAt(board, t);
+    return found ? { index: found.index, local: found.local, total: found.total, fade: fadeAt(board, t) } : null;
+  },
+  renderStoryAt(t) {
+    if (!board) return null;
+    const found = storyFrameAt(t, ctx);
+    return found ? { index: found.index, local: found.local } : null;
+  },
+  saveProject() { return saveProject(); },
+  get saveState() { return saveState; },
   selectScene(index) {
     selectedScene = Number(index) || 0;
     renderAnimControls();
@@ -1419,6 +1816,9 @@ loadCharacters();
 renderCharacterList();
 renderAnimControls();
 renderBgControls();
+renderStoryboard();
+renderSceneEditor();
+loadLastProject();
 setToggle(document.getElementById('hairStyleBtn'), state.params.hairStyle === 'bob', 'Hair: bob', 'Hair: long');
 setToggle(document.getElementById('particlesBtn'), state.particles, 'Petals', 'No petals');
 setToggle(document.getElementById('cameraBtn'), state.camera, 'Camera', 'No camera');

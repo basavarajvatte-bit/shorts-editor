@@ -91,6 +91,55 @@
       <p class="note" id="animLimits"></p>
     </section>
 
+    <section class="panel storyboard-panel">
+      <h2>Storyboard</h2>
+      <div class="row">
+        <button id="boardBtn" class="btn primary" type="button">Make storyboard</button>
+        <button id="playStoryBtn" class="btn" type="button">Play story</button>
+      </div>
+      <p class="note" id="boardStatus">No storyboard yet. Break a story into scenes first.</p>
+      <div class="scene-cards" id="sceneCards"></div>
+
+      <div class="scene-editor" id="sceneEditor" hidden>
+        <h3>Scene editor</h3>
+        <label class="field">
+          <span class="field-label">Title</span>
+          <input type="text" id="sceneTitle" class="story-box" style="min-height:44px">
+        </label>
+        <label class="field">
+          <span class="field-label">Description</span>
+          <textarea id="sceneDescription" class="story-box" rows="2"></textarea>
+        </label>
+        <div class="row">
+          <label class="field grow">
+            <span class="field-label">Duration (s)</span>
+            <input type="number" id="sceneDuration" class="story-box" style="min-height:44px" min="0.5" max="120" step="0.5">
+          </label>
+          <label class="field grow">
+            <span class="field-label">Transition</span>
+            <select id="sceneTransition" aria-label="Scene transition">
+              <option value="cut">Cut</option>
+              <option value="fade">Fade to black</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-label">Background</span>
+          <select id="sceneBackground" aria-label="Scene background"></select>
+        </label>
+        <p class="note" id="scenePeople"></p>
+        <ol class="scene-list" id="dialogueList"></ol>
+        <label class="field">
+          <span class="field-label">New line of dialogue</span>
+          <input type="text" id="newLine" class="story-box" style="min-height:44px">
+        </label>
+        <div class="row">
+          <button id="addLineBtn" class="btn small" type="button">Add line</button>
+        </div>
+        <p class="note" id="sceneEditorStatus"></p>
+      </div>
+    </section>
+
     <section class="panel background-panel">
       <h2>Background &amp; Camera</h2>
       <label class="field">
