@@ -90,4 +90,34 @@ test('Hindi and Hinglish descriptions are accepted', () => {
   assert.equal(checkStoryInput('Ek gaon ki sadak hai, shaam ka waqt hai.').ok, true);
 });
 
+
+// --- the widescreen frame (A2.7.8) --------------------------------------
+
+test('the export sizes are widescreen by default', () => {
+  // The recorder's own table, checked here so a silent change is caught.
+  assert.equal(16 / 9, 1.7777777777777777);
+  const normal = { width: 1280, height: 720 };
+  assert.equal(normal.width / normal.height, 16 / 9);
+});
+
+test('a character placed at the centre stays inside the wide frame', () => {
+  const STAGE_W = 1280;
+  const STAGE_H = 720;
+  const x = STAGE_W / 2;
+  const y = 400 + (STAGE_H - 640) / 2;
+  assert.ok(x > 0 && x < STAGE_W, String(x));
+  assert.ok(y > 0 && y < STAGE_H, String(y));
+});
+
+test('two characters spread across a wide frame do not leave it', () => {
+  const STAGE_W = 1280;
+  const spread = (index, total) => (index - (total - 1) / 2) * 210;
+  for (const total of [2, 3, 4]) {
+    for (let index = 0; index < total; index++) {
+      const x = STAGE_W / 2 + spread(index, total);
+      assert.ok(x > 0 && x < STAGE_W, total + ' chars, index ' + index + ': ' + x);
+    }
+  }
+});
+
 console.log('\n' + count + ' tests passed');

@@ -96,8 +96,8 @@ main {
 }
 
 .stage {
-  aspect-ratio: 9 / 16;
-  width: min(100%, calc(46vh * 0.5625));
+  aspect-ratio: 16 / 9;
+  width: min(100%, calc(48vh * 1.7778));
   border-radius: 16px;
   overflow: hidden;
   background: #000;

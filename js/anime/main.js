@@ -5,6 +5,13 @@
 import { DEFAULT_PARAMS, normaliseParams, evaluatePose, validateParams } from './rig.js';
 import { drawScene } from './scene.js';
 import { drawCharacter, LOGICAL_W, LOGICAL_H } from './draw.js';
+
+// The frame is widescreen. The character keeps its own 360x640 drawing space
+// and is placed inside the frame, so its proportions never change.
+const STAGE_W = 1280;
+const STAGE_H = 720;
+const STAGE_X = STAGE_W / 2 - LOGICAL_W / 2;   // centre the character space
+const STAGE_Y = (STAGE_H - LOGICAL_H) / 2;
 import { cameraAt, driftKeys } from './scene.js';
 import { buildSwatches, setToggle, selectOne, setStatus, setTimeLabel, HAIR_COLOURS, EYE_COLOURS } from './ui.js';
 import { exportSize, runExport, describeFormats, createExportLock, estimateExportBytes, frameCount } from './recorder.js';
@@ -109,23 +116,21 @@ export function renderAt(t, target = ctx) {
 
   target.save();
   target.fillStyle = '#000000';
-  target.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+  target.fillRect(0, 0, STAGE_W, STAGE_H);
 
   drawScene(target, {
     background: state.background,
     particles: state.particles ? 'petals' : 'none',
     seed: state.params.seed,
     t: time,
-    width: LOGICAL_W,
-    height: LOGICAL_H,
+    width: STAGE_W,
+    height: STAGE_H,
     camera: cameraFor(time),
   });
 
   target.save();
-  // The character is drawn a little smaller than the frame and stands low.
-  target.translate(LOGICAL_W / 2, LOGICAL_H * 0.62);
-  target.scale(0.86, 0.86);
-  target.translate(-LOGICAL_W / 2, -LOGICAL_H * 0.62);
+  // The character keeps its own space and is placed in the wide frame.
+  target.translate(STAGE_X, STAGE_Y);
   drawCharacter(target, pose, state.params);
   target.restore();
 
@@ -437,7 +442,7 @@ function wire() {
   const speedBtn = document.getElementById('speedBtn');
   if (speedBtn) {
     speedBtn.addEventListener('click', () => {
-      const size = exportSize('9:16', 'normal');
+      const size = exportSize('16:9', 'normal');
       const scratch = document.createElement('canvas');
       scratch.width = size.width;
       scratch.height = size.height;
@@ -544,7 +549,7 @@ async function startExport() {
     ? totalDuration(board)
     : (audio.hasAudio() ? audio.info().duration : LOOP_SECONDS);
   const quality = 'normal';
-  const size = exportSize('9:16', quality);
+  const size = exportSize('16:9', quality);
   const formats = describeFormats((type) => {
     try { return MediaRecorder.isTypeSupported(type); } catch (err) { return false; }
   });
@@ -936,8 +941,8 @@ function renderAnimControls() {
 // The one pipeline: background layers, characters, foreground layers, all
 // inside the camera transform. The preview and the export both call this.
 export function renderSceneFrame(scene, time, target, options = {}) {
-  const width = options.width || LOGICAL_W;
-  const height = options.height || LOGICAL_H;
+  const width = options.width || STAGE_W;
+  const height = options.height || STAGE_H;
   const background = resolveBackground(scene || {});
   const plan = planLayers(background, { hidden: (scene && scene.hiddenLayers) || [] });
   const camera = cameraStateAt((scene && scene.cameraKeys) || [], time);
@@ -962,13 +967,13 @@ export function renderSceneFrame(scene, time, target, options = {}) {
   frame.characters.forEach((entry, index) => {
     const character = registry.get(entry.id);
     if (!character) return;
-    const spread = total > 1 ? (index - (total - 1) / 2) * 90 : 0;
+    // Characters spread across the wider frame instead of a narrow column.
+    const spread = total > 1 ? (index - (total - 1) / 2) * 210 : 0;
     drawDesign(target, drawCharacter, character, { ...entry.draw, poseId: entry.pose }, {
       expression: entry.expression,
       params: { ...paramsFromCharacter(character, state.params), time: frame.time },
-      scale: 1.05,
-      x: entry.x + spread,
-      y: entry.y,
+      x: STAGE_W / 2 + spread,
+      y: 400 + STAGE_Y,
       scale: 0.9,
     });
   });
@@ -1371,7 +1376,7 @@ function storyFrameAt(globalTime, target, options = {}) {
 function sceneThumbnail(scene, canvasEl) {
   const thumb = canvasEl.getContext('2d');
   thumb.save();
-  thumb.scale(canvasEl.width / LOGICAL_W, canvasEl.height / LOGICAL_H);
+  thumb.scale(canvasEl.width / STAGE_W, canvasEl.height / STAGE_H);
   renderSceneFrame(scene, Math.min(0.5, scene.duration / 2), thumb);
   thumb.restore();
 }
@@ -1392,8 +1397,8 @@ function renderStoryboard() {
     card.className = 'scene-card' + (index === boardScene ? ' selected' : '');
 
     const canvasEl = document.createElement('canvas');
-    canvasEl.width = 90;
-    canvasEl.height = 160;
+    canvasEl.width = 160;
+    canvasEl.height = 90;
     canvasEl.className = 'scene-thumb';
     sceneThumbnail(scene, canvasEl);
 

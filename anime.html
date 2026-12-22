@@ -35,13 +35,21 @@
 
     <div class="stage-wrap">
       <div class="stage">
-        <canvas id="stage" width="360" height="640" aria-label="Anime preview"></canvas>
+        <canvas id="stage" width="1280" height="720" aria-label="Anime preview"></canvas>
       </div>
       <div class="row preview-controls">
         <button id="simplePlay" class="btn primary" type="button">Play</button>
         <button id="simpleRestart" class="btn small" type="button">Restart</button>
         <button id="simpleExport" class="btn small" type="button">Export video</button>
       </div>
+      <div class="export-box" id="resultCard" hidden>
+        <p class="note" id="resultText"></p>
+        <div class="row">
+          <a id="saveLink" class="btn primary" download>Save video</a>
+          <button id="shareBtn" class="btn" type="button" hidden>Share</button>
+        </div>
+      </div>
+
     </div>
 
     <div id="advancedPanels" hidden>
@@ -218,8 +226,6 @@
       <p class="note" id="bgLimits"></p>
     </section>
 
-    </div>
-
     <section class="panel">
       <div class="row">
         <button id="playBtn" class="btn primary" type="button">Play</button>
@@ -236,13 +242,7 @@
         <progress id="exportBar" max="100" value="0"></progress>
       </div>
 
-      <div class="export-box" id="resultCard" hidden>
-        <p class="note" id="resultText"></p>
-        <div class="row">
-          <a id="saveLink" class="btn primary" download>Save video</a>
-          <button id="shareBtn" class="btn" type="button" hidden>Share</button>
-        </div>
-      </div>
+    </div>
 
       <label class="field">
         <span class="field-label">Time: <output id="timeOut">0.0 s</output></span>
