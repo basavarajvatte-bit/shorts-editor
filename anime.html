@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12101a">
+<title>Anime Studio</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="stylesheet" href="./css/anime.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="back-link" href="./index.html" aria-label="Back to the video editor">&larr;</a>
+    <h1>Anime Studio</h1>
+    <span class="badge">A1</span>
+  </header>
+
+  <main>
+    <div class="stage-wrap">
+      <div class="stage">
+        <canvas id="stage" width="360" height="640" aria-label="Anime character preview"></canvas>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="row">
+        <button id="playBtn" class="btn primary" type="button">Play</button>
+        <button id="speedBtn" class="btn" type="button">Speed test</button>
+      </div>
+
+      <label class="field">
+        <span class="field-label">Time: <output id="timeOut">0.0 s</output></span>
+        <input type="range" id="scrubber" class="seek" min="0" max="12000" step="10" value="0"
+               aria-label="Scrub through the animation">
+      </label>
+
+      <div class="field">
+        <span class="field-label">Hair colour</span>
+        <div class="swatches" id="hairSwatches"></div>
+      </div>
+
+      <div class="field">
+        <span class="field-label">Eye colour</span>
+        <div class="swatches" id="eyeSwatches"></div>
+      </div>
+
+      <div class="row">
+        <button id="hairStyleBtn" class="btn small" type="button" aria-pressed="false">Hair: long</button>
+        <button id="particlesBtn" class="btn small toggle" type="button" aria-pressed="true">Petals</button>
+        <button id="cameraBtn" class="btn small toggle" type="button" aria-pressed="true">Camera</button>
+      </div>
+
+      <div class="row">
+        <button id="bgSunset" class="btn small toggle" type="button" aria-pressed="true">Sunset</button>
+        <button id="bgNight" class="btn small toggle" type="button" aria-pressed="false">Night</button>
+        <button id="bgPlain" class="btn small toggle" type="button" aria-pressed="false">Plain</button>
+      </div>
+
+      <p class="note" id="status">Ready.</p>
+      <p class="note">Sound and export arrive in the next steps. Text-to-speech will never be used for export, because its sound cannot be recorded.</p>
+    </section>
+  </main>
+
+  <footer>
+    <span id="buildStamp">Anime Studio &middot; A1</span>
+  </footer>
+
+  <script type="module" src="./js/anime/main.js"></script>
+</body>
+</html>

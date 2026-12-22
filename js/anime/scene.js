@@ -110,3 +110,181 @@ export function starAlpha(seed, index, t) {
   const speed = 0.6 + 2.4 * hash01(seed, index + 900);
   return base * (0.65 + 0.35 * Math.sin((Number(t) || 0) * speed + index));
 }
+
+// --- the drawing part ---------------------------------------------------
+// Gradients are cached per size, so the frame loop allocates nothing.
+
+const gradientCache = new Map();
+
+function cachedGradient(ctx, key, width, height, build) {
+  const id = key + ':' + Math.round(width) + 'x' + Math.round(height);
+  let gradient = gradientCache.get(id);
+  if (!gradient) {
+    gradient = build(ctx, width, height);
+    gradientCache.set(id, gradient);
+    if (gradientCache.size > 24) {
+      // Keep the cache small on a phone.
+      const first = gradientCache.keys().next().value;
+      gradientCache.delete(first);
+    }
+  }
+  return gradient;
+}
+
+function drawSunsetHills(ctx, t, W, H, seed) {
+  const sky = cachedGradient(ctx, 'sunset-sky', W, H, (target, width, height) => {
+    const gradient = target.createLinearGradient(0, 0, 0, height);
+    gradient.addColorStop(0, '#2b1b4a');
+    gradient.addColorStop(0.42, '#8c4a7a');
+    gradient.addColorStop(0.68, '#e58b6a');
+    gradient.addColorStop(1, '#f7c98b');
+    return gradient;
+  });
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // The sun, low and warm.
+  const sunX = W * 0.72;
+  const sunY = H * 0.62;
+  const glow = cachedGradient(ctx, 'sunset-glow', W, H, (target, width, height) => {
+    const gradient = target.createRadialGradient(width * 0.72, height * 0.62, 4, width * 0.72, height * 0.62, height * 0.42);
+    gradient.addColorStop(0, 'rgba(255,236,190,0.95)');
+    gradient.addColorStop(0.25, 'rgba(255,190,140,0.5)');
+    gradient.addColorStop(1, 'rgba(255,150,120,0)');
+    return gradient;
+  });
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, H * 0.055, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff2cf';
+  ctx.fill();
+
+  // Clouds drifting, slowest at the back.
+  for (let layer = 0; layer < 2; layer++) {
+    for (let index = 0; index < 3; index++) {
+      const x = cloudX(seed + layer * 13, index + layer * 5, t * (1 - layer * 0.4), W);
+      const y = H * (0.16 + layer * 0.1) + Math.sin(index) * 12;
+      const scale = 0.7 + layer * 0.5;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 46 * scale, 16 * scale, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + 34 * scale, y + 4 * scale, 30 * scale, 12 * scale, 0, 0, Math.PI * 2);
+      ctx.ellipse(x - 32 * scale, y + 5 * scale, 26 * scale, 10 * scale, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,225,235,' + (0.32 - layer * 0.1) + ')';
+      ctx.fill();
+    }
+  }
+
+  // Three hill layers, each moving a little more than the one behind it.
+  const colours = ['#5b3a63', '#402a52', '#251a38'];
+  for (let layer = 0; layer < 3; layer++) {
+    const speed = 6 + layer * 10;
+    const offset = (t * speed) % (W * 2);
+    const baseY = H * (0.72 + layer * 0.07);
+    ctx.beginPath();
+    ctx.moveTo(-W, H);
+    for (let x = -W; x <= W * 2; x += 24) {
+      const wave = Math.sin((x + offset) / (90 + layer * 30)) * (16 + layer * 8);
+      ctx.lineTo(x, baseY + wave);
+    }
+    ctx.lineTo(W * 2, H);
+    ctx.closePath();
+    ctx.fillStyle = colours[layer];
+    ctx.fill();
+  }
+}
+
+function drawNightSky(ctx, t, W, H, seed) {
+  const sky = cachedGradient(ctx, 'night-sky', W, H, (target, width, height) => {
+    const gradient = target.createLinearGradient(0, 0, 0, height);
+    gradient.addColorStop(0, '#080a1f');
+    gradient.addColorStop(0.6, '#151a3d');
+    gradient.addColorStop(1, '#2b2050');
+    return gradient;
+  });
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // Stars, twinkling closed-form.
+  for (let index = 0; index < 40; index++) {
+    const x = hash01(seed, index + 1000) * W;
+    const y = hash01(seed, index + 1100) * H * 0.7;
+    const radius = 0.7 + hash01(seed, index + 1200) * 1.5;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,' + starAlpha(seed, index, t).toFixed(3) + ')';
+    ctx.fill();
+  }
+
+  // The moon, with a soft halo.
+  const moonX = W * 0.74;
+  const moonY = H * 0.2;
+  const halo = cachedGradient(ctx, 'moon-halo', W, H, (target, width, height) => {
+    const gradient = target.createRadialGradient(width * 0.74, height * 0.2, 6, width * 0.74, height * 0.2, height * 0.3);
+    gradient.addColorStop(0, 'rgba(240,244,255,0.5)');
+    gradient.addColorStop(1, 'rgba(200,220,255,0)');
+    return gradient;
+  });
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, W, H);
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, H * 0.06, 0, Math.PI * 2);
+  ctx.fillStyle = '#f4f7ff';
+  ctx.fill();
+
+  // Dark hills at the bottom.
+  for (let layer = 0; layer < 2; layer++) {
+    const baseY = H * (0.8 + layer * 0.06);
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += 24) {
+      ctx.lineTo(x, baseY + Math.sin((x + layer * 40) / 70) * 14);
+    }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fillStyle = layer === 0 ? '#141230' : '#0a0820';
+    ctx.fill();
+  }
+}
+
+// The background and the particles for one moment.
+export function drawScene(ctx, options) {
+  const {
+    background = 'sunset_hills', particles = 'petals', seed = 1,
+    t = 0, width = 360, height = 640, camera = null,
+  } = options || {};
+
+  ctx.save();
+  if (camera) {
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(camera.zoom || 1, camera.zoom || 1);
+    ctx.translate(-width * (camera.x || 0.5), -height * (camera.y || 0.5));
+  }
+
+  if (background === 'night_sky') drawNightSky(ctx, t, width, height, seed);
+  else if (background === 'plain') {
+    ctx.fillStyle = '#dfe7f2';
+    ctx.fillRect(-width, -height, width * 3, height * 3);
+  } else drawSunsetHills(ctx, t, width, height, seed);
+
+  if (particles === 'petals') {
+    for (const petal of petals(seed, t, width, height)) {
+      ctx.save();
+      ctx.translate(petal.x, petal.y);
+      ctx.rotate(petal.rotation);
+      ctx.globalAlpha = petal.alpha;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, petal.size, petal.size * 0.62, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffc7d8';
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  ctx.restore();
+}
+
+// For the tests and the page: forget the cached gradients.
+export function clearSceneCache() {
+  gradientCache.clear();
+}
