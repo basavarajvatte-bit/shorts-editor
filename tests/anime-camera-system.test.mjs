@@ -19,8 +19,11 @@ const KEYS = [
   { t: 6, x: 0.6, y: 0.45, zoom: 1.5, mode: 'panRight', shot: 'medium', transition: 1 },
 ];
 
-test('there are ten shot presets', () => {
-  assert.equal(SHOTS.length, 10);
+test('there are at least ten shot presets, including the widescreen ones', () => {
+  assert.ok(SHOTS.length >= 10, String(SHOTS.length));
+  for (const id of ['extremeWide', 'mediumCloseUp']) {
+    assert.equal(getShot(id).id, id);
+  }
   for (const id of ['wide', 'full', 'medium', 'closeUp', 'extremeCloseUp', 'overShoulder',
     'twoCharacter', 'characterFocus', 'environment', 'staticDialogue']) {
     assert.equal(getShot(id).id, id);
@@ -109,6 +112,16 @@ test('shake wobbles, deterministically', () => {
 
 test('a still camera does not shake', () => {
   assert.equal(cameraAt([{ t: 0, mode: 'static' }], 1).shake, 0);
+});
+
+test('the shots are ordered from widest to closest', () => {
+  const zooms = ['extremeWide', 'wide', 'full', 'medium', 'mediumCloseUp', 'closeUp', 'extremeCloseUp']
+    .map((id) => getShot(id).zoom);
+  // The two widest are both the whole frame; from there it only gets closer.
+  for (let index = 1; index < zooms.length; index++) {
+    assert.ok(zooms[index] >= zooms[index - 1], zooms.join(','));
+  }
+  assert.ok(zooms[zooms.length - 1] > zooms[0], zooms.join(','));
 });
 
 test('a shot key follows the character it points at', () => {

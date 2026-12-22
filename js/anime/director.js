@@ -232,7 +232,7 @@ export function direct(screenplay, registry, options = {}) {
       cameraKeys.push({
         t: time,
         x: 0.5,
-        y: 0.45,
+        y: 0.5,
         zoom: getShot(beat.camera || shot).zoom,
         mode: 'static',
         shot: beat.camera || shot,
@@ -244,7 +244,7 @@ export function direct(screenplay, registry, options = {}) {
     if (!cast.length) cameraKeys.length = 0;
     if (!cameraKeys.length) {
       cameraKeys.push({
-        t: 0, x: 0.5, y: 0.45, zoom: getShot(shot).zoom, mode: 'static',
+        t: 0, x: 0.5, y: 0.5, zoom: getShot(shot).zoom, mode: 'static',
         shot, target: cast[0] || null, transition: 0.5,
       });
     }

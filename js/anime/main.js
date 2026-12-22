@@ -35,6 +35,7 @@ import { direct, describeDirection } from './director.js';
 import { parseSpecText, specToScreenplay } from './anime-spec.js';
 import { GABBAR, DRAWN_PARTS, NOT_DRAWN_PARTS, LOOK_VERSION } from './character-look.js';
 import { STAGES, createProgress, createSubmitGuard, checkStoryInput } from './ui-state.js';
+import { composition } from './composition.js';
 import { planLayers, drawLayerGroup } from './depth-system.js';
 // scene.js already exports cameraAt for the A1 drift; this one is the A2.4 camera.
 import { SHOTS, getShot, cameraAt as cameraStateAt, keyForShot, cameraTransform, shotLimitations } from './camera-system.js';
@@ -963,18 +964,18 @@ export function renderSceneFrame(scene, time, target, options = {}) {
   drawLayerGroup(target, plan.background, background.palette, width, height, camera, time);
   drawLayerGroup(target, plan.middle, background.palette, width, height, camera, time);
 
-  const total = frame.characters.length;
+  // Where everyone stands comes from the composition, not a fixed offset.
+  const places = composition(frame.characters.length, camera.shot, { width, height });
   frame.characters.forEach((entry, index) => {
     const character = registry.get(entry.id);
     if (!character) return;
-    // Characters spread across the wider frame instead of a narrow column.
-    const spread = total > 1 ? (index - (total - 1) / 2) * 210 : 0;
+    const place = places[index] || places[0];
     drawDesign(target, drawCharacter, character, { ...entry.draw, poseId: entry.pose }, {
       expression: entry.expression,
       params: { ...paramsFromCharacter(character, state.params), time: frame.time },
-      x: STAGE_W / 2 + spread,
-      y: 400 + STAGE_Y,
-      scale: 0.9,
+      x: place.x,
+      y: place.y,
+      scale: place.scale,
     });
   });
 

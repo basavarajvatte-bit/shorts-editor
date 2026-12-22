@@ -7,11 +7,13 @@ export const CAMERA_MODES = ['static', 'panLeft', 'panRight', 'panUp', 'panDown'
   'zoomToCharacter', 'zoomToLocation', 'follow', 'shake', 'reset'];
 
 export const SHOTS = [
+  { id: 'extremeWide', name: 'Extreme wide establishing', zoom: 1, focus: 'location' },
   { id: 'wide', name: 'Wide establishing', zoom: 1, focus: 'location' },
-  { id: 'full', name: 'Full body', zoom: 1.35, focus: 'character' },
-  { id: 'medium', name: 'Medium', zoom: 1.8, focus: 'character' },
-  { id: 'closeUp', name: 'Close-up', zoom: 2.6, focus: 'face' },
-  { id: 'extremeCloseUp', name: 'Extreme close-up', zoom: 3.6, focus: 'face' },
+  { id: 'full', name: 'Full body', zoom: 1.25, focus: 'character' },
+  { id: 'medium', name: 'Medium', zoom: 1.6, focus: 'character' },
+  { id: 'mediumCloseUp', name: 'Medium close-up', zoom: 1.9, focus: 'face' },
+  { id: 'closeUp', name: 'Close-up', zoom: 2.2, focus: 'face' },
+  { id: 'extremeCloseUp', name: 'Extreme close-up', zoom: 3.0, focus: 'face' },
   { id: 'overShoulder', name: 'Over the shoulder', zoom: 2.1, focus: 'shoulder', limitation: 'needs a shoulder to frame, which the renderer has no separate part for' },
   { id: 'twoCharacter', name: 'Two characters', zoom: 1.3, focus: 'pair' },
   { id: 'characterFocus', name: 'Character focused', zoom: 2.0, focus: 'character' },
@@ -124,7 +126,8 @@ export function keyForShot(shotId, time, character) {
 
 // The canvas transform for a camera state, as plain numbers.
 export function cameraTransform(camera, width, height) {
-  const zoom = camera && camera.zoom ? camera.zoom : 1;
+  // Never zoom out past the frame: the background would not cover the edges.
+  const zoom = Math.max(1, camera && camera.zoom ? camera.zoom : 1);
   const shakeX = camera && camera.shake ? camera.shake : 0;
   return {
     scale: zoom,
