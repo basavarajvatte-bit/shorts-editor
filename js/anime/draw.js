@@ -453,8 +453,15 @@ function drawFrontHair(ctx, params, style) {
   ctx.fill();
 }
 
+import { drawDetailedCharacter } from './character-art.js';
+
 // The whole character.
 export function drawCharacter(ctx, pose, params) {
+  // A designed character is drawn by the layered art module.
+  if (params && params.detailed) {
+    drawDetailedCharacter(ctx, pose, params);
+    return;
+  }
   const style = params.hairStyle === 'short' ? 'short' : params.hairStyle === 'bob' ? 'bob' : 'long';
 
   // Back hair first, so the body and face sit on top of it.

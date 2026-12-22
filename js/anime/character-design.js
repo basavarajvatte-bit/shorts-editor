@@ -47,6 +47,10 @@ export function paramsFromCharacter(character, base = {}) {
     ribbon: colourFrom(character && character.accessories, '#ffd24a'),
     lookNumbers: lookNumbers(look),
     openCollar: look.collar === 'open',
+    // A character with a full look is drawn by character-art.js.
+    detailed: Boolean(character && character.look),
+    look,
+    turn: Number(base.turn) || 0,
   };
 }
 

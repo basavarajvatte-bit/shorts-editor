@@ -91,6 +91,10 @@ export function withLook(character, look) {
 }
 
 // Which parts of a look the renderer can actually draw today.
-export const DRAWN_PARTS = ['face shape and jaw', 'brows', 'eyes', 'moustache', 'beard and stubble',
-  'hair style', 'shoulder width', 'body build', 'clothing colours', 'collar', 'arms'];
-export const NOT_DRAWN_PARTS = ['fingers', 'individual legs', 'footwear', 'fabric folds', 'accessories other than a belt'];
+export const DRAWN_PARTS = ['angular face with cheekbones and jaw shading', 'heavy-lidded narrow eyes',
+  'thick brows', 'curled handlebar moustache with hair strokes', 'jaw stubble and chin beard',
+  'hair clumps and hairline', 'ears', 'nose', 'neck and trapezius', 'chest and waist',
+  'upper arms and forearms', 'hands with four fingers and a thumb', 'dhoti with folds and a waist tie',
+  'shirt folds and open collar', 'lower legs and sandals', 'three-quarter view'];
+export const NOT_DRAWN_PARTS = ['gripping and fist hand shapes beyond a fist spread', 'individual toes',
+  'ear inner detail at three-quarter', 'cloth physics', 'accessories other than the belt'];
