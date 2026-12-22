@@ -8,12 +8,16 @@ import { drawCharacter, LOGICAL_W, LOGICAL_H } from './draw.js';
 import { cameraAt, driftKeys } from './scene.js';
 import { buildSwatches, setToggle, selectOne, setStatus, setTimeLabel, HAIR_COLOURS, EYE_COLOURS } from './ui.js';
 import { exportSize } from './recorder.js';
+import { createClock } from './clock.js';
+import { createAudio } from './audio.js';
 
 const STORE_KEY = 'anime-studio-a1';
 const LOOP_SECONDS = 12;
 
 const canvas = document.getElementById('stage');
 const ctx = canvas.getContext('2d', { alpha: false });
+
+const audio = createAudio();
 
 const state = {
   params: { ...DEFAULT_PARAMS },
@@ -24,6 +28,18 @@ const state = {
   time: 0,
   mouth: 0,
 };
+
+// requestAnimationFrame draws; the audio clock says what time it is.
+const clock = createClock({
+  loop: LOOP_SECONDS,
+  getAudioTime: () => audio.audioTime(),
+  latency: 0,
+  onEnded: () => {
+    setPlaying(false);
+    draw();
+    setStatus('The sound has finished.', 'ok');
+  },
+});
 
 // --- saving -------------------------------------------------------------
 
@@ -96,8 +112,26 @@ export function renderAt(t, target = ctx) {
 }
 
 function draw() {
+  // The mouth follows the sound at exactly the time being drawn.
+  state.mouth = audio.hasAudio() ? audio.mouthAtTime(state.time) : 0;
   renderAt(state.time);
   setTimeLabel(state.time);
+  updateProgress();
+}
+
+function updateProgress() {
+  const bar = document.getElementById('progressBar');
+  const label = document.getElementById('audioInfo');
+  if (!audio.hasAudio()) {
+    if (bar) bar.value = '0';
+    return;
+  }
+  const info = audio.info();
+  if (bar) bar.value = String(Math.round(clock.progress() * 1000));
+  if (label) {
+    label.textContent = info.name + ' · ' + info.duration.toFixed(1) + ' s · '
+      + (state.playing ? 'playing' : 'paused');
+  }
 }
 
 // --- the clock ----------------------------------------------------------
@@ -107,9 +141,13 @@ let lastStamp = 0;
 
 function tick(stamp) {
   if (!state.playing) return;
-  const delta = lastStamp ? Math.min(0.1, (stamp - lastStamp) / 1000) : 0;
+  const delta = lastStamp ? Math.max(0, stamp - lastStamp) : 0;
   lastStamp = stamp;
-  state.time = (state.time + delta) % LOOP_SECONDS;
+
+  // The clock decides the time: the audio clock when there is sound, the frame
+  // clock when there is not.
+  state.time = clock.tick(delta);
+
   const scrubber = document.getElementById('scrubber');
   if (scrubber) scrubber.value = String(Math.round(state.time * 1000));
   draw();
@@ -119,13 +157,25 @@ function tick(stamp) {
 function setPlaying(on) {
   state.playing = on;
   setToggle(document.getElementById('playBtn'), on, 'Pause', 'Play');
+
   if (on) {
+    clock.seek(state.time);
+    clock.play();
+    if (audio.hasAudio()) {
+      audio.play(state.time, () => { /* handled by the clock's own end test */ });
+    }
     lastStamp = 0;
     rafHandle = requestAnimationFrame(tick);
-  } else if (rafHandle) {
-    cancelAnimationFrame(rafHandle);
-    rafHandle = null;
+  } else {
+    if (rafHandle) {
+      cancelAnimationFrame(rafHandle);
+      rafHandle = null;
+    }
+    clock.pause();
+    audio.pause();
+    state.time = clock.now();
   }
+  updateProgress();
 }
 
 // --- the controls -------------------------------------------------------
@@ -194,9 +244,79 @@ function wire() {
   const scrubber = document.getElementById('scrubber');
   if (scrubber) {
     scrubber.addEventListener('input', () => {
-      setPlaying(false);
-      state.time = Number(scrubber.value) / 1000;
+      if (state.playing) setPlaying(false);
+      state.time = clock.seek(Number(scrubber.value) / 1000);
       draw();
+    });
+  }
+
+  const importBtn = document.getElementById('importBtn');
+  const audioFile = document.getElementById('audioFile');
+  if (importBtn && audioFile) {
+    importBtn.addEventListener('click', () => audioFile.click());
+    audioFile.addEventListener('change', async () => {
+      const file = audioFile.files && audioFile.files[0];
+      audioFile.value = '';
+      if (!file) return;
+      setStatus('Reading the sound...');
+      try {
+        const info = await audio.loadFile(file);
+        clock.setAudio({ duration: info.duration });
+        showWaveform();
+        setStatus('Sound loaded: ' + info.duration.toFixed(1) + ' s.', 'ok');
+        draw();
+      } catch (err) {
+        setStatus('That sound could not be read. Try an MP3 or M4A file.', 'bad');
+      }
+    });
+  }
+
+  const recordBtn = document.getElementById('recordBtn');
+  let recording = false;
+  if (recordBtn) {
+    recordBtn.addEventListener('click', async () => {
+      if (!recording) {
+        try {
+          setStatus('Starting the microphone...');
+          await audio.startRecording();
+          recording = true;
+          setToggle(recordBtn, true, 'Stop recording', 'Record voice');
+          setStatus('Recording. Speak, then tap Stop recording.', 'ok');
+        } catch (err) {
+          const message = /denied|NotAllowed/i.test(err && err.message || '')
+            ? 'The microphone is blocked. Allow it in Chrome settings, then try again.'
+            : /secure/i.test(err && err.message || '')
+              ? 'The microphone needs an https page.'
+              : 'No microphone was found.';
+          setStatus(message, 'bad');
+        }
+      } else {
+        recording = false;
+        setToggle(recordBtn, false, 'Stop recording', 'Record voice');
+        setStatus('Saving the recording...');
+        try {
+          const info = await audio.stopRecording();
+          clock.setAudio({ duration: info.duration });
+          showWaveform();
+          setStatus('Your voice is ready: ' + info.duration.toFixed(1) + ' s.', 'ok');
+          draw();
+        } catch (err) {
+          setStatus('The recording could not be read.', 'bad');
+        }
+      }
+    });
+  }
+
+  const stopSoundBtn = document.getElementById('stopSoundBtn');
+  if (stopSoundBtn) {
+    stopSoundBtn.addEventListener('click', () => {
+      setPlaying(false);
+      audio.stopSource();
+      state.time = clock.stop();
+      const scrubberEl = document.getElementById('scrubber');
+      if (scrubberEl) scrubberEl.value = '0';
+      draw();
+      setStatus('Stopped.');
     });
   }
 
@@ -223,6 +343,25 @@ function wire() {
         + size.width + 'x' + size.height + '. This is this browser on this machine, not your phone.', 'ok');
     });
   }
+}
+
+// --- the waveform strip -------------------------------------------------
+
+function showWaveform() {
+  const strip = document.getElementById('audioStrip');
+  const canvasEl = document.getElementById('waveCanvas');
+  if (!strip || !canvasEl) return;
+  strip.hidden = false;
+
+  const ctx2 = canvasEl.getContext('2d');
+  const columns = audio.waveform(canvasEl.width);
+  ctx2.clearRect(0, 0, canvasEl.width, canvasEl.height);
+  ctx2.fillStyle = '#b06cf0';
+  for (let index = 0; index < columns.length; index++) {
+    const height = Math.max(1, columns[index] * canvasEl.height);
+    ctx2.fillRect(index, (canvasEl.height - height) / 2, 1, height);
+  }
+  updateProgress();
 }
 
 // --- the debug hook -----------------------------------------------------
@@ -257,8 +396,19 @@ window.__anime = {
     draw();
   },
   setTime(value) {
-    state.time = Number(value) || 0;
+    state.time = clock.seek(Number(value) || 0);
     draw();
+  },
+  get audio() { return audio.info(); },
+  mouthAt(t) { return audio.mouthAtTime(t); },
+  clock() {
+    return {
+      mode: clock.mode,
+      playing: clock.playing,
+      position: clock.now(),
+      duration: clock.duration,
+      progress: clock.progress(),
+    };
   },
 };
 

@@ -199,3 +199,19 @@ footer {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+.audio-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.audio-strip[hidden] { display: none; }
+
+#waveCanvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--panel-2);
+  border-radius: 8px;
+}

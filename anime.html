@@ -34,6 +34,20 @@
                aria-label="Scrub through the animation">
       </label>
 
+      <div class="row">
+        <button id="importBtn" class="btn small" type="button">Add sound</button>
+        <button id="recordBtn" class="btn small" type="button">Record voice</button>
+        <button id="stopSoundBtn" class="btn small" type="button">Stop</button>
+      </div>
+      <input type="file" id="audioFile" accept="audio/*" hidden>
+
+      <div class="audio-strip" id="audioStrip" hidden>
+        <canvas id="waveCanvas" width="320" height="48" aria-label="Waveform of the sound"></canvas>
+        <input type="range" id="progressBar" class="seek" min="0" max="1000" step="1" value="0"
+               aria-label="Playback progress" readonly>
+        <p class="note" id="audioInfo">No sound yet.</p>
+      </div>
+
       <div class="field">
         <span class="field-label">Hair colour</span>
         <div class="swatches" id="hairSwatches"></div>
@@ -57,7 +71,7 @@
       </div>
 
       <p class="note" id="status">Ready.</p>
-      <p class="note">Sound and export arrive in the next steps. Text-to-speech will never be used for export, because its sound cannot be recorded.</p>
+      <p class="note">Sound plays through the phone's speaker and the mouth follows it. Export arrives in the next step. Text-to-speech is never used, because its sound cannot be recorded.</p>
     </section>
   </main>
 
