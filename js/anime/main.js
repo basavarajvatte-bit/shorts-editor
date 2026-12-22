@@ -14,6 +14,7 @@ import { createRegistry } from './character-registry.js';
 import { parseCharacterPrompt } from './character-prompt-parser.js';
 import { EXPRESSIONS, expressionLabel, applyExpression } from './expression-system.js';
 import { paramsFromCharacter, drawDesign, designLimitations } from './character-design.js';
+import { planMappings, applyMappings, validateSceneReferences, serialiseMappings } from './character-bridge.js';
 import { createAudio } from './audio.js';
 
 const STORE_KEY = 'anime-studio-a1';
@@ -735,6 +736,10 @@ function showScreenplay(result) {
   }
 
   screenplay = result.screenplay;
+  decisions = {};
+  bridged = null;
+  const matchButton = document.getElementById('matchBtn');
+  if (matchButton) matchButton.disabled = registry.size === 0;
   const stats = screenplay.stats;
   status.textContent = stats.scenes + ' scene' + (stats.scenes === 1 ? '' : 's') + ', '
     + stats.characters + ' character' + (stats.characters === 1 ? '' : 's') + ', '
@@ -752,7 +757,13 @@ function showScreenplay(result) {
     const detail = document.createElement('span');
     detail.className = 'scene-note';
     const parts = [];
-    if (scene.characters.length) parts.push('people: ' + scene.characters.join(', '));
+    if (scene.characters.length) {
+      const names = scene.characters.map((id) => {
+        const character = registry.get(id);
+        return character ? character.name : id;
+      });
+      parts.push('people: ' + names.join(', '));
+    }
     if (scene.expressions.length) parts.push('feelings: ' + scene.expressions.map((entry) => entry.emotion).join(', '));
     if (scene.dialogue.length) parts.push('says: "' + scene.dialogue.map((line) => line.text).join(' / ') + '"');
     if (scene.weather) parts.push('weather: ' + scene.weather);
@@ -762,6 +773,84 @@ function showScreenplay(result) {
     item.append(detail);
     list.append(item);
   }
+}
+
+// --- matching screenplay characters to designs ---------------------------
+
+let decisions = {};
+let bridged = null;
+
+function renderMatchList() {
+  const list = document.getElementById('matchList');
+  const confirmBtn = document.getElementById('confirmMatchBtn');
+  const matchBtn = document.getElementById('matchBtn');
+  if (!list) return;
+
+  const characters = registry.list();
+  if (!screenplay || !characters.length) {
+    list.hidden = true;
+    if (confirmBtn) confirmBtn.hidden = true;
+    return;
+  }
+
+  const plan = planMappings(screenplay, registry);
+  list.replaceChildren();
+  list.hidden = false;
+  if (confirmBtn) confirmBtn.hidden = false;
+  if (matchBtn) matchBtn.disabled = false;
+
+  for (const mapping of plan.mappings) {
+    const row = document.createElement('div');
+    row.className = 'match-row' + (mapping.needsConfirmation ? ' unsure' : '');
+
+    const label = document.createElement('span');
+    label.textContent = mapping.screenplayName + (mapping.needsConfirmation ? ' ?' : '');
+    row.append(label);
+
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Design for ' + mapping.screenplayName);
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = '— no design —';
+    select.append(none);
+    for (const character of characters) {
+      const option = document.createElement('option');
+      option.value = character.id;
+      option.textContent = character.name;
+      select.append(option);
+    }
+    select.value = mapping.registryId || '';
+    select.addEventListener('change', () => {
+      decisions[mapping.screenplayId] = select.value || null;
+      saveCharacters();
+    });
+    row.append(select);
+    list.append(row);
+  }
+}
+
+function confirmMatches() {
+  if (!screenplay) return;
+  const out = applyMappings(screenplay, registry, decisions);
+  const status = document.getElementById('storyStatus');
+  if (!out.ok) {
+    if (status) {
+      status.textContent = out.errors.join(' ');
+      status.style.color = 'var(--bad)';
+    }
+    return;
+  }
+  const merged = out.screenplay;
+  const check = validateSceneReferences(merged, registry);
+  if (status) {
+    status.style.color = check.ok ? '' : 'var(--bad)';
+    status.textContent = (check.ok ? 'Matches confirmed. ' : '') + (out.warnings.join(' ') || '')
+      + (check.ok ? '' : check.errors.join(' '));
+  }
+  showScreenplay({ ok: true, screenplay: merged });
+  // showScreenplay resets the bridge for a new parse, so set it afterwards.
+  bridged = merged;
+  saveCharacters();
 }
 
 function wireStory() {
@@ -777,6 +866,16 @@ function wireStory() {
       setTimeout(() => showScreenplay(parseStory(box.value)), 0);
     });
   }
+  const matchBtn = document.getElementById('matchBtn');
+  if (matchBtn) {
+    matchBtn.addEventListener('click', () => {
+      renderMatchList();
+      setStatus('Choose a design for each character, then tap Confirm matches.');
+    });
+  }
+  const confirmBtn = document.getElementById('confirmMatchBtn');
+  if (confirmBtn) confirmBtn.addEventListener('click', () => confirmMatches());
+
   if (clearBtn && box) {
     clearBtn.addEventListener('click', () => {
       box.value = '';
@@ -868,6 +967,13 @@ window.__anime = {
     return drawCharacterPreview();
   },
   get expression() { return selectedExpression; },
+  get bridged() { return bridged; },
+  matchPlan() { return screenplay ? planMappings(screenplay, registry) : null; },
+  confirmMatches(choices) {
+    decisions = { ...(choices || decisions) };
+    confirmMatches();
+    return bridged;
+  },
   parseStory(text) {
     const result = parseStory(text);
     showScreenplay(result);

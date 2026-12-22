@@ -163,8 +163,8 @@ function nameFrom(sentence, index) {
   }
   // "Ravi said" at the very start.
   const first = (words[0] || '').replace(/[^A-Za-z\u0900-\u097F]/g, '');
-  if (/^[A-Z][a-z]{2,}$/.test(first) && !NOT_NAMES.has(first.toLowerCase())
-    && SPEECH_VERBS.some((verb) => sentence.toLowerCase().includes(verb))) {
+  // A sentence often starts with the person: "Ravi stands in the village."
+  if (/^[A-Z][a-z]{2,}$/.test(first) && !NOT_NAMES.has(first.toLowerCase())) {
     return first;
   }
   // Hindi and Hinglish: a role word is the character.
