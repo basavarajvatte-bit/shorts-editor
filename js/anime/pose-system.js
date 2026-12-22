@@ -36,6 +36,7 @@ export const POSES = [
   pose('looking_up', 'Looking up', { tilt: -4, description: 'Chin up.' }),
   pose('leaning_forward', 'Leaning forward', { lean: 8, tilt: 3, description: 'Towards the other person.' }),
   pose('leaning_backward', 'Leaning backward', { lean: -7, tilt: -2, description: 'Pulling away.' }),
+  pose('fists', 'Both fists raised', { lean: 2, shoulder: 2, arms: 'fists', description: 'Fists up.' }),
   pose('hands_on_hips', 'Hands on hips', { lean: -2, shoulder: 3, arms: 'hips', description: 'Hands on hips.' }, [ARM_LIMIT]),
   pose('arms_crossed', 'Arms crossed', { lean: -1, shoulder: 2, arms: 'crossed', description: 'Arms folded.' }, [ARM_LIMIT]),
   pose('waving', 'Waving', { tilt: -2, shoulder: 3, arms: 'wave', description: 'One hand up.' }, [ARM_LIMIT]),
