@@ -109,14 +109,16 @@ function drawEye(ctx, x, y, scale, openness, params, lookX, lookY, flip) {
 }
 
 // The mouth: a small smile when closed, an open shape when talking.
-function drawMouth(ctx, x, y, openness) {
+function drawMouth(ctx, x, y, openness, curve) {
   ctx.save();
   ctx.translate(x, y);
+
+  const corners = curve === undefined ? 5 : 5 * curve;
 
   if (openness < 0.1) {
     ctx.beginPath();
     ctx.moveTo(-8, 0);
-    ctx.quadraticCurveTo(0, 5, 8, 0);
+    ctx.quadraticCurveTo(0, corners, 8, 0);
     ctx.strokeStyle = '#a4525c';
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
@@ -242,10 +244,11 @@ function drawHead(ctx, pose, params) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Blush.
+  // Blush: stronger for a shy or crying expression.
+  const blushAlpha = 0.5 + (pose.blush || 0) * 0.4;
   for (const side of [-1, 1]) {
     const gradient = ctx.createRadialGradient(side * 38, -62, 1, side * 38, -62, 20);
-    gradient.addColorStop(0, rgba('#ff8f9a', 0.5));
+    gradient.addColorStop(0, rgba('#ff8f9a', blushAlpha));
     gradient.addColorStop(1, rgba('#ff8f9a', 0));
     ctx.beginPath();
     ctx.ellipse(side * 38, -62, 20, 12, 0, 0, Math.PI * 2);
@@ -253,16 +256,18 @@ function drawHead(ctx, pose, params) {
     ctx.fill();
   }
 
-  // Eyes.
-  const openness = pose.blink;
+  // Eyes. The expression can narrow or widen them, but a blink still wins.
+  const openness = Math.max(0, Math.min(1.2, pose.blink * (pose.eyeOpen === undefined ? 1 : pose.eyeOpen)));
   drawEye(ctx, -27, -104, 1, openness, params, pose.eyeLookX, pose.eyeLookY, false);
   drawEye(ctx, 27, -104, 1, openness, params, pose.eyeLookX, pose.eyeLookY, true);
 
-  // Brows.
+  // Brows: the tilt turns them angry or sad, the lift raises them.
+  const tilt = (pose.browTilt || 0) * 6;
+  const lift = pose.browLift || 0;
   for (const side of [-1, 1]) {
     ctx.beginPath();
-    ctx.moveTo(side * 44, -134);
-    ctx.quadraticCurveTo(side * 27, -142, side * 11, -136);
+    ctx.moveTo(side * 44, -134 - lift + tilt);
+    ctx.quadraticCurveTo(side * 27, -142 - lift, side * 11, -136 - lift - tilt);
     ctx.strokeStyle = shade(params.hair, -60);
     ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
@@ -277,8 +282,18 @@ function drawHead(ctx, pose, params) {
   ctx.lineWidth = 1.8;
   ctx.stroke();
 
-  // Mouth.
-  drawMouth(ctx, 0, -44, pose.mouth);
+  // Mouth: the expression sets the corners, talking opens it.
+  drawMouth(ctx, 0, -44, pose.mouth, pose.mouthCurve);
+
+  // Tears, for crying and for being afraid.
+  if (pose.tears) {
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(side * 27, -92, 3.2, 6 * pose.tears, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(150,205,255,0.85)';
+      ctx.fill();
+    }
+  }
 
   // Bangs and locks on top.
   drawFrontHair(ctx, params, style);

@@ -10,6 +10,10 @@ import { buildSwatches, setToggle, selectOne, setStatus, setTimeLabel, HAIR_COLO
 import { exportSize, runExport, describeFormats, createExportLock, estimateExportBytes, frameCount } from './recorder.js';
 import { createClock } from './clock.js';
 import { parseStory } from './story-parser.js';
+import { createRegistry } from './character-registry.js';
+import { parseCharacterPrompt } from './character-prompt-parser.js';
+import { EXPRESSIONS, expressionLabel, applyExpression } from './expression-system.js';
+import { paramsFromCharacter, drawDesign, designLimitations } from './character-design.js';
 import { createAudio } from './audio.js';
 
 const STORE_KEY = 'anime-studio-a1';
@@ -523,6 +527,197 @@ async function startExport() {
   }
 }
 
+// --- characters ---------------------------------------------------------
+
+const registry = createRegistry();
+let selectedCharacter = null;
+let selectedExpression = 'neutral';
+let characterDb = null;
+
+// A tiny IndexedDB store, so characters survive a refresh. If it is blocked,
+// the page still works for this visit.
+function openDb() {
+  return new Promise((resolve) => {
+    try {
+      const request = indexedDB.open('anime-studio', 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('characters')) db.createObjectStore('characters');
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(null);
+      request.onblocked = () => resolve(null);
+    } catch (err) {
+      resolve(null);
+    }
+  });
+}
+
+async function saveCharacters() {
+  if (!characterDb) return;
+  try {
+    const store = characterDb.transaction('characters', 'readwrite').objectStore('characters');
+    store.put(registry.toJSON(), 'registry');
+  } catch (err) {
+    // the page keeps working without saving
+  }
+}
+
+async function loadCharacters() {
+  characterDb = await openDb();
+  if (!characterDb) return;
+  try {
+    const request = characterDb.transaction('characters').objectStore('characters').get('registry');
+    request.onsuccess = () => {
+      if (request.result) {
+        registry.fromJSON(request.result);
+        renderCharacterList();
+      }
+    };
+  } catch (err) {
+    // nothing saved yet
+  }
+}
+
+function renderCharacterList() {
+  const list = document.getElementById('characterList');
+  const status = document.getElementById('characterStatus');
+  const limits = document.getElementById('characterLimits');
+  const deleteBtn = document.getElementById('deleteCharacterBtn');
+  if (!list) return;
+
+  list.replaceChildren();
+  const characters = registry.list();
+  if (!characters.length) {
+    if (status) status.textContent = 'No characters yet. Paste a specification and tap Add character.';
+    if (limits) limits.textContent = '';
+    if (deleteBtn) deleteBtn.disabled = true;
+    return;
+  }
+
+  for (const character of characters) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'character-chip';
+    chip.textContent = character.name;
+    chip.setAttribute('aria-pressed', character.id === selectedCharacter ? 'true' : 'false');
+    chip.addEventListener('click', () => {
+      selectedCharacter = character.id;
+      selectedExpression = character.defaultExpression || 'neutral';
+      const select = document.getElementById('expressionSelect');
+      if (select) select.value = selectedExpression;
+      renderCharacterList();
+      drawCharacterPreview();
+    });
+    list.append(chip);
+  }
+
+  if (!selectedCharacter || !registry.has(selectedCharacter)) {
+    selectedCharacter = characters[0].id;
+  }
+  if (deleteBtn) deleteBtn.disabled = false;
+
+  const character = registry.get(selectedCharacter);
+  if (status) {
+    status.textContent = characters.length + ' character' + (characters.length === 1 ? '' : 's')
+      + '. Selected: ' + character.name + ' (' + character.id + ').'
+      + (character.assumptions.length ? ' Assumptions: ' + character.assumptions.length + '.' : '');
+  }
+  if (limits) {
+    const lines = designLimitations(character);
+    limits.textContent = lines.length ? 'Not drawn yet: ' + lines.join('; ') + '.' : '';
+  }
+}
+
+// Draws the selected character on the stage, with its expression.
+function drawCharacterPreview() {
+  const character = selectedCharacter ? registry.get(selectedCharacter) : null;
+  if (!character) return false;
+
+  const pose = evaluatePose(paramsFromCharacter(character, state.params), state.time, 0);
+  ctx.save();
+  ctx.fillStyle = '#1a1724';
+  ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+  drawDesign(ctx, drawCharacter, character, pose, {
+    expression: selectedExpression,
+    params: paramsFromCharacter(character, state.params),
+  });
+  ctx.restore();
+  setStatus('Preview of ' + character.name + ', ' + selectedExpression + '.');
+  return true;
+}
+
+function wireCharacters() {
+  const addBtn = document.getElementById('addCharacterBtn');
+  const text = document.getElementById('characterText');
+  const status = document.getElementById('characterStatus');
+  const select = document.getElementById('expressionSelect');
+  const deleteBtn = document.getElementById('deleteCharacterBtn');
+
+  if (select && !select.options.length) {
+    for (const name of EXPRESSIONS) {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = expressionLabel(name);
+      select.append(option);
+    }
+    select.addEventListener('change', () => {
+      selectedExpression = select.value;
+      drawCharacterPreview();
+    });
+  }
+
+  if (addBtn && text) {
+    addBtn.addEventListener('click', () => {
+      const parsed = parseCharacterPrompt(text.value);
+      if (!parsed.ok) {
+        if (status) {
+          status.textContent = parsed.errors.join(' ');
+          status.style.color = 'var(--bad)';
+        }
+        return;
+      }
+
+      const added = [];
+      const failed = [];
+      for (const spec of parsed.characters) {
+        const result = registry.add(spec);
+        if (result.ok) added.push(result.character.name);
+        else failed.push(result.errors.join(' '));
+      }
+
+      if (added.length) {
+        selectedCharacter = registry.list()[registry.size - 1].id;
+        saveCharacters();
+        renderCharacterList();
+        drawCharacterPreview();
+      }
+      if (status) {
+        status.style.color = added.length ? '' : 'var(--bad)';
+        status.textContent = added.length
+          ? 'Added ' + added.join(', ') + '.' + (failed.length ? ' ' + failed.join(' ') : '')
+          : failed.join(' ');
+      }
+    });
+  }
+
+  if (deleteBtn) {
+    deleteBtn.addEventListener('click', () => {
+      if (!selectedCharacter) return;
+      const character = registry.get(selectedCharacter);
+      if (!character) return;
+      // Ask first, the same way the editor does.
+      const sure = window.confirm('Delete ' + character.name + '? This cannot be undone.');
+      if (!sure) return;
+      registry.remove(selectedCharacter);
+      selectedCharacter = null;
+      saveCharacters();
+      renderCharacterList();
+      if (!drawCharacterPreview()) draw();
+    });
+  }
+}
+
 // --- the story ----------------------------------------------------------
 
 let screenplay = null;
@@ -652,6 +847,27 @@ window.__anime = {
   },
   get audio() { return audio.info(); },
   get screenplay() { return screenplay; },
+  get registry() { return registry; },
+  get selectedCharacter() { return selectedCharacter; },
+  addCharacterText(text) {
+    const parsed = parseCharacterPrompt(text);
+    const out = [];
+    for (const spec of parsed.characters) out.push(registry.add(spec));
+    renderCharacterList();
+    return { parsed: parsed.ok, errors: parsed.errors, added: out.map((entry) => entry.ok) };
+  },
+  selectCharacter(id) {
+    selectedCharacter = id;
+    renderCharacterList();
+    return drawCharacterPreview();
+  },
+  setExpression(name) {
+    selectedExpression = name;
+    const select = document.getElementById('expressionSelect');
+    if (select) select.value = name;
+    return drawCharacterPreview();
+  },
+  get expression() { return selectedExpression; },
   parseStory(text) {
     const result = parseStory(text);
     showScreenplay(result);
@@ -686,6 +902,9 @@ window.__anime = {
 load();
 wire();
 wireStory();
+wireCharacters();
+loadCharacters();
+renderCharacterList();
 setToggle(document.getElementById('hairStyleBtn'), state.params.hairStyle === 'bob', 'Hair: bob', 'Hair: long');
 setToggle(document.getElementById('particlesBtn'), state.particles, 'Petals', 'No petals');
 setToggle(document.getElementById('cameraBtn'), state.camera, 'Camera', 'No camera');

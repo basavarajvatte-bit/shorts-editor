@@ -35,6 +35,23 @@
       <p class="note">The story reader uses built-in rules and works offline. It is not an AI model, and it does not draw anything yet.</p>
     </section>
 
+    <section class="panel character-panel">
+      <h2>Characters</h2>
+      <textarea id="characterText" class="story-box" rows="6"
+        placeholder="CHARACTER_ID: CHAR_001&#10;NAME: Ravi&#10;HAIR: short black&#10;EYES: large, dark brown&#10;CLOTHING: blue shirt"></textarea>
+      <div class="row">
+        <button id="addCharacterBtn" class="btn primary" type="button">Add character</button>
+        <button id="deleteCharacterBtn" class="btn small" type="button" disabled>Delete</button>
+      </div>
+      <p class="note" id="characterStatus">Paste a character specification, or write the fields yourself.</p>
+      <div class="character-list" id="characterList"></div>
+      <label class="field">
+        <span class="field-label">Expression</span>
+        <select id="expressionSelect" aria-label="Character expression"></select>
+      </label>
+      <p class="note" id="characterLimits"></p>
+    </section>
+
     <section class="panel">
       <div class="row">
         <button id="playBtn" class="btn primary" type="button">Play</button>

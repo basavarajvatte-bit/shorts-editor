@@ -1,0 +1,71 @@
+// character-design.js - turn a registered character into renderer parameters,
+// and draw it with an expression. Pure apart from the drawing itself.
+
+import { applyExpression, expressionNumbers } from './expression-system.js';
+
+const COLOUR_WORDS = {
+  black: '#2a2230', brown: '#6b4a34', blonde: '#e8c37a', blue: '#3f6fd0', green: '#4f9a5c',
+  red: '#c0392b', pink: '#f2a0c0', purple: '#8b5cf6', white: '#f2f2f5', grey: '#9a9aa8',
+  gray: '#9a9aa8', orange: '#e08a3c', silver: '#c8c8d0', golden: '#e0b64a', yellow: '#ffd24a',
+  teal: '#3fb8c8', maroon: '#7a2a3a', navy: '#26365e', cream: '#f4e8d0', olive: '#6b7a3a',
+};
+
+// The first colour word in a description, as a hex value.
+export function colourFrom(text, fallback) {
+  const words = String(text || '').toLowerCase().split(/[^a-z#0-9]+/).filter(Boolean);
+  for (const word of words) {
+    if (word.startsWith('#') && /^#[0-9a-f]{3,6}$/.test(word)) return word;
+    if (COLOUR_WORDS[word]) return COLOUR_WORDS[word];
+  }
+  return fallback;
+}
+
+export function hairStyleFrom(text) {
+  const value = String(text || '').toLowerCase();
+  if (/bob|short|chin/.test(value)) return 'bob';
+  return 'long';
+}
+
+// The renderer parameters for a character.
+export function paramsFromCharacter(character, base = {}) {
+  const skin = colourFrom(character && character.skinTone, base.skin || '#f7d9c4');
+  return {
+    seed: Number(base.seed) || 20260101,
+    hairStyle: hairStyleFrom(character && character.hairStyle),
+    hair: colourFrom(character && character.hairColour, '#f2a0c0'),
+    eye: colourFrom(character && character.eyeColour, '#3fb8c8'),
+    skin,
+    outfit: colourFrom(character && character.clothing, '#4a6fd4'),
+    ribbon: colourFrom(character && character.accessories, '#ffd24a'),
+  };
+}
+
+// Draws one character at a place on the canvas, with an expression.
+// drawCharacter is passed in, so this file stays free of the renderer.
+export function drawDesign(ctx, drawCharacter, character, pose, options = {}) {
+  const expression = options.expression || (character && character.defaultExpression) || 'neutral';
+  const params = options.params || paramsFromCharacter(character, options.base);
+  const x = options.x === undefined ? 180 : options.x;
+  const y = options.y === undefined ? 400 : options.y;
+  const scale = options.scale === undefined ? 1 : options.scale;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.translate(-180, -400);
+  drawCharacter(ctx, applyExpression(pose, expression), params);
+  ctx.restore();
+
+  return { expression, params };
+}
+
+// What the renderer cannot show, so the page can say so plainly.
+export function designLimitations(character) {
+  const limits = [];
+  if (character && character.footwear) limits.push('footwear is kept in the design but not drawn yet');
+  if (character && character.heightCategory) limits.push('height is kept as a note, the body is one shape for now');
+  if (character && character.bodyProportions) limits.push('body proportions are kept as a note');
+  if (character && character.age) limits.push('age is kept as a note');
+  if (character && character.voice) limits.push('the voice description is kept for the audio step');
+  return limits;
+}
