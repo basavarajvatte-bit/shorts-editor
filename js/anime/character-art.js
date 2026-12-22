@@ -357,7 +357,7 @@ export const POSES_RIG = {
   standing_relaxed:      { arms: [{ s: 10, e: 8, g: 'relaxed' }, { s: -4, e: 2, g: 'relaxed' }], legs: [{ h: 3, k: 2 }, { h: -4, k: 0 }], lean: 1 },
   standing_confident:    { arms: [{ s: 16, e: 24, g: 'fist' }, { s: 16, e: 24, g: 'fist' }], legs: [{ h: 4, k: 0 }, { h: -4, k: 0 }], lean: -2 },
   hands_on_hips:         { arms: [{ s: 26, e: 62, g: 'fist' }, { s: 26, e: 62, g: 'fist' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: -2 },
-  arms_crossed:          { arms: [{ s: 34, e: 78, g: 'grip' }, { s: 34, e: 78, g: 'grip' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: 0 },
+  arms_crossed:          { arms: [{ s: 74, e: 96, g: 'grip' }, { s: 74, e: 96, g: 'grip' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: 0 },
   pointing_right:        { arms: [{ s: 88, e: 0, g: 'point' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: 2 },
   pointing_left:         { arms: [{ s: 8, e: 6, g: 'relaxed' }, { s: -88, e: 0, g: 'point' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: 2 },
   waving:                { arms: [{ s: 150, e: 20, g: 'palm' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: -1 },
@@ -396,7 +396,21 @@ function cyclePose(kind, time) {
 }
 
 // The joint angles for a pose id at a time.
+// The picker and the story use a few ids that differ from the rig's names.
+const ALIASES = {
+  pointing: 'pointing_right',
+  both_fists: 'fists',
+  clenched_fists: 'fists',
+  threatening: 'leaning_forward',
+  laughing: 'laughing_posture',
+  shouting: 'leaning_forward',
+  walking_cycle: 'walking',
+  running_cycle: 'running',
+};
+
 export function rigFor(poseId, time) {
+  const wanted = ALIASES[poseId] || poseId;
+  poseId = wanted;
   const found = POSES_RIG[poseId];
   if (!found) return { ...POSES_RIG.standing_neutral, poseId: poseId || 'standing_neutral' };
   if (found.cycle) return { ...cyclePose(found.cycle, time), poseId };
@@ -509,13 +523,15 @@ function arm(ctx, look, side, angles) {
   ctx.save();
   ctx.translate(shoulderX, shoulderY);
   // A left arm swings the other way for the same angle.
-  ctx.rotate((side * (angles.s || 0) * Math.PI) / 180);
+  // A positive shoulder angle lifts the arm AWAY from the body.
+  ctx.rotate((-side * (angles.s || 0) * Math.PI) / 180);
 
   // Upper arm in the sleeve.
   segment(ctx, 52, 20, 17, sleeve);
   ctx.save();
   ctx.translate(0, 52);
-  ctx.rotate((-side * (angles.e || 0) * Math.PI) / 180);
+  // The elbow bends the forearm back towards the body.
+  ctx.rotate((side * (angles.e || 0) * Math.PI) / 180);
   // The sleeve edge at the elbow.
   ctx.fillStyle = shade(sleeve, -40);
   ctx.fillRect(-9, -2, 18, 4);
