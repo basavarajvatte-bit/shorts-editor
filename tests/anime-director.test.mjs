@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { createRegistry } from '../js/anime/character-registry.js';
 import { parseStory } from '../js/anime/story-parser.js';
-import { direct, expressionFor, poseFor, shotFor, backgroundFor, timeDialogue, describeDirection } from '../js/anime/director.js';
+import { direct, expressionFor, poseFor, shotFor, backgroundFor, timeDialogue, describeDirection, beatsFor } from '../js/anime/director.js';
 import { parseSpecText, validateSpec, specToScreenplay, SPEC_VERSION, SPEC_DOC } from '../js/anime/anime-spec.js';
 import { validateStoryboard } from '../js/anime/storyboard-system.js';
 

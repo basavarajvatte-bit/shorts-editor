@@ -99,6 +99,59 @@ export function timeDialogue(lines, duration) {
   });
 }
 
+// One scene description can contain several beats: an entrance, a line, a
+// reaction, a camera change. Each beat gets its own time, face and pose.
+export function beatsFor(scene) {
+  const duration = Math.max(2, Math.min(40, Number(scene && scene.duration) || 4));
+  const cast = (scene && scene.characters) || [];
+  const base = expressionFor(scene);
+  const pose = poseFor(scene);
+  const beats = [];
+
+  // The opening beat: whoever is on stage, in the scene's own pose.
+  beats.push({ t: 0, characterId: cast[0] || '', expression: base, pose, camera: 'wide', kind: 'open' });
+
+  // One beat per line of dialogue, at the moment it is spoken.
+  const lines = (scene && scene.dialogue) || [];
+  lines.forEach((line, index) => {
+    const start = Math.max(0, Math.min(duration - 0.4, Number(line.start) || 0));
+    const speaker = line.character || cast[0] || '';
+    if (!speaker) return;
+    beats.push({
+      t: Math.round(start * 10) / 10,
+      characterId: speaker,
+      expression: base === 'neutral' ? 'neutral' : base,
+      pose: 'standing_neutral',
+      camera: index === lines.length - 1 ? 'closeUp' : 'medium',
+      kind: 'line',
+    });
+  });
+
+  // A closing beat, so the scene does not end on a frozen frame.
+  const last = beats[beats.length - 1];
+  if (duration - last.t > 1) {
+    beats.push({
+      t: Math.round((duration - 0.5) * 10) / 10,
+      characterId: last.characterId,
+      expression: base,
+      pose,
+      camera: 'medium',
+      kind: 'close',
+    });
+  }
+
+  // One beat per person, in order, with no duplicates at the same moment.
+  const seen = new Set();
+  return beats
+    .filter((beat) => {
+      const key = beat.t + ':' + beat.characterId;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => a.t - b.t);
+}
+
 // The whole storyboard, directed.
 export function direct(screenplay, registry, options = {}) {
   const scenes = (screenplay && screenplay.scenes ? screenplay.scenes : []);
