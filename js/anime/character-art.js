@@ -349,74 +349,184 @@ function mouth(ctx, pose, look) {
   ctx.restore();
 }
 
+// --- the rig -------------------------------------------------------------
+// Joint angles in degrees. Positive bends the limb the way the body bends.
+
+export const POSES_RIG = {
+  standing_neutral:      { arms: [{ s: 8, e: 6, g: 'relaxed' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: 0 },
+  standing_relaxed:      { arms: [{ s: 10, e: 8, g: 'relaxed' }, { s: -4, e: 2, g: 'relaxed' }], legs: [{ h: 3, k: 2 }, { h: -4, k: 0 }], lean: 1 },
+  standing_confident:    { arms: [{ s: 16, e: 24, g: 'fist' }, { s: 16, e: 24, g: 'fist' }], legs: [{ h: 4, k: 0 }, { h: -4, k: 0 }], lean: -2 },
+  hands_on_hips:         { arms: [{ s: 26, e: 62, g: 'fist' }, { s: 26, e: 62, g: 'fist' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: -2 },
+  arms_crossed:          { arms: [{ s: 34, e: 78, g: 'grip' }, { s: 34, e: 78, g: 'grip' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: 0 },
+  pointing_right:        { arms: [{ s: 88, e: 0, g: 'point' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: 2 },
+  pointing_left:         { arms: [{ s: 8, e: 6, g: 'relaxed' }, { s: -88, e: 0, g: 'point' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: 2 },
+  waving:                { arms: [{ s: 150, e: 20, g: 'palm' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: -1 },
+  hands_on_hips_alt:     { arms: [{ s: 42, e: 96, g: 'fist' }, { s: -42, e: 96, g: 'fist' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: -2 },
+  fists:                 { arms: [{ s: 24, e: 46, g: 'fist' }, { s: 24, e: 46, g: 'fist' }], legs: [{ h: 5, k: 4 }, { h: -5, k: 4 }], lean: 3 },
+  leaning_forward:       { arms: [{ s: 22, e: 30, g: 'palm' }, { s: 22, e: 30, g: 'palm' }], legs: [{ h: 6, k: 4 }, { h: -8, k: 2 }], lean: 10 },
+  leaning_backward:      { arms: [{ s: 4, e: 10, g: 'relaxed' }, { s: 4, e: 10, g: 'relaxed' }], legs: [{ h: -6, k: 2 }, { h: 8, k: 0 }], lean: -9 },
+  sitting:               { arms: [{ s: 18, e: 34, g: 'relaxed' }, { s: 18, e: 34, g: 'relaxed' }], legs: [{ h: 82, k: 84 }, { h: 82, k: 84 }], lean: 3, sit: 1 },
+  sitting_floor:         { arms: [{ s: 22, e: 40, g: 'relaxed' }, { s: 22, e: 40, g: 'relaxed' }], legs: [{ h: 96, k: 100 }, { h: 96, k: 100 }], lean: 6, sit: 1 },
+  looking_left:          { arms: [{ s: 8, e: 6, g: 'relaxed' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: 0 },
+  looking_right:         { arms: [{ s: 8, e: 6, g: 'relaxed' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: 0 },
+  crying_posture:        { arms: [{ s: 26, e: 92, g: 'palm' }, { s: 26, e: 92, g: 'palm' }], legs: [{ h: 4, k: 2 }, { h: -4, k: 2 }], lean: 8 },
+  laughing_posture:      { arms: [{ s: 26, e: 58, g: 'palm' }, { s: 26, e: 58, g: 'palm' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: -6 },
+  surprised_reaction:    { arms: [{ s: 60, e: 30, g: 'palm' }, { s: 60, e: 30, g: 'palm' }], legs: [{ h: -4, k: 0 }, { h: 4, k: 0 }], lean: -6 },
+  walking:               { cycle: 'walk', lean: 2 },
+  running:               { cycle: 'run', lean: 8 },
+};
+
+// A walk or a run is a closed-form cycle of the time, so seeking backwards and
+// exporting give the same limbs.
+function cyclePose(kind, time) {
+  const period = kind === 'run' ? 0.62 : 1.0;
+  const phase = ((Number(time) || 0) % period) / period * Math.PI * 2;
+  const swing = kind === 'run' ? 46 : 26;
+  const knee = kind === 'run' ? 62 : 34;
+  const armSwing = kind === 'run' ? 52 : 24;
+  const a = Math.sin(phase);
+  const b = Math.sin(phase + Math.PI);
+  return {
+    arms: [{ s: 8 + a * armSwing, e: kind === 'run' ? 62 : 24, g: 'fist' },
+      { s: 8 + b * armSwing, e: kind === 'run' ? 62 : 24, g: 'fist' }],
+    legs: [{ h: a * swing, k: Math.max(0, -a) * knee },
+      { h: b * swing, k: Math.max(0, -b) * knee }],
+    lean: kind === 'run' ? 8 : 2,
+  };
+}
+
+// The joint angles for a pose id at a time.
+export function rigFor(poseId, time) {
+  const found = POSES_RIG[poseId];
+  if (!found) return { ...POSES_RIG.standing_neutral, poseId: poseId || 'standing_neutral' };
+  if (found.cycle) return { ...cyclePose(found.cycle, time), poseId };
+  return { ...found, poseId };
+}
+
 // --- the body -----------------------------------------------------------
 
+// One tapered limb segment, drawn from its pivot so it can never detach.
+function segment(ctx, length, top, bottom, fill) {
+  ctx.beginPath();
+  ctx.moveTo(-top / 2, 0);
+  ctx.lineTo(top / 2, 0);
+  ctx.lineTo(bottom / 2, length);
+  ctx.lineTo(-bottom / 2, length);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+}
+
+
+// A hand at the wrist, in one of five gestures.
 function hand(ctx, x, y, look, mode) {
   const skin = look.skinTone;
+  const line = rgba(shade(skin, -80), 0.4);
   ctx.save();
   ctx.translate(x, y);
   ctx.fillStyle = skin;
-  ctx.strokeStyle = rgba(shade(skin, -70), 0.45);
+  ctx.strokeStyle = line;
   ctx.lineWidth = 1;
+
+  if (mode === 'fist') {
+    ctx.beginPath();
+    ctx.roundRect(-9, -2, 18, 15, 6);
+    ctx.fill();
+    ctx.stroke();
+    // Knuckle lines, so a fist reads as a fist.
+    for (let index = 0; index < 3; index++) {
+      ctx.beginPath();
+      ctx.moveTo(-6 + index * 6, 2);
+      ctx.lineTo(-6 + index * 6, 10);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.roundRect(-12, 0, 5, 8, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
 
   // The palm.
   ctx.beginPath();
-  ctx.roundRect(-8, -6, 16, 18, 5);
+  ctx.roundRect(-8, -2, 16, 16, 5);
   ctx.fill();
   ctx.stroke();
 
-  // Four fingers and a thumb, each its own shape.
-  const spread = mode === 'fist' ? 0.35 : 1;
-  for (let index = 0; index < 4; index++) {
-    const fx = -6 + index * 4;
-    const length = (mode === 'point' && index === 0) ? 16 : 9 * spread;
+  if (mode === 'point') {
+    // One long index finger, the rest curled.
     ctx.beginPath();
-    ctx.roundRect(fx, 10, 3.4, length, 1.6);
+    ctx.roundRect(-6, 12, 4.4, 20, 2);
     ctx.fill();
     ctx.stroke();
+    for (let index = 1; index < 4; index++) {
+      ctx.beginPath();
+      ctx.roundRect(-6 + index * 5, 12, 4, 7, 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (mode === 'palm') {
+    for (let index = 0; index < 4; index++) {
+      ctx.beginPath();
+      ctx.roundRect(-7 + index * 4, 11, 3.6, 12, 1.8);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (mode === 'grip') {
+    for (let index = 0; index < 4; index++) {
+      ctx.beginPath();
+      ctx.roundRect(-7 + index * 4, 11, 3.6, 8, 1.8);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else {
+    for (let index = 0; index < 4; index++) {
+      ctx.beginPath();
+      ctx.roundRect(-7 + index * 4, 11, 3.6, 9, 1.8);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
+  // The thumb.
   ctx.beginPath();
-  ctx.roundRect(-12, 0, 5, 9, 2.2);
+  ctx.roundRect(-12, 1, 5, 9, 2.2);
   ctx.fill();
   ctx.stroke();
   ctx.restore();
 }
 
-function arm(ctx, look, side, pose) {
-  const reach = 74 * (Number(look.shoulderWidth) || 1);
+// An arm from the shoulder, with an elbow pivot and a hand at the wrist.
+function arm(ctx, look, side, angles) {
   const skin = look.skinTone;
   const sleeve = look.clothing;
-  const lean = (pose.lean || 0) * 0.4;
+  const shoulderX = side * 30;
+  const shoulderY = 14;
 
-  // Upper arm in the sleeve, forearm bare, so the limb reads as two parts.
-  ctx.beginPath();
-  ctx.moveTo(side * 34, 12);
-  ctx.quadraticCurveTo(side * (reach + 6), 54, side * (reach + 4), 96 + lean);
-  ctx.quadraticCurveTo(side * (reach - 12), 100 + lean, side * (reach - 14), 90 + lean);
-  ctx.quadraticCurveTo(side * (reach - 12), 48, side * 26, 14);
-  ctx.closePath();
-  ctx.fillStyle = sleeve;
-  ctx.fill();
+  ctx.save();
+  ctx.translate(shoulderX, shoulderY);
+  // A left arm swings the other way for the same angle.
+  ctx.rotate((side * (angles.s || 0) * Math.PI) / 180);
 
-  // The sleeve edge.
-  ctx.strokeStyle = rgba(shade(sleeve, -60), 0.5);
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(side * (reach + 4), 96 + lean);
-  ctx.quadraticCurveTo(side * (reach - 12), 100 + lean, side * (reach - 14), 90 + lean);
-  ctx.stroke();
-
-  // Forearm.
-  ctx.beginPath();
-  ctx.moveTo(side * (reach - 2), 94 + lean);
-  ctx.quadraticCurveTo(side * (reach - 4), 130, side * (reach - 6), 150);
-  ctx.lineTo(side * (reach - 18), 150);
-  ctx.quadraticCurveTo(side * (reach - 18), 128, side * (reach - 14), 92);
-  ctx.closePath();
-  ctx.fillStyle = skin;
-  ctx.fill();
-
-  hand(ctx, side * (reach - 12), 152, look, pose.hand || 'relaxed');
+  // Upper arm in the sleeve.
+  segment(ctx, 46, 20, 17, sleeve);
+  ctx.save();
+  ctx.translate(0, 46);
+  ctx.rotate((-side * (angles.e || 0) * Math.PI) / 180);
+  // The sleeve edge at the elbow.
+  ctx.fillStyle = shade(sleeve, -40);
+  ctx.fillRect(-9, -2, 18, 4);
+  // Forearm, bare.
+  segment(ctx, 42, 15, 12, skin);
+  ctx.save();
+  ctx.translate(0, 42);
+  hand(ctx, 0, 0, look, angles.g || 'relaxed');
+  ctx.restore();
+  ctx.restore();
+  ctx.restore();
 }
 
 function torso(ctx, look) {
@@ -519,25 +629,42 @@ function dhoti(ctx, look) {
   ctx.fill();
 }
 
-function legs(ctx, look) {
+// A leg from the hip, with a knee pivot and a foot at the ankle.
+function legs(ctx, look, angles) {
   const skin = look.skinTone;
+  const cloth = shade(look.clothing, 18);
   for (const side of [-1, 1]) {
-    // Lower legs below the dhoti.
+    const joint = side < 0 ? angles[0] : angles[1];
+    ctx.save();
+    ctx.translate(side * 20, 150);
+    ctx.rotate((side * (joint.h || 0) * Math.PI) / 180);
+    // Thigh, covered by the dhoti cloth.
+    segment(ctx, 56, 30, 24, cloth);
+    ctx.save();
+    ctx.translate(0, 56);
+    ctx.rotate((side * (joint.k || 0) * Math.PI) / 180);
+    // Lower leg, bare.
+    segment(ctx, 52, 22, 16, shade(skin, -8));
+    ctx.save();
+    ctx.translate(0, 52);
+    // The foot, with a sandal sole and a strap.
+    ctx.fillStyle = shade(skin, -12);
     ctx.beginPath();
-    ctx.roundRect(side * 20 - 9, 258, 18, 42, 7);
-    ctx.fillStyle = shade(skin, -8);
+    ctx.roundRect(-10, -2, 22, 10, 4);
     ctx.fill();
-    // A sandal with a sole and a strap.
-    ctx.beginPath();
-    ctx.roundRect(side * 20 - 12, 296, 24, 9, 3);
     ctx.fillStyle = '#5a3a24';
+    ctx.beginPath();
+    ctx.roundRect(-11, 7, 26, 6, 3);
     ctx.fill();
     ctx.strokeStyle = '#3a2416';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(side * 20 - 9, 300);
-    ctx.lineTo(side * 20 + 9, 298);
+    ctx.moveTo(-8, 4);
+    ctx.lineTo(9, 2);
     ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+    ctx.restore();
   }
 }
 
@@ -573,10 +700,15 @@ export function drawDetailedCharacter(ctx, pose, params) {
   ctx.rotate(((pose.lean || 0) * Math.PI) / 180);
   ctx.scale(1, pose.breathe || 1);
 
+  const rig = rigFor(params.poseId || pose.poseId || 'standing_neutral', params.time || 0);
+  const sit = rig.sit ? 26 : 0;
+  ctx.translate(0, sit);
+
+  legs(ctx, look, rig.legs);
   torso(ctx, look);
   dhoti(ctx, look);
-  legs(ctx, look);
-  for (const side of [-1, 1]) arm(ctx, look, side, pose);
+  arm(ctx, look, -1, rig.arms[0]);
+  arm(ctx, look, 1, rig.arms[1]);
   ctx.restore();
 
   // The head, turning on the neck.

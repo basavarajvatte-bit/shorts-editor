@@ -51,6 +51,8 @@ export function paramsFromCharacter(character, base = {}) {
     detailed: Boolean(character && character.look),
     look,
     turn: Number(base.turn) || 0,
+    // The rig needs to know which pose and which moment it is drawing.
+    time: Number(base.time) || 0,
   };
 }
 

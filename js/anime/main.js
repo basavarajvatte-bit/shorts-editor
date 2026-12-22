@@ -729,13 +729,20 @@ function drawCharacterPreview() {
   const character = selectedCharacter ? registry.get(selectedCharacter) : null;
   if (!character) return false;
 
+  const chosenPose = document.getElementById('animPose');
   const pose = evaluatePose(paramsFromCharacter(character, state.params), state.time, 0);
+  pose.poseId = chosenPose ? chosenPose.value : (character.defaultPose || 'standing_neutral');
   ctx.save();
   ctx.fillStyle = '#1a1724';
   ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
   drawDesign(ctx, drawCharacter, character, pose, {
     expression: selectedExpression,
-    params: paramsFromCharacter(character, state.params),
+    params: {
+      ...paramsFromCharacter(character, state.params),
+      time: state.time,
+      // The pose travels with the parameters, which always reach the renderer.
+      poseId: pose.poseId,
+    },
   });
   ctx.restore();
   setStatus('Preview of ' + character.name + ', ' + selectedExpression + '.');
@@ -954,9 +961,9 @@ export function renderSceneFrame(scene, time, target, options = {}) {
     const character = registry.get(entry.id);
     if (!character) return;
     const spread = total > 1 ? (index - (total - 1) / 2) * 90 : 0;
-    drawDesign(target, drawCharacter, character, entry.draw, {
+    drawDesign(target, drawCharacter, character, { ...entry.draw, poseId: entry.pose }, {
       expression: entry.expression,
-      params: paramsFromCharacter(character, state.params),
+      params: { ...paramsFromCharacter(character, state.params), time: frame.time },
       x: entry.x + spread,
       y: entry.y,
       scale: 0.9,
