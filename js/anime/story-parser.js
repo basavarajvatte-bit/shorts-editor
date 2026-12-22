@@ -179,6 +179,27 @@ export function detectLanguage(text) {
 // A name from a capitalised Latin word, or a role word in Hindi/Hinglish.
 const TITLE_MARKERS = ['inspired by', 'based on', 'like', 'similar to', 'style of', 'named after'];
 
+// Every name in a sentence, not just the first. "Jai and Veeru" is two people.
+export function namesFrom(sentence) {
+  const found = [];
+  const first = nameFrom(sentence, 0);
+  if (first) found.push(first);
+
+  const words = String(sentence || '').split(/\s+/);
+  for (let position = 1; position < words.length; position++) {
+    if (/-/.test(words[position] || '')) continue;
+    const word = words[position].replace(/['’]s\b/i, '').replace(/[^A-Za-z\u0900-\u097F]/g, '');
+    if (!/^[A-Z][a-z]{2,}$/.test(word)) continue;
+    if (ROLE_WORDS[word.toLowerCase()] || isKnownWord(word)) continue;
+    if (found.some((name) => name.toLowerCase().startsWith(word.toLowerCase()))) continue;
+    // A second name usually follows "and", a comma or a verb.
+    const before = (words[position - 1] || '').toLowerCase();
+    if (!/and|,|with|aur|और/.test(before)) continue;
+    found.push(word);
+  }
+  return found;
+}
+
 function nameFrom(sentence, index) {
   // "inspired by Sholay" names a film, not a character.
   for (const marker of TITLE_MARKERS) {
@@ -390,8 +411,8 @@ export function parseStory(text, options = {}) {
     if (time) current.timeOfDay = time;
     if (weather) current.weather = weather;
 
-    const name = nameFrom(sentence, scenes.length);
-    if (name) {
+    const names = namesFrom(sentence);
+    for (const name of names) {
       let key = name.toLowerCase().replace(/\s+/g, "");
       for (const [existingKey, existing] of cast.entries()) {
         const existingFlat = existing.name.toLowerCase().replace(/\s+/g, "");
@@ -414,6 +435,7 @@ export function parseStory(text, options = {}) {
       if (!character.appearances.includes(current.number)) character.appearances.push(current.number);
       if (!current.characters.includes(character.id)) current.characters.push(character.id);
     }
+    if (!names.length) { /* nobody named in this sentence */ }
 
     const action = findIn(sentence, ACTIONS);
     if (action && !current.actions.includes(action)) current.actions.push(action);

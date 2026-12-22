@@ -132,6 +132,58 @@ export function applyMappings(screenplay, registry, decisions = {}) {
   return { ok: errors.length === 0, errors, warnings: plan.warnings, screenplay: { ...screenplay, scenes, mappings: plan.mappings } };
 }
 
+// Which named characters in a story have a saved design, and which do not.
+// Nothing is created here: a missing name stays missing and is reported.
+export function resolveCharacters(screenplay, registry) {
+  const cast = screenplay && Array.isArray(screenplay.characters) ? screenplay.characters : [];
+  const registered = registry && registry.list ? registry.list() : [];
+  const available = [];
+  const missing = [];
+  const matches = {};
+
+  for (const character of cast) {
+    let best = null;
+    let bestScore = 0;
+    for (const candidate of registered) {
+      const match = nameMatch(character.name, candidate.name);
+      if (match.score > bestScore) {
+        bestScore = match.score;
+        best = candidate;
+      }
+    }
+    if (best && bestScore === 1) {
+      available.push({ screenplayId: character.id, name: character.name, registryId: best.id, registryName: best.name });
+      matches[character.id] = best.id;
+    } else if (best && bestScore >= 0.7) {
+      // Close enough to be the same person, but the page should say so.
+      available.push({ screenplayId: character.id, name: character.name, registryId: best.id, registryName: best.name, uncertain: true });
+      matches[character.id] = best.id;
+    } else {
+      missing.push({ screenplayId: character.id, name: character.name });
+    }
+  }
+
+  return { available, missing, matches, ok: missing.length === 0 };
+}
+
+// The story without the characters that have no design: their lines and their
+// presence are removed, everything else is kept.
+export function withoutMissing(screenplay, missing) {
+  const gone = new Set((missing || []).map((entry) => entry.screenplayId));
+  const goneNames = new Set((missing || []).map((entry) => entry.name.toLowerCase()));
+  return {
+    ...screenplay,
+    characters: (screenplay.characters || []).filter((character) => !gone.has(character.id)),
+    scenes: (screenplay.scenes || []).map((scene) => ({
+      ...scene,
+      characters: (scene.characters || []).filter((id) => !gone.has(id)),
+      dialogue: (scene.dialogue || []).filter((line) => !gone.has(line.character)),
+      expressions: (scene.expressions || []).filter((entry) => !gone.has(entry.character)),
+    })),
+    missingNames: [...goneNames],
+  };
+}
+
 // Checks that every scene only uses designs that exist.
 export function validateSceneReferences(screenplay, registry) {
   const errors = [];

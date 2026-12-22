@@ -6,7 +6,7 @@ import { createRegistry } from '../js/anime/character-registry.js';
 import { parseStory } from '../js/anime/story-parser.js';
 import {
   normaliseName, roleKey, nameMatch, planMappings, applyMappings,
-  validateSceneReferences, serialiseMappings,
+  validateSceneReferences, serialiseMappings, resolveCharacters, withoutMissing,
 } from '../js/anime/character-bridge.js';
 
 let count = 0;
@@ -205,6 +205,87 @@ test('mappings survive being saved and read back', () => {
   const back = JSON.parse(JSON.stringify(saved));
   assert.equal(back.c1, 'CHAR_001');
   assert.equal(back.c2, null);
+});
+
+// --- missing characters (A2.7.6) ---------------------------------------
+
+test('a saved character resolves and a new name is reported missing', () => {
+  const registry = registryWith(['Gabbar Singh']);
+  const screenplay = screenplayOf(['Gabbar Singh', 'Jai', 'Veeru'], [['c1', 'c2', 'c3']]);
+  const out = resolveCharacters(screenplay, registry);
+  assert.equal(out.ok, false);
+  assert.deepEqual(out.available.map((entry) => entry.name), ['Gabbar Singh']);
+  assert.deepEqual(out.missing.map((entry) => entry.name), ['Jai', 'Veeru']);
+});
+
+test('nothing is created for a missing name', () => {
+  const registry = registryWith(['Gabbar Singh']);
+  const before = registry.size;
+  resolveCharacters(screenplayOf(['Jai'], [['c1']]), registry);
+  assert.equal(registry.size, before);
+});
+
+test('a missing name keeps its exact spelling', () => {
+  const registry = registryWith([]);
+  const out = resolveCharacters(screenplayOf(['Gabbar Singh', 'Jai'], [['c1']]), registry);
+  assert.deepEqual(out.missing.map((entry) => entry.name), ['Gabbar Singh', 'Jai']);
+});
+
+test('an existing id is reused and never changed', () => {
+  const registry = registryWith(['Gabbar Singh']);
+  const out = resolveCharacters(screenplayOf(['gabbar singh'], [['c1']]), registry);
+  assert.equal(out.matches.c1, 'CHAR_001');
+  assert.equal(registry.get('CHAR_001').name, 'Gabbar Singh');
+});
+
+test('a spelling variant is matched, not duplicated', () => {
+  const registry = registryWith(['Ravi']);
+  const out = resolveCharacters(screenplayOf(['Ravj'], [['c1']]), registry);
+  assert.equal(out.matches.c1, 'CHAR_001');
+  assert.equal(out.available[0].uncertain, true);
+});
+
+test('two missing characters are both reported', () => {
+  const registry = registryWith([]);
+  const out = resolveCharacters(screenplayOf(['Jai', 'Veeru'], [['c1', 'c2']]), registry);
+  assert.equal(out.missing.length, 2);
+  assert.equal(out.ok, false);
+});
+
+test('continuing without the missing characters removes them from the scenes', () => {
+  const registry = registryWith(['Gabbar Singh']);
+  const screenplay = screenplayOf(['Gabbar Singh', 'Jai'], [['c1', 'c2'], ['c2']]);
+  const out = resolveCharacters(screenplay, registry);
+  const trimmed = withoutMissing(screenplay, out.missing);
+  assert.deepEqual(trimmed.scenes[0].characters, ['c1']);
+  assert.deepEqual(trimmed.scenes[1].characters, []);
+  assert.deepEqual(trimmed.missingNames, ['jai']);
+});
+
+test('dialogue from a missing character is removed with them', () => {
+  const registry = registryWith([]);
+  const screenplay = screenplayOf(['Jai'], [['c1']]);
+  screenplay.scenes[0].dialogue = [{ character: 'c1', text: 'hello' }];
+  const out = resolveCharacters(screenplay, registry);
+  const trimmed = withoutMissing(screenplay, out.missing);
+  assert.equal(trimmed.scenes[0].dialogue.length, 0);
+});
+
+test('a story where everyone is saved needs no missing list', () => {
+  const registry = registryWith(['Gabbar Singh', 'Jai']);
+  const out = resolveCharacters(screenplayOf(['Gabbar Singh', 'Jai'], [['c1', 'c2']]), registry);
+  assert.equal(out.ok, true);
+  assert.deepEqual(out.missing, []);
+});
+
+test('a newly saved character resolves on the next run', () => {
+  const registry = registryWith(['Gabbar Singh']);
+  const first = resolveCharacters(screenplayOf(['Jai'], [['c1']]), registry);
+  assert.equal(first.missing.length, 1);
+  registry.add({ name: 'Jai' });
+  const second = resolveCharacters(screenplayOf(['Jai'], [['c1']]), registry);
+  assert.equal(second.missing.length, 0);
+  assert.ok(second.matches.c1.startsWith('CHAR_'));
 });
 
 console.log('\n' + count + ' tests passed');

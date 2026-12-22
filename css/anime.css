@@ -465,3 +465,17 @@ footer {
 .preview-controls { margin-top: 8px; }
 
 .stage-wrap { flex-direction: column; align-items: center; gap: 8px; }
+
+.missing-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--bad);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+
+.missing-box[hidden] { display: none; }
+
+.missing-box .note { color: var(--text); }

@@ -14,7 +14,7 @@ import { createRegistry } from './character-registry.js';
 import { parseCharacterPrompt } from './character-prompt-parser.js';
 import { EXPRESSIONS, expressionLabel, applyExpression } from './expression-system.js';
 import { paramsFromCharacter, drawDesign, designLimitations } from './character-design.js';
-import { planMappings, applyMappings, validateSceneReferences, serialiseMappings } from './character-bridge.js';
+import { planMappings, applyMappings, validateSceneReferences, serialiseMappings, resolveCharacters, withoutMissing } from './character-bridge.js';
 import { POSES, poseIds, getPose, poseLimitations } from './pose-system.js';
 import { stateAt, drawStateAt, addKeyframe, removeKeyframe, sortKeys, sceneLimitations } from './animation-engine.js';
 import { PRESETS, getPreset, presetIds, presetFor, resolveBackground, describeBackground } from './background-system.js';
@@ -1055,8 +1055,79 @@ function wireAnimation() {
 
 // --- the simple workflow -------------------------------------------------
 
+let pendingStory = '';
+let pendingMissing = [];
+let pendingScreenplay = null;
+
 const progress = createProgress();
 const submitGuard = createSubmitGuard();
+
+function showMissing(resolved) {
+  const box = document.getElementById('missingBox');
+  const text = document.getElementById('missingText');
+  if (!box || !text) return;
+  box.hidden = false;
+  const names = resolved.missing.map((entry) => entry.name);
+  text.textContent = names.length + ' character' + (names.length === 1 ? '' : 's')
+    + ' need designs: ' + names.join(', ') + '.';
+}
+
+function hideMissing() {
+  const box = document.getElementById('missingBox');
+  if (box) box.hidden = true;
+}
+
+// The smallest reliable way into the existing character editor: fill its box
+// with the missing name, open the panel, and keep the story text.
+function createMissingCharacters() {
+  if (!pendingMissing.length) return;
+  const first = pendingMissing[0];
+  const box = document.getElementById('characterText');
+  if (box) box.value = 'NAME: ' + first.name + '\nHAIR: \nCLOTHING: ';
+  const panels = document.getElementById('advancedPanels');
+  if (panels) panels.hidden = false;
+  const characters = document.getElementById('characterText');
+  if (characters) characters.scrollIntoView({ block: 'center' });
+  setStatus('Design ' + first.name + ', tap Add character, then come back and tap Create Anime again.', 'ok');
+}
+
+// Render only the characters that have designs.
+async function continueWithoutMissing() {
+  if (!pendingScreenplay) return;
+  // A design may have been created since the warning was shown, so work out
+  // who is still missing right now.
+  const fresh = resolveCharacters(pendingScreenplay, registry);
+  pendingMissing = fresh.missing;
+  decisions = { ...fresh.matches };
+  const trimmed = withoutMissing(pendingScreenplay, pendingMissing);
+  hideMissing();
+  simpleStep('Preparing scene...', 45);
+  progress.next();
+  showStages();
+  // The scenes still carry the story's own character ids; map them to the
+  // saved designs before directing, exactly as the normal path does.
+  const mapped = applyMappings(trimmed, registry, decisions);
+  const source = mapped.ok ? mapped.screenplay : trimmed;
+  const directed = direct(source, registry, { mappings: decisions });
+  board = directed.storyboard;
+  boardScene = 0;
+  afterBoardChange();
+  renderStoryboard();
+  renderSceneEditor();
+  progress.next();
+  progress.next();
+  progress.next();
+  progress.finish();
+  showStages();
+  const names = registry.list().map((character) => character.name);
+  simpleStep('Done without ' + pendingMissing.map((entry) => entry.name).join(', ')
+    + ': ' + board.scenes.length + ' scene(s), about ' + Math.round(totalDuration(board))
+    + ' s. Designs used: ' + names.join(', ') + '.', 100);
+  pendingMissing = [];
+  saveProject();
+  previewAnimation();
+  return board;
+}
 
 function showStages() {
   const list = document.getElementById('stageList');
@@ -1146,22 +1217,27 @@ async function runCreateAnime() {
     }
     screenplay = parsed.screenplay;
 
-    // Characters the story names but nobody has designed yet get a design, so
-    // the user never has to build them by hand.
+    // A name with no saved design is NOT given a made-up character. It is
+    // reported, and the user chooses what to do.
     simpleStep('Identifying characters...', 28);
     progress.next(); showStages();
-    const created = [];
-    for (const character of parsed.screenplay.characters) {
-      if (registry.list().some((entry) => entry.name.toLowerCase() === character.name.toLowerCase())) continue;
-      const result = registry.add({ name: character.name });
-      if (result.ok) created.push({ screenplayId: character.id, registryId: result.character.id });
+
+    const resolved = resolveCharacters(parsed.screenplay, registry);
+    decisions = { ...resolved.matches };
+
+    if (resolved.missing.length) {
+      pendingStory = text;
+      pendingMissing = resolved.missing;
+      pendingScreenplay = parsed.screenplay;
+      showMissing(resolved);
+      simpleStep(resolved.missing.length + ' character(s) need designs: '
+        + resolved.missing.map((entry) => entry.name).join(', ')
+        + '. Tap Create missing characters, or continue without them.', 30);
+      progress.fail('Missing character designs.');
+      showStages();
+      return null;
     }
-    if (created.length) {
-      renderCharacterList();
-      saveCharacters();
-    }
-    decisions = {};
-    for (const pair of created) decisions[pair.screenplayId] = pair.registryId;
+    hideMissing();
 
     simpleStep('Preparing scene...', 42);
     progress.next(); showStages();
@@ -1206,6 +1282,12 @@ async function runCreateAnime() {
 function wireSimple() {
   const createBtn = document.getElementById('createAnimeBtn');
   if (createBtn) createBtn.addEventListener('click', () => { createAnime(); });
+
+  const createMissingBtn = document.getElementById('createMissingBtn');
+  if (createMissingBtn) createMissingBtn.addEventListener('click', createMissingCharacters);
+
+  const continueBtn = document.getElementById('continueWithoutBtn');
+  if (continueBtn) continueBtn.addEventListener('click', () => { continueWithoutMissing(); });
 
   const playBtn = document.getElementById('simplePlay');
   if (playBtn) playBtn.addEventListener('click', () => setPlaying(!state.playing));
@@ -1977,6 +2059,9 @@ window.__anime = {
   saveProject() { return saveProject(); },
   get saveState() { return saveState; },
   get progress() { return progress.state; },
+  get missing() { return pendingMissing.map((entry) => entry.name); },
+  createMissingCharacters() { createMissingCharacters(); },
+  continueWithoutMissing() { return continueWithoutMissing(); },
   get generating() { return submitGuard.running; },
   selectScene(index) {
     selectedScene = Number(index) || 0;
