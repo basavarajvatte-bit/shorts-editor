@@ -6,6 +6,7 @@
 // Body-local space: (0, 0) is the base of the neck, the feet are near y = 300.
 
 import { createRig, solveTwoBoneIK } from './rig-solver.js';
+import { bodyAt, legsFor } from './body-rig.js';
 
 function shade(hex, amount) {
   const text = String(hex || '#000000').replace('#', '');
@@ -650,7 +651,21 @@ function dhoti(ctx, look) {
 }
 
 // A leg from the hip, with a knee pivot and a foot at the ankle.
-function legs(ctx, look, angles) {
+// The legs, solved from foot targets when the pose carries a body state.
+const POSE_TO_STATE = {
+  walking: 'walking', running: 'running', sitting: 'sitting', sitting_floor: 'sitting',
+  standing_up: 'standing_up', turning: 'turning',
+};
+
+export function legAnglesForPose(pose) {
+  const state = (pose && (pose.bodyState || POSE_TO_STATE[pose.poseId])) || null;
+  if (!state) return null;
+  pose = { ...pose, bodyState: state };
+  const body = bodyAt(pose.bodyState, pose.time || 0, { lean: pose.lean, turn: pose.turn });
+  return { body, legs: legsFor(body) };
+}
+
+function legs(ctx, look, angles, solved) {
   const skin = look.skinTone;
   const cloth = shade(look.clothing, 18);
   for (const side of [-1, 1]) {
@@ -708,9 +723,14 @@ export function drawDetailedCharacter(ctx, pose, params) {
   const turn = Math.max(-1, Math.min(1, Number(params.turn) || 0));
   const hairColour = look.hairColour;
 
-  // Back hair first, then the body, then the head.
+  // Back hair first, then the body, then the head. The whole figure moves
+  // together, so a lowered hip never tears the neck open.
+  const rigNow = rigFor(params.poseId || pose.poseId || 'standing_neutral', params.time || 0);
+  const solvedNow = legAnglesForPose({ ...pose, bodyState: params.bodyState, time: params.time });
+  const dropNow = solvedNow ? solvedNow.body.hipDrop : (rigNow.sit ? 26 : 0);
+
   ctx.save();
-  ctx.translate(180, 292);
+  ctx.translate(180, 292 + dropNow);
 
   if (look.hairStyle !== 'bald') {
     ctx.save();
@@ -729,10 +749,10 @@ export function drawDetailedCharacter(ctx, pose, params) {
   ctx.scale(1, pose.breathe || 1);
 
   const rig = rigFor(params.poseId || pose.poseId || 'standing_neutral', params.time || 0);
-  const sit = rig.sit ? 26 : 0;
-  ctx.translate(0, sit);
+  const solvedBody = legAnglesForPose({ ...pose, bodyState: params.bodyState, time: params.time });
+  const sit = 0;
 
-  legs(ctx, look, rig.legs);
+  legs(ctx, look, rig.legs, solvedBody ? solvedBody.legs : null);
   torso(ctx, look);
   dhoti(ctx, look);
   arm(ctx, look, -1, rig.arms[0]);

@@ -744,6 +744,8 @@ function drawCharacterPreview() {
   ctx.fillRect(0, 0, STAGE_W, STAGE_H);
   drawDesign(ctx, drawCharacter, character, pose, {
     expression: selectedExpression,
+    x: STAGE_W / 2,
+    y: 400 + STAGE_Y,
     scale: 1.15,
     params: {
       ...paramsFromCharacter(character, state.params),
