@@ -741,7 +741,7 @@ function drawCharacterPreview() {
   pose.poseId = chosenPose ? chosenPose.value : (character.defaultPose || 'standing_neutral');
   ctx.save();
   ctx.fillStyle = '#1a1724';
-  ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+  ctx.fillRect(0, 0, STAGE_W, STAGE_H);
   drawDesign(ctx, drawCharacter, character, pose, {
     expression: selectedExpression,
     scale: 1.15,

@@ -5,6 +5,8 @@
 // Head-local space: (0, 0) is the neck, the face rises to y = -186.
 // Body-local space: (0, 0) is the base of the neck, the feet are near y = 300.
 
+import { createRig, solveTwoBoneIK } from './rig-solver.js';
+
 function shade(hex, amount) {
   const text = String(hex || '#000000').replace('#', '');
   const full = text.length === 3 ? text.split('').map((c) => c + c).join('') : text;
@@ -356,13 +358,13 @@ export const POSES_RIG = {
   standing_neutral:      { arms: [{ s: 8, e: 6, g: 'relaxed' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: 0 },
   standing_relaxed:      { arms: [{ s: 10, e: 8, g: 'relaxed' }, { s: -4, e: 2, g: 'relaxed' }], legs: [{ h: 3, k: 2 }, { h: -4, k: 0 }], lean: 1 },
   standing_confident:    { arms: [{ s: 14, e: 18, g: 'fist' }, { s: 14, e: 18, g: 'fist' }], legs: [{ h: 4, k: 0 }, { h: -4, k: 0 }], lean: -2 },
-  hands_on_hips:         { arms: [{ s: 34, e: 108, g: 'fist' }, { s: 34, e: 108, g: 'fist' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: -2 },
-  arms_crossed:          { arms: [{ s: 22, e: 118, g: 'grip' }, { s: 22, e: 118, g: 'grip' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: 0 },
-  pointing_right:        { arms: [{ s: 92, e: 0, g: 'point' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: 2 },
+  hands_on_hips:         { arms: [{ target: { x: 34, y: 52 }, g: 'fist' }, { target: { x: 34, y: 52 }, g: 'fist' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: -2 },
+  arms_crossed:          { arms: [{ target: { x: 16, y: 40 }, g: 'grip' }, { target: { x: 16, y: 40 }, g: 'grip' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: 0 },
+  pointing_right:        { arms: [{ target: { x: 96, y: -6 }, g: 'point' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: 2 },
   pointing_left:         { arms: [{ s: 8, e: 6, g: 'relaxed' }, { s: -92, e: 0, g: 'point' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: 2 },
-  waving:                { arms: [{ s: 150, e: 20, g: 'palm' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: -1 },
+  waving:                { arms: [{ target: { x: 70, y: -70 }, g: 'palm' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: -1 },
   hands_on_hips_alt:     { arms: [{ s: 42, e: 96, g: 'fist' }, { s: -42, e: 96, g: 'fist' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: -2 },
-  fists:                 { arms: [{ s: 54, e: 96, g: 'fist' }, { s: 54, e: 96, g: 'fist' }], legs: [{ h: 5, k: 4 }, { h: -5, k: 4 }], lean: 3 },
+  fists:                 { arms: [{ target: { x: 40, y: 26 }, g: 'fist' }, { target: { x: 40, y: 26 }, g: 'fist' }], legs: [{ h: 5, k: 4 }, { h: -5, k: 4 }], lean: 3 },
   leaning_forward:       { arms: [{ s: 22, e: 30, g: 'palm' }, { s: 22, e: 30, g: 'palm' }], legs: [{ h: 6, k: 4 }, { h: -8, k: 2 }], lean: 10 },
   leaning_backward:      { arms: [{ s: 4, e: 10, g: 'relaxed' }, { s: 4, e: 10, g: 'relaxed' }], legs: [{ h: -6, k: 2 }, { h: 8, k: 0 }], lean: -9 },
   sitting:               { arms: [{ s: 18, e: 34, g: 'relaxed' }, { s: 18, e: 34, g: 'relaxed' }], legs: [{ h: 82, k: 84 }, { h: 82, k: 84 }], lean: 3, sit: 1 },
@@ -513,12 +515,34 @@ function hand(ctx, x, y, look, mode) {
   ctx.restore();
 }
 
+// The arm as a two-bone rig, so a pose can be given as a hand position.
+const ARM_RIG = createRig([
+  { id: 'root', length: 0, angle: 0 },
+  { id: 'upper', parent: 'root', length: 52, angle: 90, min: -175, max: 175 },
+  { id: 'fore', parent: 'upper', length: 46, angle: 0, min: -150, max: 150 },
+]);
+
+// Turn a hand target in body space into shoulder and elbow angles.
+export function armAnglesFor(target, side) {
+  if (!target) return null;
+  const solved = solveTwoBoneIK(ARM_RIG, 'upper', 'fore',
+    { x: side * Math.abs(Number(target.x) || 0), y: Number(target.y) || 0 },
+    { pole: target.pole || 'down' });
+  if (!solved.ok) return null;
+  // The rig rests at 90 degrees (straight down); the art draws 0 as down.
+  return { s: solved.angles.upper - 90, e: solved.angles.fore, ik: true };
+}
+
 // An arm from the shoulder, with an elbow pivot and a hand at the wrist.
 function arm(ctx, look, side, angles) {
   const skin = look.skinTone;
   const sleeve = look.clothing;
   const shoulderX = side * 40;
   const shoulderY = 16;
+
+  // A pose may give a hand position instead of angles; IK works it out.
+  const solved = angles.target ? armAnglesFor(angles.target, side) : null;
+  if (solved) angles = { ...angles, s: solved.s, e: solved.e };
 
   ctx.save();
   ctx.translate(shoulderX, shoulderY);

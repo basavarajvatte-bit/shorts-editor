@@ -12,10 +12,17 @@
 
 ## Code adapted from open-source projects
 
-None yet. The A2.8.0 audit recommends adapting rig and IK maths from
-MIT-licensed projects; **no such code has been copied into this repository.**
-When it is, the original copyright line and licence text go here and in
-`LICENSES/`.
+### Rig and IK maths — `js/anime/rig-solver.js`
+
+- **Sources read:** animeStudio (https://github.com/denerFernandes/animeStudio,
+  **MIT**) and OpenBone (https://github.com/UXCentury/open-bone, **MIT**).
+- **What was taken:** the *approach* only — a flat bone list with parent ids, a
+  depth-first solve order, and the standard two-bone IK law-of-cosines with a
+  pole vector. **No source code was copied**; the file was written here from the
+  published algorithms.
+- **Obligation:** if any of their code is ever copied in, their copyright line
+  and MIT text must be added here and in `LICENSES/`.
+- Both projects are MIT, which permits reuse with attribution.
 
 ## Assets
 
