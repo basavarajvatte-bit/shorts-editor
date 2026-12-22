@@ -2,7 +2,8 @@
 // Pure. An expression changes eyes, brows and mouth, never the character.
 
 export const EXPRESSIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'afraid',
-  'confused', 'thinking', 'crying', 'laughing', 'determined', 'embarrassed'];
+  'confused', 'thinking', 'crying', 'laughing', 'determined', 'embarrassed',
+  'smiling', 'disgusted', 'worried', 'shy', 'shocked'];
 
 // Each one sets: browTilt (-1 angry to +1 sad), browLift, eyeOpen (1 normal,
 // 0.5 wide, 1.3 squint), mouthCurve (-1 frown to +1 smile), mouthOpen,
@@ -20,6 +21,11 @@ const TABLE = {
   laughing: { browTilt: 0.1, browLift: 3, eyeOpen: 0.4, mouthCurve: 1, mouthOpen: 0.6, blush: 0.5, tears: 0.15 },
   determined: { browTilt: -0.6, browLift: -1, eyeOpen: 1.05, mouthCurve: -0.1, mouthOpen: 0.05, blush: 0, tears: 0 },
   embarrassed: { browTilt: 0.4, browLift: 1, eyeOpen: 0.9, mouthCurve: 0.1, mouthOpen: 0.1, blush: 0.9, tears: 0 },
+  smiling: { browTilt: 0.1, browLift: 1, eyeOpen: 0.9, mouthCurve: 0.8, mouthOpen: 0.05, blush: 0.2, tears: 0 },
+  disgusted: { browTilt: -0.7, browLift: -2, eyeOpen: 1.15, mouthCurve: -0.6, mouthOpen: 0.15, blush: 0, tears: 0 },
+  worried: { browTilt: 0.65, browLift: 2, eyeOpen: 0.95, mouthCurve: -0.45, mouthOpen: 0.1, blush: 0.1, tears: 0 },
+  shy: { browTilt: 0.3, browLift: 0, eyeOpen: 0.85, mouthCurve: 0.35, mouthOpen: 0.05, blush: 0.8, tears: 0 },
+  shocked: { browTilt: 0, browLift: 6, eyeOpen: 0.45, mouthCurve: -0.2, mouthOpen: 0.7, blush: 0, tears: 0 },
 };
 
 export function isExpression(name) {

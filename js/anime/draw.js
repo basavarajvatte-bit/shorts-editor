@@ -175,11 +175,13 @@ function drawBackHair(ctx, params, sway, style) {
 }
 
 // The body, collar and ribbon.
-function drawBody(ctx, params, breathe) {
+function drawBody(ctx, params, breathe, lean = 0, shoulder = 0) {
   const top = NECK.y + 6;
   ctx.save();
   ctx.translate(NECK.x, top);
-  ctx.scale(1, breathe);
+  // A pose can lean the body and lift or drop the shoulders a little.
+  ctx.rotate(((Number(lean) || 0) * Math.PI) / 180);
+  ctx.scale(1 + (Number(shoulder) || 0) * 0.01, breathe);
 
   // Shoulders and torso.
   ctx.beginPath();
@@ -348,7 +350,7 @@ export function drawCharacter(ctx, pose, params) {
   // Back hair first, so the body and face sit on top of it.
   drawBackHair(ctx, params, pose.hairSway, style);
 
-  drawBody(ctx, params, pose.breathe);
+  drawBody(ctx, params, pose.breathe, pose.lean, pose.shoulder);
   drawNeck(ctx, params);
 
   // The head group turns around the neck.

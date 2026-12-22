@@ -205,10 +205,12 @@ test('parsed characters go into the registry with their ids', () => {
 
 // --- expressions -------------------------------------------------------
 
-test('there are twelve expressions', () => {
-  assert.equal(EXPRESSIONS.length, 12);
-  for (const name of ['neutral', 'happy', 'sad', 'angry', 'surprised', 'afraid', 'confused',
-    'thinking', 'crying', 'laughing', 'determined', 'embarrassed']) {
+test('there are at least sixteen expressions', () => {
+  assert.ok(EXPRESSIONS.length >= 16, String(EXPRESSIONS.length));
+  // The sixteen the brief names, plus the two A2.2 had.
+  for (const name of ['neutral', 'happy', 'sad', 'angry', 'surprised', 'afraid', 'crying',
+    'laughing', 'smiling', 'confused', 'embarrassed', 'disgusted', 'determined', 'worried',
+    'shy', 'shocked', 'thinking']) {
     assert.ok(isExpression(name), name);
   }
 });

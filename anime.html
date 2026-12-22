@@ -57,6 +57,40 @@
       <p class="note" id="characterLimits"></p>
     </section>
 
+    <section class="panel animation-panel">
+      <h2>Animation</h2>
+      <label class="field">
+        <span class="field-label">Scene</span>
+        <select id="animScene" aria-label="Scene to animate"></select>
+      </label>
+      <label class="field">
+        <span class="field-label">Character</span>
+        <select id="animCharacter" aria-label="Character to animate"></select>
+      </label>
+      <div class="row">
+        <label class="field grow">
+          <span class="field-label">Expression</span>
+          <select id="animExpression" aria-label="Expression"></select>
+        </label>
+        <label class="field grow">
+          <span class="field-label">Pose</span>
+          <select id="animPose" aria-label="Pose"></select>
+        </label>
+      </div>
+      <label class="field">
+        <span class="field-label">At time: <output id="animTimeOut">0.0 s</output></span>
+        <input type="range" id="animTime" class="seek" min="0" max="12000" step="100" value="0"
+               aria-label="Keyframe time">
+      </label>
+      <div class="row">
+        <button id="addKeyBtn" class="btn small" type="button">Add keyframe</button>
+        <button id="removeKeyBtn" class="btn small" type="button">Remove</button>
+      </div>
+      <p class="note" id="animStatus">Add keyframes to animate the scene.</p>
+      <ol class="scene-list" id="keyList"></ol>
+      <p class="note" id="animLimits"></p>
+    </section>
+
     <section class="panel">
       <div class="row">
         <button id="playBtn" class="btn primary" type="button">Play</button>

@@ -15,6 +15,8 @@ import { parseCharacterPrompt } from './character-prompt-parser.js';
 import { EXPRESSIONS, expressionLabel, applyExpression } from './expression-system.js';
 import { paramsFromCharacter, drawDesign, designLimitations } from './character-design.js';
 import { planMappings, applyMappings, validateSceneReferences, serialiseMappings } from './character-bridge.js';
+import { POSES, poseIds, getPose, poseLimitations } from './pose-system.js';
+import { stateAt, drawStateAt, addKeyframe, removeKeyframe, sortKeys, sceneLimitations } from './animation-engine.js';
 import { createAudio } from './audio.js';
 
 const STORE_KEY = 'anime-studio-a1';
@@ -719,6 +721,186 @@ function wireCharacters() {
   }
 }
 
+// --- animation ----------------------------------------------------------
+
+// Scenes carry their own keyframes; this keeps the list the page edits.
+let animScenes = [];
+let selectedScene = 0;
+
+function animScene() {
+  return animScenes[selectedScene] || null;
+}
+
+function renderAnimControls() {
+  const sceneSelect = document.getElementById('animScene');
+  const characterSelect = document.getElementById('animCharacter');
+  const expressionSelect = document.getElementById('animExpression');
+  const poseSelect = document.getElementById('animPose');
+  const list = document.getElementById('keyList');
+  const status = document.getElementById('animStatus');
+  const limits = document.getElementById('animLimits');
+  if (!sceneSelect) return;
+
+  // Scenes
+  sceneSelect.replaceChildren();
+  animScenes.forEach((entry, index) => {
+    const option = document.createElement('option');
+    option.value = String(index);
+    option.textContent = 'Scene ' + (index + 1) + ' · ' + (entry.location || 'scene');
+    sceneSelect.append(option);
+  });
+  sceneSelect.value = String(selectedScene);
+
+  const current = animScene();
+  const cast = current ? current.characters : [];
+
+  // Characters in this scene
+  characterSelect.replaceChildren();
+  for (const id of cast) {
+    const character = registry.get(id);
+    const option = document.createElement('option');
+    option.value = id;
+    option.textContent = character ? character.name : id + ' (no design)';
+    characterSelect.append(option);
+  }
+
+  // Expressions and poses, once
+  if (!expressionSelect.options.length) {
+    for (const name of EXPRESSIONS) {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = expressionLabel(name);
+      expressionSelect.append(option);
+    }
+  }
+  if (!poseSelect.options.length) {
+    for (const entry of POSES) {
+      const option = document.createElement('option');
+      option.value = entry.id;
+      option.textContent = entry.name;
+      poseSelect.append(option);
+    }
+  }
+
+  // The keyframes of the chosen character
+  list.replaceChildren();
+  const chosen = characterSelect.value;
+  const keys = current ? sortKeys(current.keyframes).filter((key) => key.characterId === chosen) : [];
+  for (const key of keys) {
+    const item = document.createElement('li');
+    item.textContent = key.t.toFixed(1) + ' s · ' + (key.expression || '—') + ' · ' + getPose(key.pose).name;
+    list.append(item);
+  }
+
+  if (status) {
+    status.textContent = current
+      ? (cast.length ? cast.length + ' character' + (cast.length === 1 ? '' : 's') + ' in this scene, '
+        + keys.length + ' keyframe' + (keys.length === 1 ? '' : 's') + ' for the selected one.' : 'This scene has no characters.')
+      : 'Break a story into scenes first.';
+  }
+  if (limits) {
+    const lines = current ? sceneLimitations(current) : [];
+    limits.textContent = lines.length ? 'Notes: ' + lines.join('; ') + '.' : '';
+  }
+}
+
+function previewAnimation() {
+  const current = animScene();
+  if (!current) return false;
+  const frame = drawStateAt(current, state.time, { mouth: audio.hasAudio() ? audio.mouthAtTime(state.time) : 0 });
+  if (!frame.characters.length) return false;
+
+  ctx.save();
+  ctx.fillStyle = '#1a1724';
+  ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+  drawScene(ctx, {
+    background: current.location === 'room' ? 'plain' : 'sunset_hills',
+    particles: 'none',
+    seed: state.params ? state.params.seed : 20260101,
+    t: frame.time,
+    width: LOGICAL_W,
+    height: LOGICAL_H,
+    camera: null,
+  });
+  // Everyone in the scene, side by side if there are two.
+  const total = frame.characters.length;
+  frame.characters.forEach((entry, index) => {
+    const character = registry.get(entry.id);
+    if (!character) return;
+    const spread = total > 1 ? (index - (total - 1) / 2) * 90 : 0;
+    drawDesign(ctx, drawCharacter, character, entry.draw, {
+      expression: entry.expression,
+      params: paramsFromCharacter(character, state.params),
+      x: entry.x + spread,
+      y: entry.y,
+      scale: 0.9,
+    });
+  });
+  ctx.restore();
+  setStatus('Scene ' + (selectedScene + 1) + ' at ' + frame.time.toFixed(1) + ' s.');
+  return true;
+}
+
+function wireAnimation() {
+  const sceneSelect = document.getElementById('animScene');
+  const characterSelect = document.getElementById('animCharacter');
+  const timeSlider = document.getElementById('animTime');
+  const timeOut = document.getElementById('animTimeOut');
+  const addBtn = document.getElementById('addKeyBtn');
+  const removeBtn = document.getElementById('removeKeyBtn');
+
+  if (sceneSelect) {
+    sceneSelect.addEventListener('change', () => {
+      selectedScene = Number(sceneSelect.value) || 0;
+      renderAnimControls();
+      previewAnimation();
+    });
+  }
+  if (characterSelect) {
+    characterSelect.addEventListener('change', () => {
+      renderAnimControls();
+      previewAnimation();
+    });
+  }
+  if (timeSlider) {
+    timeSlider.addEventListener('input', () => {
+      state.time = Number(timeSlider.value) / 1000;
+      if (timeOut) timeOut.textContent = state.time.toFixed(1) + ' s';
+      previewAnimation();
+    });
+  }
+  if (addBtn) {
+    addBtn.addEventListener('click', () => {
+      const current = animScene();
+      if (!current) return;
+      const characterId = characterSelect.value;
+      if (!characterId) return;
+      const expression = document.getElementById('animExpression').value;
+      const pose = document.getElementById('animPose').value;
+      const updated = addKeyframe(current, { t: state.time, characterId, expression, pose, transition: 0.4 });
+      animScenes[selectedScene] = updated;
+      if (screenplay && screenplay.scenes[selectedScene]) {
+        screenplay.scenes[selectedScene] = updated;
+      }
+      renderAnimControls();
+      previewAnimation();
+    });
+  }
+  if (removeBtn) {
+    removeBtn.addEventListener('click', () => {
+      const current = animScene();
+      if (!current) return;
+      const characterId = characterSelect.value;
+      animScenes[selectedScene] = removeKeyframe(current, characterId, state.time);
+      if (screenplay && screenplay.scenes[selectedScene]) {
+        screenplay.scenes[selectedScene] = animScenes[selectedScene];
+      }
+      renderAnimControls();
+      previewAnimation();
+    });
+  }
+}
+
 // --- the story ----------------------------------------------------------
 
 let screenplay = null;
@@ -736,6 +918,9 @@ function showScreenplay(result) {
   }
 
   screenplay = result.screenplay;
+  animScenes = screenplay.scenes.map((scene) => ({ ...scene, keyframes: scene.keyframes || [] }));
+  selectedScene = 0;
+  renderAnimControls();
   decisions = {};
   bridged = null;
   const matchButton = document.getElementById('matchBtn');
@@ -969,6 +1154,21 @@ window.__anime = {
   get expression() { return selectedExpression; },
   get bridged() { return bridged; },
   matchPlan() { return screenplay ? planMappings(screenplay, registry) : null; },
+  get animScenes() { return animScenes; },
+  selectScene(index) {
+    selectedScene = Number(index) || 0;
+    renderAnimControls();
+    return previewAnimation();
+  },
+  addKey(t, characterId, expression, pose) {
+    const current = animScene();
+    if (!current) return null;
+    animScenes[selectedScene] = addKeyframe(current, { t, characterId, expression, pose, transition: 0.4 });
+    renderAnimControls();
+    return animScenes[selectedScene];
+  },
+  animState(t) { return animScene() ? stateAt(animScene(), t) : null; },
+  previewAnimation() { return previewAnimation(); },
   confirmMatches(choices) {
     decisions = { ...(choices || decisions) };
     confirmMatches();
@@ -1009,8 +1209,10 @@ load();
 wire();
 wireStory();
 wireCharacters();
+wireAnimation();
 loadCharacters();
 renderCharacterList();
+renderAnimControls();
 setToggle(document.getElementById('hairStyleBtn'), state.params.hairStyle === 'bob', 'Hair: bob', 'Hair: long');
 setToggle(document.getElementById('particlesBtn'), state.particles, 'Petals', 'No petals');
 setToggle(document.getElementById('cameraBtn'), state.camera, 'Camera', 'No camera');
