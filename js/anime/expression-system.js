@@ -3,7 +3,9 @@
 
 export const EXPRESSIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'afraid',
   'confused', 'thinking', 'crying', 'laughing', 'determined', 'embarrassed',
-  'smiling', 'disgusted', 'worried', 'shy', 'shocked'];
+  'smiling', 'disgusted', 'worried', 'shy', 'shocked',
+  // The villain's faces.
+  'extremelyAngry', 'evilSmile', 'threatening', 'suspicious', 'fearless', 'shouting'];
 
 // Each one sets: browTilt (-1 angry to +1 sad), browLift, eyeOpen (1 normal,
 // 0.5 wide, 1.3 squint), mouthCurve (-1 frown to +1 smile), mouthOpen,
@@ -26,6 +28,12 @@ const TABLE = {
   worried: { browTilt: 0.65, browLift: 2, eyeOpen: 0.95, mouthCurve: -0.45, mouthOpen: 0.1, blush: 0.1, tears: 0 },
   shy: { browTilt: 0.3, browLift: 0, eyeOpen: 0.85, mouthCurve: 0.35, mouthOpen: 0.05, blush: 0.8, tears: 0 },
   shocked: { browTilt: 0, browLift: 6, eyeOpen: 0.45, mouthCurve: -0.2, mouthOpen: 0.7, blush: 0, tears: 0 },
+  extremelyangry: { browTilt: -1, browLift: -5, eyeOpen: 1.15, mouthCurve: -0.85, mouthOpen: 0.35, blush: 0.2, tears: 0 },
+  evilsmile: { browTilt: -0.5, browLift: -1, eyeOpen: 0.8, mouthCurve: 0.75, mouthOpen: 0.1, blush: 0, tears: 0 },
+  threatening: { browTilt: -0.85, browLift: -3, eyeOpen: 0.9, mouthCurve: 0.35, mouthOpen: 0.2, blush: 0, tears: 0 },
+  suspicious: { browTilt: -0.4, browLift: 1, eyeOpen: 1.1, mouthCurve: -0.3, mouthOpen: 0.05, blush: 0, tears: 0 },
+  fearless: { browTilt: -0.55, browLift: -1, eyeOpen: 1, mouthCurve: 0.05, mouthOpen: 0.02, blush: 0, tears: 0 },
+  shouting: { browTilt: -0.7, browLift: -2, eyeOpen: 0.75, mouthCurve: -0.2, mouthOpen: 1, blush: 0.15, tears: 0 },
 };
 
 export function isExpression(name) {
@@ -33,7 +41,7 @@ export function isExpression(name) {
 }
 
 export function expressionNumbers(name) {
-  const key = String(name || 'neutral').toLowerCase();
+  const key = String(name || 'neutral').toLowerCase().replace(/[_-]/g, '');
   return { ...(TABLE[key] || TABLE.neutral) };
 }
 

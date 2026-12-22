@@ -26,6 +26,7 @@ import {
 import { openProjectDb, createProjectStore, debounce } from './project-store.js';
 import { direct, describeDirection } from './director.js';
 import { parseSpecText, specToScreenplay } from './anime-spec.js';
+import { GABBAR, DRAWN_PARTS, NOT_DRAWN_PARTS, LOOK_VERSION } from './character-look.js';
 import { planLayers, drawLayerGroup } from './depth-system.js';
 // scene.js already exports cameraAt for the A1 drift; this one is the A2.4 camera.
 import { SHOTS, getShot, cameraAt as cameraStateAt, keyForShot, cameraTransform, shotLimitations } from './camera-system.js';
@@ -809,6 +810,34 @@ function wireCharacters() {
       renderCharacterList();
       if (!drawCharacterPreview()) draw();
     });
+  }
+}
+
+// --- the character library ----------------------------------------------
+
+// Gabbar is a permanent library character, not something a story creates.
+function ensureLibraryCharacter() {
+  if (registry.has(GABBAR.id)) return;
+  const result = registry.add({
+    id: GABBAR.id,
+    name: GABBAR.name,
+    age: GABBAR.age,
+    gender: GABBAR.gender,
+    face: GABBAR.description,
+    personality: GABBAR.personality,
+    voice: GABBAR.voice,
+    defaultPose: GABBAR.defaultPose,
+    defaultExpression: GABBAR.defaultExpression,
+    hairStyle: 'short',
+    hairColour: GABBAR.look.hairColour,
+    eyeColour: GABBAR.look.eyeColour,
+    skinTone: GABBAR.look.skinTone,
+    clothing: GABBAR.look.clothing,
+    look: GABBAR.look,
+  });
+  if (result.ok) {
+    saveCharacters();
+    renderCharacterList();
   }
 }
 
@@ -1804,6 +1833,8 @@ window.__anime = {
     return drawCharacterPreview();
   },
   get expression() { return selectedExpression; },
+  get lookParts() { return { drawn: DRAWN_PARTS, notDrawn: NOT_DRAWN_PARTS, version: LOOK_VERSION }; },
+  selectGabbar() { return this.selectCharacter('CHAR_GABBAR'); },
   get bridged() { return bridged; },
   matchPlan() { return screenplay ? planMappings(screenplay, registry) : null; },
   get animScenes() { return animScenes; },
@@ -1946,6 +1977,7 @@ load();
 wire();
 wireStory();
 wireCharacters();
+ensureLibraryCharacter();
 wireAnimation();
 wireBackground();
 wireSimple();

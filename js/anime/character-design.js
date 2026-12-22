@@ -2,6 +2,7 @@
 // and draw it with an expression. Pure apart from the drawing itself.
 
 import { applyExpression, expressionNumbers } from './expression-system.js';
+import { lookNumbers, blankLook } from './character-look.js';
 
 const COLOUR_WORDS = {
   black: '#2a2230', brown: '#6b4a34', blonde: '#e8c37a', blue: '#3f6fd0', green: '#4f9a5c',
@@ -29,14 +30,23 @@ export function hairStyleFrom(text) {
 // The renderer parameters for a character.
 export function paramsFromCharacter(character, base = {}) {
   const skin = colourFrom(character && character.skinTone, base.skin || '#f7d9c4');
+  const look = { ...blankLook(), ...((character && character.look) || {}) };
+  // The look wins when it is given, so a designed character is drawn as designed.
+  const hairStyle = look.hairStyle && look.hairStyle !== 'long'
+    ? (look.hairStyle === 'bald' ? 'long' : look.hairStyle)
+    : hairStyleFrom(character && character.hairStyle);
+
   return {
     seed: Number(base.seed) || 20260101,
-    hairStyle: hairStyleFrom(character && character.hairStyle),
-    hair: colourFrom(character && character.hairColour, '#f2a0c0'),
-    eye: colourFrom(character && character.eyeColour, '#3fb8c8'),
-    skin,
-    outfit: colourFrom(character && character.clothing, '#4a6fd4'),
+    hairStyle,
+    bald: look.hairStyle === 'bald',
+    hair: colourFrom(character && character.hairColour, look.hairColour || '#f2a0c0'),
+    eye: colourFrom(character && character.eyeColour, look.eyeColour || '#3fb8c8'),
+    skin: colourFrom(character && character.skinTone, look.skinTone || skin),
+    outfit: colourFrom(character && character.clothing, look.clothing || '#4a6fd4'),
     ribbon: colourFrom(character && character.accessories, '#ffd24a'),
+    lookNumbers: lookNumbers(look),
+    openCollar: look.collar === 'open',
   };
 }
 
