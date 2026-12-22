@@ -6,7 +6,7 @@
 // Body-local space: (0, 0) is the base of the neck, the feet are near y = 300.
 
 import { createRig, solveTwoBoneIK } from './rig-solver.js';
-import { bodyAt, legsFor } from './body-rig.js';
+import { bodyAt, legsFor, spineAt, blendBodies } from './body-rig.js';
 
 function shade(hex, amount) {
   const text = String(hex || '#000000').replace('#', '');
@@ -728,6 +728,15 @@ export function drawDetailedCharacter(ctx, pose, params) {
   const rigNow = rigFor(params.poseId || pose.poseId || 'standing_neutral', params.time || 0);
   const solvedNow = legAnglesForPose({ ...pose, bodyState: params.bodyState, time: params.time });
   const dropNow = solvedNow ? solvedNow.body.hipDrop : (rigNow.sit ? 26 : 0);
+  // The spine turns a lean into a curve: pelvis, lower, upper and chest each
+  // take a share, so the torso bends instead of tilting as one block.
+  const spine = spineAt({
+    lean: (solvedNow ? solvedNow.body.lean : 0) + (pose.lean || 0),
+    side: (solvedNow ? solvedNow.body.side : 0) + (pose.side || 0),
+    turn: (solvedNow ? solvedNow.body.turn : 0) + (pose.turn || 0),
+    headTurn: pose.headTurn || 0,
+    headTilt: pose.tilt || 0,
+  });
 
   ctx.save();
   ctx.translate(180, 292 + dropNow);
@@ -753,8 +762,12 @@ export function drawDetailedCharacter(ctx, pose, params) {
   const sit = 0;
 
   legs(ctx, look, rig.legs, solvedBody ? solvedBody.legs : null);
+  // The torso is drawn inside the spine's own rotation, so the waist bends.
+  ctx.save();
+  ctx.rotate(((spine.lower + spine.upper + spine.chest) * Math.PI) / 180);
   torso(ctx, look);
   dhoti(ctx, look);
+  ctx.restore();
   arm(ctx, look, -1, rig.arms[0]);
   arm(ctx, look, 1, rig.arms[1]);
   ctx.restore();

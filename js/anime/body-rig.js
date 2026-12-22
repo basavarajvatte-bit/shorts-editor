@@ -42,11 +42,66 @@ function stride(cycle, lift, reach = 26) {
   return { forward: front * reach, lift: swing * lift };
 }
 
+// The spine chain, from the pelvis up. Each joint carries its own bend, so a
+// lean is spread over the body instead of rotating one block.
+export const SPINE = { pelvis: 0, lower: 22, upper: 22, chest: 18, neck: 12, head: 40 };
+
+export function spineAt(input = {}) {
+  const lean = Number(input.lean) || 0;       // forward positive
+  const side = Number(input.side) || 0;       // sideways lean
+  const turn = Number(input.turn) || 0;
+  const headTurn = Number(input.headTurn) || 0;
+  const headTilt = Number(input.headTilt) || 0;
+
+  // A lean is shared by the three spine joints, so the torso curves.
+  const lower = lean * 0.4;
+  const upper = lean * 0.35;
+  const chest = lean * 0.25;
+  const pelvis = lean * 0.1;
+
+  return {
+    pelvis,
+    lower,
+    upper,
+    chest,
+    neck: headTurn * 0.3 + lean * 0.1,
+    head: headTurn * 0.7 + headTilt * 0.2,
+    side,
+    turn,
+    // The heights of each joint above the pelvis, in character units.
+    heights: { pelvis: 0, lower: 24, upper: 48, chest: 70, neck: 92, head: 104 },
+  };
+}
+
+// A body blended between two states: used for standing up, starting to walk,
+// and every other change of state.
+export function blendBodies(from, to, amount) {
+  const t = Math.max(0, Math.min(1, Number(amount) || 0));
+  const a = from || bodyAt('standing', 0);
+  const b = to || bodyAt('standing', 0);
+  const mix = (x, y) => x + (y - x) * t;
+  return {
+    state: t < 0.5 ? a.state : b.state,
+    hipDrop: mix(a.hipDrop, b.hipDrop),
+    lean: mix(a.lean, b.lean),
+    turn: mix(a.turn, b.turn),
+    headTurn: mix(a.headTurn, b.headTurn),
+    headTilt: mix(a.headTilt, b.headTilt),
+    side: mix(a.side || 0, b.side || 0),
+    armSwing: [mix(a.armSwing[0], b.armSwing[0]), mix(a.armSwing[1], b.armSwing[1])],
+    feet: [
+      { ...a.feet[0], x: mix(a.feet[0].x, b.feet[0].x), y: mix(a.feet[0].y, b.feet[0].y) },
+      { ...a.feet[1], x: mix(a.feet[1].x, b.feet[1].x), y: mix(a.feet[1].y, b.feet[1].y) },
+    ],
+  };
+}
+
 // The body for a named state at a moment in time.
 export function bodyAt(state, t, options = {}) {
   const time = Number(t) || 0;
   const leanBase = Number(options.lean) || 0;
   const turn = Number(options.turn) || 0;
+  const side = Number(options.side) || 0;
 
   const body = {
     state,
@@ -55,6 +110,7 @@ export function bodyAt(state, t, options = {}) {
     turn,
     headTurn: 0,
     headTilt: 0,
+    side,
     armSwing: [0, 0],
     feet: [
       { x: -LEG.hipX, y: LEG.thigh + LEG.shin, pole: 'forward', planted: true },
@@ -66,10 +122,30 @@ export function bodyAt(state, t, options = {}) {
     const running = state === 'running';
     const cycle = phase(time, running ? 0.62 : 1.05);
     const reach = running ? 40 : 26;
-    const left = stride(cycle, running ? 22 : 12, reach);
-    const right = stride(cycle + 0.5, running ? 22 : 12, reach);
-    body.feet[0] = { x: -LEG.hipX + left.forward, y: LEG.thigh + LEG.shin - left.lift, pole: 'forward', planted: left.lift < 1 };
-    body.feet[1] = { x: LEG.hipX + right.forward, y: LEG.thigh + LEG.shin - right.lift, pole: 'forward', planted: right.lift < 1 };
+    const lift = running ? 22 : 12;
+    // Each foot is planted for half the cycle and swings for the other half.
+    // While planted it keeps the exact spot it landed on, so it cannot slide.
+    const foot = (index, side, offset) => {
+      const local = (cycle + offset) % 1;
+      const swinging = local >= 0.5;
+      // A planted foot sits ahead of its hip, and stays exactly there.
+      const plantedX = side * (LEG.hipX + reach * 0.5);
+      if (!swinging) {
+        return { x: plantedX, y: LEG.thigh + LEG.shin, pole: 'forward', planted: true };
+      }
+      const through = (local - 0.5) * 2;           // 0 to 1 across the swing
+      return {
+        // The swing carries the foot from the planted spot to the next one.
+        x: plantedX - side * reach * Math.sin(through * Math.PI),
+        y: LEG.thigh + LEG.shin - Math.sin(through * Math.PI) * lift,
+        pole: 'forward',
+        planted: false,
+      };
+    };
+    body.feet[0] = foot(0, -1, 0);
+    body.feet[1] = foot(1, 1, 0.5);
+    const left = stride(cycle, lift, reach);
+    const right = stride(cycle + 0.5, lift, reach);
     // Arms swing the opposite way to the legs.
     body.armSwing = [-left.forward * 0.9, -right.forward * 0.9];
     body.hipDrop = running ? 6 : 2;

@@ -2,7 +2,7 @@
 // Run with: node tests/anime-body-rig.test.mjs
 
 import assert from 'node:assert/strict';
-import { bodyAt, legsFor, legAnglesFor, feetOnGround, LEG } from '../js/anime/body-rig.js';
+import { bodyAt, legsFor, legAnglesFor, feetOnGround, blendBodies, spineAt, LEG } from '../js/anime/body-rig.js';
 
 let count = 0;
 function test(name, fn) {
@@ -60,9 +60,84 @@ test('both legs solve for a standing body', () => {
 });
 
 test('walking alternates the legs', () => {
-  const a = bodyAt('walking', 0);
-  const b = bodyAt('walking', 0.52);
-  assert.notEqual(Math.round(a.feet[0].x), Math.round(b.feet[0].x));
+  // The left foot is planted early in the cycle and swinging later on.
+  const planted = bodyAt('walking', 0.1).feet[0];
+  const swinging = bodyAt('walking', 0.8).feet[0];
+  assert.equal(planted.planted, true);
+  assert.equal(swinging.planted, false);
+  assert.notEqual(Math.round(planted.x), Math.round(swinging.x));
+});
+
+test('a planted foot does not slide', () => {
+  const spots = [];
+  for (let time = 0.05; time < 0.5; time += 0.05) {
+    const foot = bodyAt('walking', time).feet[0];
+    if (foot.planted) spots.push(Math.round(foot.x * 100) / 100);
+  }
+  assert.ok(spots.length > 2, String(spots.length));
+  assert.equal(new Set(spots).size, 1, spots.join(','));
+});
+
+test('a swinging foot leaves the ground and lands again', () => {
+  const heights = [];
+  for (let time = 0.55; time < 1; time += 0.05) heights.push(bodyAt('walking', time).feet[0].y);
+  assert.ok(Math.min(...heights) < full - 4, 'never lifted: ' + Math.min(...heights));
+  // It lands again at the start of the next stance.
+  assert.equal(Math.round(bodyAt('walking', 0.05).feet[0].y), Math.round(full));
+});
+
+test('the spine spreads a lean over its joints', () => {
+  const spine = spineAt({ lean: 40 });
+  assert.ok(spine.lower > 0 && spine.upper > 0 && spine.chest > 0);
+  assert.ok(Math.abs(spine.lower + spine.upper + spine.chest - 40) < 0.01);
+});
+
+test('the pelvis rotates less than the spine', () => {
+  const spine = spineAt({ lean: 40 });
+  assert.ok(spine.pelvis < spine.lower, spine.pelvis + ' vs ' + spine.lower);
+});
+
+test('a head turn reaches the neck and the head', () => {
+  const spine = spineAt({ headTurn: 40 });
+  assert.ok(spine.neck > 0 && spine.head > spine.neck);
+});
+
+test('the spine has a joint for every part of the torso', () => {
+  const spine = spineAt({});
+  for (const joint of ['pelvis', 'lower', 'upper', 'chest', 'neck', 'head']) {
+    assert.ok(Number.isFinite(spine[joint]), joint);
+  }
+});
+
+test('a blend between two states is in between', () => {
+  const sit = bodyAt('sitting', 0);
+  const stand = bodyAt('standing', 0);
+  const half = blendBodies(sit, stand, 0.5);
+  assert.ok(half.hipDrop < sit.hipDrop && half.hipDrop > stand.hipDrop,
+    [sit.hipDrop, half.hipDrop, stand.hipDrop].join(','));
+});
+
+test('a blend at 0 and 1 gives the ends', () => {
+  const sit = bodyAt('sitting', 0);
+  const stand = bodyAt('standing', 0);
+  assert.equal(blendBodies(sit, stand, 0).hipDrop, sit.hipDrop);
+  assert.equal(blendBodies(sit, stand, 1).hipDrop, stand.hipDrop);
+});
+
+test('a blend is deterministic and clamped', () => {
+  const a = bodyAt('walking', 0.3);
+  const b = bodyAt('running', 0.3);
+  assert.deepEqual(blendBodies(a, b, 0.4), blendBodies(a, b, 0.4));
+  assert.equal(blendBodies(a, b, -5).hipDrop, a.hipDrop);
+  assert.equal(blendBodies(a, b, 9).hipDrop, b.hipDrop);
+});
+
+test('an interrupted blend still lands between the two', () => {
+  const a = bodyAt('standing', 0);
+  const b = bodyAt('sitting', 0);
+  const half = blendBodies(a, b, 0.5);
+  const resumed = blendBodies(half, b, 0.5);
+  assert.ok(resumed.hipDrop > half.hipDrop && resumed.hipDrop <= b.hipDrop);
 });
 
 test('walking lifts exactly one foot at a time', () => {
