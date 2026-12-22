@@ -9,6 +9,7 @@ import { cameraAt, driftKeys } from './scene.js';
 import { buildSwatches, setToggle, selectOne, setStatus, setTimeLabel, HAIR_COLOURS, EYE_COLOURS } from './ui.js';
 import { exportSize, runExport, describeFormats, createExportLock, estimateExportBytes, frameCount } from './recorder.js';
 import { createClock } from './clock.js';
+import { parseStory } from './story-parser.js';
 import { createAudio } from './audio.js';
 
 const STORE_KEY = 'anime-studio-a1';
@@ -522,6 +523,79 @@ async function startExport() {
   }
 }
 
+// --- the story ----------------------------------------------------------
+
+let screenplay = null;
+
+function showScreenplay(result) {
+  const list = document.getElementById('sceneList');
+  const status = document.getElementById('storyStatus');
+  if (!list || !status) return;
+
+  list.replaceChildren();
+  if (!result.ok || !result.screenplay) {
+    status.textContent = 'The story could not be read: ' + (result.errors[0] || 'unknown reason');
+    status.style.color = 'var(--bad)';
+    return;
+  }
+
+  screenplay = result.screenplay;
+  const stats = screenplay.stats;
+  status.textContent = stats.scenes + ' scene' + (stats.scenes === 1 ? '' : 's') + ', '
+    + stats.characters + ' character' + (stats.characters === 1 ? '' : 's') + ', '
+    + stats.dialogueLines + ' line' + (stats.dialogueLines === 1 ? '' : 's') + ', about '
+    + stats.seconds + ' s. Language: ' + screenplay.language + '.';
+  status.style.color = '';
+
+  for (const scene of screenplay.scenes) {
+    const item = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = 'Scene ' + scene.number + ' · ' + scene.location + ' · ' + scene.timeOfDay
+      + ' · ' + scene.duration + ' s';
+    item.append(title);
+
+    const detail = document.createElement('span');
+    detail.className = 'scene-note';
+    const parts = [];
+    if (scene.characters.length) parts.push('people: ' + scene.characters.join(', '));
+    if (scene.expressions.length) parts.push('feelings: ' + scene.expressions.map((entry) => entry.emotion).join(', '));
+    if (scene.dialogue.length) parts.push('says: "' + scene.dialogue.map((line) => line.text).join(' / ') + '"');
+    if (scene.weather) parts.push('weather: ' + scene.weather);
+    parts.push('camera: ' + scene.camera);
+    if (scene.notes.length) parts.push('guesses: ' + scene.notes.join(' '));
+    detail.textContent = parts.join(' · ');
+    item.append(detail);
+    list.append(item);
+  }
+}
+
+function wireStory() {
+  const parseBtn = document.getElementById('parseBtn');
+  const clearBtn = document.getElementById('clearStoryBtn');
+  const box = document.getElementById('storyText');
+  const status = document.getElementById('storyStatus');
+
+  if (parseBtn && box) {
+    parseBtn.addEventListener('click', () => {
+      if (status) status.textContent = 'Reading the story...';
+      // Let the button press show before the work starts.
+      setTimeout(() => showScreenplay(parseStory(box.value)), 0);
+    });
+  }
+  if (clearBtn && box) {
+    clearBtn.addEventListener('click', () => {
+      box.value = '';
+      const list = document.getElementById('sceneList');
+      if (list) list.replaceChildren();
+      if (status) {
+        status.textContent = 'Write a story in Hindi, Hinglish or English.';
+        status.style.color = '';
+      }
+      screenplay = null;
+    });
+  }
+}
+
 // --- the waveform strip -------------------------------------------------
 
 function showWaveform() {
@@ -577,6 +651,12 @@ window.__anime = {
     draw();
   },
   get audio() { return audio.info(); },
+  get screenplay() { return screenplay; },
+  parseStory(text) {
+    const result = parseStory(text);
+    showScreenplay(result);
+    return result.screenplay;
+  },
   mouthAt(t) { return audio.mouthAtTime(t); },
   exportInfo() {
     return {
@@ -605,6 +685,7 @@ window.__anime = {
 
 load();
 wire();
+wireStory();
 setToggle(document.getElementById('hairStyleBtn'), state.params.hairStyle === 'bob', 'Hair: bob', 'Hair: long');
 setToggle(document.getElementById('particlesBtn'), state.particles, 'Petals', 'No petals');
 setToggle(document.getElementById('cameraBtn'), state.camera, 'Camera', 'No camera');
