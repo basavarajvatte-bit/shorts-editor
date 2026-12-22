@@ -357,12 +357,12 @@ export const POSES_RIG = {
   standing_relaxed:      { arms: [{ s: 10, e: 8, g: 'relaxed' }, { s: -4, e: 2, g: 'relaxed' }], legs: [{ h: 3, k: 2 }, { h: -4, k: 0 }], lean: 1 },
   standing_confident:    { arms: [{ s: 16, e: 24, g: 'fist' }, { s: 16, e: 24, g: 'fist' }], legs: [{ h: 4, k: 0 }, { h: -4, k: 0 }], lean: -2 },
   hands_on_hips:         { arms: [{ s: 26, e: 62, g: 'fist' }, { s: 26, e: 62, g: 'fist' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: -2 },
-  arms_crossed:          { arms: [{ s: 74, e: 96, g: 'grip' }, { s: 74, e: 96, g: 'grip' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: 0 },
-  pointing_right:        { arms: [{ s: 88, e: 0, g: 'point' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: 2 },
-  pointing_left:         { arms: [{ s: 8, e: 6, g: 'relaxed' }, { s: -88, e: 0, g: 'point' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: 2 },
+  arms_crossed:          { arms: [{ s: 88, e: 104, g: 'grip' }, { s: 88, e: 104, g: 'grip' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: 0 },
+  pointing_right:        { arms: [{ s: 92, e: 0, g: 'point' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: 2 },
+  pointing_left:         { arms: [{ s: 8, e: 6, g: 'relaxed' }, { s: -92, e: 0, g: 'point' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: 2 },
   waving:                { arms: [{ s: 150, e: 20, g: 'palm' }, { s: 8, e: 6, g: 'relaxed' }], legs: [{ h: 2, k: 0 }, { h: -2, k: 0 }], lean: -1 },
   hands_on_hips_alt:     { arms: [{ s: 42, e: 96, g: 'fist' }, { s: -42, e: 96, g: 'fist' }], legs: [{ h: 3, k: 0 }, { h: -3, k: 0 }], lean: -2 },
-  fists:                 { arms: [{ s: 24, e: 46, g: 'fist' }, { s: 24, e: 46, g: 'fist' }], legs: [{ h: 5, k: 4 }, { h: -5, k: 4 }], lean: 3 },
+  fists:                 { arms: [{ s: 62, e: 74, g: 'fist' }, { s: 62, e: 74, g: 'fist' }], legs: [{ h: 5, k: 4 }, { h: -5, k: 4 }], lean: 3 },
   leaning_forward:       { arms: [{ s: 22, e: 30, g: 'palm' }, { s: 22, e: 30, g: 'palm' }], legs: [{ h: 6, k: 4 }, { h: -8, k: 2 }], lean: 10 },
   leaning_backward:      { arms: [{ s: 4, e: 10, g: 'relaxed' }, { s: 4, e: 10, g: 'relaxed' }], legs: [{ h: -6, k: 2 }, { h: 8, k: 0 }], lean: -9 },
   sitting:               { arms: [{ s: 18, e: 34, g: 'relaxed' }, { s: 18, e: 34, g: 'relaxed' }], legs: [{ h: 82, k: 84 }, { h: 82, k: 84 }], lean: 3, sit: 1 },
@@ -381,9 +381,9 @@ export const POSES_RIG = {
 function cyclePose(kind, time) {
   const period = kind === 'run' ? 0.62 : 1.0;
   const phase = ((Number(time) || 0) % period) / period * Math.PI * 2;
-  const swing = kind === 'run' ? 46 : 26;
-  const knee = kind === 'run' ? 62 : 34;
-  const armSwing = kind === 'run' ? 52 : 24;
+  const swing = kind === 'run' ? 64 : 40;
+  const knee = kind === 'run' ? 80 : 48;
+  const armSwing = kind === 'run' ? 62 : 34;
   const a = Math.sin(phase);
   const b = Math.sin(phase + Math.PI);
   return {
@@ -611,29 +611,9 @@ function torso(ctx, look) {
   ctx.stroke();
 }
 
+// Only the waist band: the cloth itself is drawn on each thigh, so it moves
+// with the legs instead of hiding them.
 function dhoti(ctx, look) {
-  const cloth = shade(look.clothing, 18);
-  // A wrapped lower garment with a waist band and folds.
-  ctx.beginPath();
-  ctx.moveTo(-48, 150);
-  ctx.lineTo(48, 150);
-  ctx.bezierCurveTo(54, 196, 46, 240, 40, 262);
-  ctx.lineTo(-40, 262);
-  ctx.bezierCurveTo(-46, 240, -54, 196, -48, 150);
-  ctx.closePath();
-  ctx.fillStyle = cloth;
-  ctx.fill();
-
-  // Folds.
-  ctx.strokeStyle = rgba(shade(cloth, -60), 0.5);
-  ctx.lineWidth = 1.6;
-  for (let index = -2; index <= 2; index++) {
-    ctx.beginPath();
-    ctx.moveTo(index * 16, 156);
-    ctx.quadraticCurveTo(index * 20 + 6, 210, index * 14, 260);
-    ctx.stroke();
-  }
-
   // The waist tie.
   ctx.fillStyle = shade(look.clothing, -40);
   ctx.beginPath();
@@ -654,8 +634,16 @@ function legs(ctx, look, angles) {
     ctx.save();
     ctx.translate(side * 20, 150);
     ctx.rotate((side * (joint.h || 0) * Math.PI) / 180);
-    // Thigh, covered by the dhoti cloth.
-    segment(ctx, 56, 30, 24, cloth);
+    // Thigh, covered by its own panel of dhoti cloth.
+    segment(ctx, 56, 34, 26, cloth);
+    ctx.strokeStyle = rgba(shade(cloth, -60), 0.5);
+    ctx.lineWidth = 1.4;
+    for (let fold = -1; fold <= 1; fold++) {
+      ctx.beginPath();
+      ctx.moveTo(fold * 8, 6);
+      ctx.quadraticCurveTo(fold * 9 + 3, 28, fold * 7, 52);
+      ctx.stroke();
+    }
     ctx.save();
     ctx.translate(0, 56);
     ctx.rotate((side * (joint.k || 0) * Math.PI) / 180);

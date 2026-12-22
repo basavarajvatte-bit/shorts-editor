@@ -737,6 +737,7 @@ function drawCharacterPreview() {
   ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
   drawDesign(ctx, drawCharacter, character, pose, {
     expression: selectedExpression,
+    scale: 1.15,
     params: {
       ...paramsFromCharacter(character, state.params),
       time: state.time,
@@ -964,6 +965,7 @@ export function renderSceneFrame(scene, time, target, options = {}) {
     drawDesign(target, drawCharacter, character, { ...entry.draw, poseId: entry.pose }, {
       expression: entry.expression,
       params: { ...paramsFromCharacter(character, state.params), time: frame.time },
+      scale: 1.05,
       x: entry.x + spread,
       y: entry.y,
       scale: 0.9,
