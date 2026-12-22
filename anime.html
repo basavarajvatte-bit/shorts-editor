@@ -66,5 +66,25 @@
   </footer>
 
   <script type="module" src="./js/anime/main.js"></script>
+
+  <script>
+    // The same service worker the editor uses, so this page works offline too.
+    // It is registered here as well, because someone may open this page
+    // directly without ever visiting the editor first.
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', async () => {
+        try {
+          const registration = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+          // A new version is waiting: it takes over on the next visit.
+          if (registration.waiting) {
+            console.info('Anime Studio: a new version is ready.');
+          }
+        } catch (err) {
+          // No service worker: the page still works while it is online.
+          console.info('Anime Studio: offline saving is not available here.');
+        }
+      });
+    }
+  </script>
 </body>
 </html>
