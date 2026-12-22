@@ -2,6 +2,8 @@
 // Run with: node tests/anime-director.test.mjs
 
 import assert from 'node:assert/strict';
+import { EXPRESSIONS } from '../js/anime/expression-system.js';
+import { poseIds } from '../js/anime/pose-system.js';
 import { createRegistry } from '../js/anime/character-registry.js';
 import { parseStory } from '../js/anime/story-parser.js';
 import { direct, expressionFor, poseFor, shotFor, backgroundFor, timeDialogue, describeDirection, beatsFor } from '../js/anime/director.js';
@@ -223,6 +225,132 @@ test('rubbish pasted values do not crash the reader', () => {
     const out = validateSpec(value);
     assert.ok(out && Array.isArray(out.errors), String(value));
   }
+});
+
+
+// --- beat-driven direction (A2.7.4) ------------------------------------
+
+function sceneOf(overrides = {}) {
+  return {
+    characters: ['CHAR_001'], location: 'village', timeOfDay: 'evening', duration: 10,
+    dialogue: [], actions: [], expressions: [], sentencesText: 'Ravi stands.', ...overrides,
+  };
+}
+
+function directed(scene, extra = []) {
+  const registry = createRegistry();
+  registry.add({ id: 'CHAR_001', name: 'Ravi' });
+  for (const id of extra) registry.add({ id, name: id });
+  return direct({ scenes: [scene] }, registry).storyboard.scenes[0];
+}
+
+test('1. two dialogue lines make the expected beat timeline', () => {
+  const scene = directed(sceneOf({ dialogue: [
+    { character: 'CHAR_001', text: 'one two' }, { character: 'CHAR_001', text: 'three four' },
+  ] }));
+  assert.deepEqual(scene.keyframes.map((key) => key.t), [0, 0.3, 5.2, 9.5]);
+});
+
+test('2. every cast member gets beat keyframes', () => {
+  const scene = directed(sceneOf({ characters: ['CHAR_001', 'CHAR_002'] }), ['CHAR_002']);
+  const ids = new Set(scene.keyframes.map((key) => key.characterId));
+  assert.deepEqual([...ids].sort(), ['CHAR_001', 'CHAR_002']);
+});
+
+test('3. the speaker gets their own dialogue beat', () => {
+  const scene = directed(sceneOf({ characters: ['CHAR_001', 'CHAR_002'],
+    dialogue: [{ character: 'CHAR_002', text: 'mine' }] }), ['CHAR_002']);
+  const beat = scene.keyframes.find((key) => key.t > 0 && key.characterId === 'CHAR_002');
+  assert.ok(beat, JSON.stringify(scene.keyframes));
+});
+
+test('4. dialogue timestamps are preserved', () => {
+  const scene = directed(sceneOf({ dialogue: [
+    { character: 'CHAR_001', text: 'one two' }, { character: 'CHAR_001', text: 'three four' },
+  ] }));
+  assert.equal(scene.dialogue.length, 2);
+  assert.ok(scene.dialogue[1].start > scene.dialogue[0].start);
+  assert.ok(scene.dialogue.every((line) => line.start >= 0 && line.start < scene.duration));
+});
+
+test('5. the final dialogue beat gets a close-up', () => {
+  const scene = directed(sceneOf({ dialogue: [
+    { character: 'CHAR_001', text: 'first line here' }, { character: 'CHAR_001', text: 'last line here' },
+  ] }));
+  assert.deepEqual(scene.cameraKeys.map((key) => key.shot), ['wide', 'medium', 'closeUp', 'medium']);
+});
+
+test('6. camera keys are generated for the beats', () => {
+  const scene = directed(sceneOf({ dialogue: [{ character: 'CHAR_001', text: 'a b' }] }));
+  assert.ok(scene.cameraKeys.length >= 2, String(scene.cameraKeys.length));
+});
+
+test('7. camera keys are ordered by time', () => {
+  const scene = directed(sceneOf({ dialogue: [{ character: 'CHAR_001', text: 'a b' }, { character: 'CHAR_001', text: 'c d' }] }));
+  const times = scene.cameraKeys.map((key) => key.t);
+  assert.deepEqual(times, times.slice().sort((a, b) => a - b));
+});
+
+test('8. duplicate character and time keys are removed', () => {
+  const scene = directed(sceneOf({ dialogue: [{ character: 'CHAR_001', text: 'a' }, { character: 'CHAR_001', text: 'b' }] }));
+  const stamps = scene.keyframes.map((key) => key.characterId + ':' + key.t);
+  assert.equal(new Set(stamps).size, stamps.length);
+});
+
+test('9. duplicate camera and time keys are removed', () => {
+  const scene = directed(sceneOf({ dialogue: [{ character: 'CHAR_001', text: 'a' }, { character: 'CHAR_001', text: 'b' }] }));
+  const times = scene.cameraKeys.map((key) => key.t);
+  assert.equal(new Set(times).size, times.length);
+});
+
+test('10. an empty cast keeps one fallback key with an empty id', () => {
+  const scene = directed(sceneOf({ characters: [] }));
+  assert.equal(scene.keyframes.length, 1);
+  assert.equal(scene.keyframes[0].characterId, '');
+  assert.equal(scene.keyframes[0].t, 0);
+});
+
+test('11. an empty cast keeps one fallback camera key', () => {
+  const scene = directed(sceneOf({ characters: [] }));
+  assert.equal(scene.cameraKeys.length, 1);
+  assert.equal(scene.cameraKeys[0].t, 0);
+});
+
+test('12. a scene with no dialogue still gets valid direction', () => {
+  const scene = directed(sceneOf());
+  assert.ok(scene.keyframes.length >= 1);
+  assert.ok(scene.cameraKeys.length >= 1);
+  assert.ok(scene.duration >= 2);
+});
+
+test('13. generated expressions are supported values', () => {
+  for (const dialogue of [[], [{ character: 'CHAR_001', text: 'one' }],
+    [{ character: 'CHAR_001', text: 'a' }, { character: 'CHAR_001', text: 'b' }]]) {
+    const scene = directed(sceneOf({ dialogue }));
+    for (const key of scene.keyframes) {
+      assert.ok(EXPRESSIONS.includes(key.expression),
+        'bad expression ' + JSON.stringify(key.expression) + ' in ' + JSON.stringify(scene.keyframes));
+    }
+  }
+});
+
+test('14. generated poses are supported values', () => {
+  const known = poseIds();
+  for (const dialogue of [[], [{ character: 'CHAR_001', text: 'one' }]]) {
+    const scene = directed(sceneOf({ dialogue }));
+    for (const key of scene.keyframes) {
+      assert.ok(known.includes(key.pose), 'bad pose ' + JSON.stringify(key.pose));
+    }
+  }
+});
+
+test('15. describeDirection keeps the Scene 1 prefix', () => {
+  const registry = createRegistry();
+  registry.add({ id: 'CHAR_001', name: 'Ravi' });
+  const board = direct({ scenes: [sceneOf()] }, registry).storyboard;
+  const lines = describeDirection(board);
+  assert.ok(lines[0].startsWith('Scene 1:'), lines[0]);
+  assert.ok(lines[0].includes(' s'), lines[0]);
 });
 
 console.log('\n' + count + ' tests passed');
