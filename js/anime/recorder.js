@@ -35,8 +35,8 @@ const SIZES = {
 };
 
 // The export size for a shape and a quality.
-export function exportSize(aspect = '16:9', quality = 'normal') {
-  const shape = SIZES[aspect] || SIZES['16:9'];
+export function exportSize(aspect = '9:16', quality = 'normal') {
+  const shape = SIZES[aspect] || SIZES['9:16'];
   const size = shape[quality === 'high' ? 'high' : 'normal'];
   return { width: size.width, height: size.height };
 }
@@ -107,7 +107,7 @@ export async function runExport(options) {
     onProgress, shouldStop, onLog,
   } = options;
 
-  const size = exportSize('16:9', quality);
+  const size = exportSize(options.aspect || '16:9', quality);
   const frames = frameCount(duration);
   const started = performance.now();
   let stopped = false;
