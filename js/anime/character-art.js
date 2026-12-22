@@ -6,7 +6,7 @@
 // Body-local space: (0, 0) is the base of the neck, the feet are near y = 300.
 
 import { createRig, solveTwoBoneIK } from './rig-solver.js';
-import { bodyAt, legsFor, spineAt, blendBodies } from './body-rig.js';
+import { bodyAt, bodyFor, legsFor, spineAt, blendBodies } from './body-rig.js';
 
 function shade(hex, amount) {
   const text = String(hex || '#000000').replace('#', '');
@@ -659,10 +659,18 @@ const POSE_TO_STATE = {
 
 export function legAnglesForPose(pose) {
   const state = (pose && (pose.bodyState || POSE_TO_STATE[pose.poseId])) || null;
+  const fromState = pose && pose.fromPose ? POSE_TO_STATE[pose.fromPose] : null;
   if (!state) return null;
   pose = { ...pose, bodyState: state };
-  const body = bodyAt(pose.bodyState, pose.time || 0, { lean: pose.lean, turn: pose.turn });
+  // A change of state is blended with the state it came from.
+  const body = bodyFor({
+    state,
+    fromState: fromState && fromState !== state ? fromState : null,
+    mix: Number(pose.mix) || 0,
+    time: pose.time || 0,
+  });
   return { body, legs: legsFor(body) };
+
 }
 
 function legs(ctx, look, angles, solved) {

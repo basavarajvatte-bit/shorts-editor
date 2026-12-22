@@ -118,6 +118,11 @@ function applyKey(character, left, right, amount) {
   character.expressionNumbers = mixExpressions(expressionFrom, expressionTo, amount);
   character.pose = amount < 0.5 ? poseFrom : poseTo;
   character.poseNumbers = blendPoses(poseFrom, poseTo, amount);
+  // The renderer blends the two body states with these three values, so a
+  // change of state is a movement, not a cut.
+  character.fromPose = poseFrom;
+  character.toPose = poseTo;
+  character.mix = Math.max(0, Math.min(1, Number(amount) || 0));
 
   const xFrom = left.x === null ? 180 : left.x;
   const yFrom = left.y === null ? 400 : left.y;

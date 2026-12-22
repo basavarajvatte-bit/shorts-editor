@@ -972,7 +972,15 @@ export function renderSceneFrame(scene, time, target, options = {}) {
     const character = registry.get(entry.id);
     if (!character) return;
     const place = places[index] || places[0];
-    drawDesign(target, drawCharacter, character, { ...entry.draw, poseId: entry.pose }, {
+    drawDesign(target, drawCharacter, character, {
+      ...entry.draw,
+      poseId: entry.pose,
+      // The engine says which state we are coming from and how far the change
+      // has gone; the renderer blends them instead of cutting.
+      fromPose: entry.fromPose || null,
+      mix: Number(entry.mix) || 0,
+      headTurn: entry.draw && entry.draw.eyeLookX ? entry.draw.eyeLookX * 6 : 0,
+    }, {
       expression: entry.expression,
       params: { ...paramsFromCharacter(character, state.params), time: frame.time },
       x: place.x,

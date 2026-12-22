@@ -178,6 +178,16 @@ export function bodyAt(state, t, options = {}) {
   return body;
 }
 
+// The body the renderer should draw: either one state, or a blend between two
+// while a state change is running. Deterministic in (state, time, mix).
+export function bodyFor(spec = {}) {
+  const time = Number(spec.time) || 0;
+  const to = bodyAt(spec.state || 'standing', time, spec.options || {});
+  if (!spec.fromState || !(Number(spec.mix) > 0)) return to;
+  const from = bodyAt(spec.fromState, time, spec.options || {});
+  return blendBodies(from, to, spec.mix);
+}
+
 // The solved leg angles for a body.
 export function legsFor(body) {
   return [legAnglesFor(body.feet[0], -1), legAnglesFor(body.feet[1], 1)];
