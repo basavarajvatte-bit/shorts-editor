@@ -40,6 +40,12 @@ export const PRESETS = [
   { id: 'city_night', name: 'City street, night', place: 'city', time: 'night', indoor: false,
     palette: { sky: ['#080a1f', '#241a3a'], far: '#1a2038', mid: '#141a2c', near: '#080a14', accent: '#ffd24a', light: '#7fb4ff' },
     layers: ['sky', 'stars', 'city', 'road', 'neon', 'frame'] },
+  { id: 'desert_village', name: 'Dusty village, desert', place: 'desert', time: 'day', indoor: false,
+    palette: { sky: ['#f0c88a', '#ffe8c0'], far: '#d8b078', mid: '#c09050', near: '#8a6038', accent: '#e06a3a', light: '#ffe0a8' },
+    layers: ['sky', 'sun', 'hills', 'houses', 'sand', 'frame'] },
+  { id: 'desert_village_night', name: 'Dusty village, night', place: 'desert', time: 'night', indoor: false,
+    palette: { sky: ['#120c1c', '#3a2418'], far: '#3a2a20', mid: '#2a1c14', near: '#150e0a', accent: '#ffb347', light: '#9fb4ff' },
+    layers: ['sky', 'moon', 'stars', 'hills', 'houses', 'sand', 'frame'] },
   { id: 'park', name: 'Park', place: 'park', time: 'day', indoor: false,
     palette: { sky: ['#9fd8f0', '#eaf6ff'], far: '#8fb8c9', mid: '#6f9a6a', near: '#3f6b45', accent: '#ffd24a', light: '#fff6d8' },
     layers: ['sky', 'clouds', 'hills', 'trees', 'path', 'frame'] },
@@ -139,6 +145,7 @@ export function resolveBackground(scene = {}) {
 }
 
 const PLACE_WORDS = {
+  desert: ['desert', 'registan', 'रेगिस्तान', 'dusty', 'ramgarh', 'dune', 'sand'],
   village: ['village', 'gaon', 'गांव'], street: ['street', 'road', 'sadak', 'सड़क'],
   house: ['house', 'ghar', 'घर'], room: ['room', 'kamra', 'कमरा'], classroom: ['classroom', 'school', 'स्कूल'],
   corridor: ['corridor'], station: ['station', 'स्टेशन'], city: ['city', 'sheher', 'शहर'],

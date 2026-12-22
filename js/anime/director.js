@@ -111,7 +111,8 @@ export function direct(screenplay, registry, options = {}) {
     const pose = poseFor(scene);
     const backgroundId = backgroundFor(scene);
     const shot = shotFor(scene, index, total);
-    const duration = Math.max(2, Math.min(20, Number(scene.duration) || 4));
+    // Keep the length the story asked for: a single scene may run to 40 s.
+    const duration = Math.max(2, Math.min(40, Number(scene.duration) || 4));
 
     const cast = (scene.characters || []).filter((id) => !registry || !registry.list || registry.has(id));
     if ((scene.characters || []).length !== cast.length) {

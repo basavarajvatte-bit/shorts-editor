@@ -17,8 +17,8 @@ function test(name, fn) {
 const REQUIRED_PLACES = ['village', 'house', 'room', 'classroom', 'corridor', 'station', 'city',
   'park', 'forest', 'mountain', 'river', 'sea', 'restaurant'];
 
-test('there are twenty presets', () => {
-  assert.equal(PRESETS.length, 20);
+test('there are at least twenty presets', () => {
+  assert.ok(PRESETS.length >= 20, String(PRESETS.length));
 });
 
 test('every preset has a stable id, a name, a palette and layers', () => {
@@ -32,7 +32,7 @@ test('every preset has a stable id, a name, a palette and layers', () => {
 });
 
 test('ids are unique', () => {
-  assert.equal(new Set(presetIds()).size, 20);
+  assert.equal(new Set(presetIds()).size, PRESETS.length);
 });
 
 test('the places from the brief are covered', () => {
@@ -46,7 +46,7 @@ test('there is a day, a sunset and a night village', () => {
 
 test('presets are visually different, not the same drawing', () => {
   const signatures = new Set(PRESETS.map((preset) => preset.layers.join(',') + preset.palette.sky.join()));
-  assert.ok(signatures.size >= 18, String(signatures.size));
+  assert.ok(signatures.size >= PRESETS.length - 2, String(signatures.size));
 });
 
 test('an unknown preset falls back safely', () => {

@@ -1106,9 +1106,14 @@ async function createAnime() {
   renderSceneEditor();
 
   const lines = describeDirection(board);
-  simpleStep('Done: ' + board.scenes.length + ' scene(s), '
-    + Math.round(totalDuration(board)) + ' s. ' + lines.slice(0, 2).join(' | ')
-    + (lines.length > 2 ? ' …' : '') + ' Tap Export video when you are ready.', 100);
+  const names = registry.list().map((character) => character.name);
+  const dialogues = board.scenes.reduce((total, scene) => total + scene.dialogue.length, 0);
+  const backgrounds = [...new Set(board.scenes.map((scene) => getPreset(scene.backgroundId).name))];
+  simpleStep('Done: ' + names.length + ' character(s): ' + (names.join(', ') || 'none')
+    + ' · ' + board.scenes.length + ' scenes · about ' + Math.round(totalDuration(board)) + ' s'
+    + ' · ' + dialogues + ' dialogue line(s) · ' + backgrounds.join(', ')
+    + '. Tap Export video when you are ready.', 100);
+  setStatus(lines.slice(0, 3).join(' | '), 'ok');
   setStatus('Anime ready. ' + (directed.warnings[0] || ''), directed.warnings.length ? 'bad' : 'ok');
   saveProject();
   previewAnimation();

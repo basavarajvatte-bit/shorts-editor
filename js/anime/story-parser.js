@@ -39,7 +39,7 @@ const LOCATIONS = [
   [['station', 'स्टेशन', 'railway', 'platform'], 'station'],
   [['sheher', 'शहर', 'city', 'town', 'bazaar', 'बाज़ार'], 'city'],
   [['khet', 'खेत', 'field', 'kheton'], 'field'],
-  [['registan', 'रेगिस्तान', 'desert'], 'desert'],
+  [['registan', 'रेगिस्तान', 'desert', 'ramgarh', 'dusty', 'dune'], 'desert'],
   [['samundar', 'समुद्र', 'beach', 'sea'], 'sea'],
 ];
 
@@ -79,12 +79,18 @@ const NOT_NAMES = new Set(['you', 'i', 'he', 'she', 'they', 'we', 'it', 'the', '
   // Hindi and Hinglish pronouns and filler words.
   'tum', 'aap', 'woh', 'wo', 'yeh', 'ye', 'main', 'hum', 'uska', 'uski', 'usse', 'apne',
   'doosra', 'pehla', 'bahut', 'kuch', 'sab', 'log', 'aadmi', 'aurat', 'ladka', 'ladki',
-  'dost', 'bhai', 'behen', 'maa', 'papa', 'abhi', 'phir', 'achanak', 'dono', 'baad']);
+  'dost', 'bhai', 'behen', 'maa', 'papa', 'abhi', 'phir', 'achanak', 'dono', 'baad',
+  // Words that start an instruction, never a person.
+  'create', 'show', 'use', 'end', 'make', 'add', 'include', 'write', 'generate', 'keep',
+  'set', 'place', 'give', 'start', 'begin', 'scene', 'scenes', 'dialogue', 'style', 'video',
+  'short', 'anime', 'camera', 'lighting', 'background', 'character', 'characters', 'expected',
+  'result', 'note', 'duration', 'total', 'approx', 'approximately']);
 
 // True when a word is one of the words this parser already understands, so it
 // can never be a character's name.
 function isKnownWord(word) {
   const lower = String(word || '').toLowerCase();
+  if (/^(japanese|indian|english|hindi|modern|traditional|rural|urban|cinematic|dramatic)$/.test(lower)) return true;
   if (NOT_NAMES.has(lower)) return true;
   for (const table of [TIMES, WEATHER, LOCATIONS, EMOTIONS, ACTIONS, TRANSITIONS]) {
     for (const [words] of table) {
@@ -171,13 +177,33 @@ export function detectLanguage(text) {
 }
 
 // A name from a capitalised Latin word, or a role word in Hindi/Hinglish.
+const TITLE_MARKERS = ['inspired by', 'based on', 'like', 'similar to', 'style of', 'named after'];
+
 function nameFrom(sentence, index) {
+  // "inspired by Sholay" names a film, not a character.
+  for (const marker of TITLE_MARKERS) {
+    const at = sentence.toLowerCase().indexOf(marker);
+    if (at >= 0) {
+      const after = sentence.slice(at + marker.length).trim();
+      if (after) sentence = sentence.slice(0, at) + after.split(/\s+/).slice(1).join(' ');
+    }
+  }
   // A capitalised word that is not the first word of the sentence is a name.
   const words = sentence.split(/\s+/);
   // From the first word, so "Ravi sits with Sunita" names Ravi.
   for (let position = 0; position < words.length; position++) {
-    const word = words[position].replace(/[^A-Za-z\u0900-\u097F]/g, '');
-    if (/^[A-Z][a-z]{2,}$/.test(word) && !ROLE_WORDS[word.toLowerCase()] && !isKnownWord(word)) return word;
+    if (/-/.test(words[position] || '')) continue;
+    const word = words[position].replace(/['’]s\b/i, '').replace(/[^A-Za-z\u0900-\u097F]/g, '');
+    if (/^[A-Z][a-z]{2,}$/.test(word) && !ROLE_WORDS[word.toLowerCase()] && !isKnownWord(word)) {
+      // "Gabbar Singh" is one person, not two.
+      const parts = [word];
+      for (let next = position + 1; next < words.length; next++) {
+        const following = (words[next] || '').replace(/[^A-Za-z\u0900-\u097F]/g, '');
+        if (/^[A-Z][a-z]{2,}$/.test(following) && !isKnownWord(following)) parts.push(following);
+        else break;
+      }
+      return parts.join(' ');
+    }
   }
   // "Ravi said" at the very start.
   const first = (words[0] || '').replace(/[^A-Za-z\u0900-\u097F]/g, '');
@@ -211,6 +237,34 @@ function cameraFor(sentence, isFirstOfScene) {
   return 'medium';
 }
 
+// Lines written as "Veeru: something" are dialogue, not description.
+export function extractDialogueLines(text) {
+  const lines = String(text || '').split(/\n+/);
+  const out = [];
+  for (const line of lines) {
+    const match = line.match(/^\s*([A-Z][A-Za-z\u0900-\u097F]+(?:\s+[A-Z][A-Za-z\u0900-\u097F]+)?)\s*:\s*(.+)$/);
+    if (!match) continue;
+    const speaker = match[1].trim();
+    const said = match[2].trim();
+    if (!said || said.length < 2) continue;
+    // "Dialogue:" on its own is a heading, not a line.
+    if (/^(dialogue|dialogues|lines|script)$/i.test(speaker)) continue;
+    out.push({ speaker, text: said });
+  }
+  return out;
+}
+
+// "Create a 60-second short", "1 minute", "30 s", "एक मिनट".
+export function findRequestedDuration(text) {
+  const value = String(text || '').toLowerCase();
+  const seconds = value.match(/(\d+(?:\.\d+)?)\s*(?:-|\s)?\s*(?:second|seconds|sec|secs|s)\b/);
+  if (seconds) return Math.min(600, Math.max(2, Math.round(Number(seconds[1]))));
+  const minutes = value.match(/(\d+(?:\.\d+)?)\s*(?:-|\s)?\s*(?:minute|minutes|min|mins|मिनट)/);
+  if (minutes) return Math.min(600, Math.max(2, Math.round(Number(minutes[1]) * 60)));
+  if (/(ek|one)\s+minute/.test(value)) return 60;
+  return null;
+}
+
 function wordsIn(text) {
   return String(text || '').split(/\s+/).filter(Boolean).length;
 }
@@ -218,43 +272,57 @@ function wordsIn(text) {
 // --- the parser ---------------------------------------------------------
 
 export function parseStory(text, options = {}) {
-  const original = normalise(text);
-  if (!original) {
-    return {
-      ok: false,
-      errors: ['The story is empty.'],
-      screenplay: null,
-    };
+  const raw = String(text || '').replace(/\r/g, "").trim();
+  if (!raw) {
+    return { ok: false, errors: ["The story is empty."], screenplay: null };
   }
 
-  const language = options.language || detectLanguage(original);
-  const sentences = splitSentences(original);
+  const language = options.language || detectLanguage(raw);
+  const requestedDuration = options.duration || findRequestedDuration(raw);
+  const dialogueLines = extractDialogueLines(raw);
+
+  // The dialogue lines are removed from the narrative so they are not read as
+  // description, but they are kept and attached to scenes later.
+  const isDialogueLine = (line) => {
+    if (/^(dialogue|dialogues|lines|script)\s*:/i.test(line)) return false;
+    return /^\s*[A-Z][A-Za-z\u0900-\u097F]+(?:\s+[A-Z][A-Za-z\u0900-\u097F]+)?\s*:/.test(line);
+  };
+
+  // Paragraphs are the beats of the story: one paragraph usually means one
+  // cinematic moment, so they become scene boundaries.
+  const paragraphs = raw.split(/\n\s*\n/)
+    .map((block) => block.split(/\n+/).filter((line) => !isDialogueLine(line)).join(" "))
+    .map((part) => normalise(part))
+    .filter(Boolean);
+  const sentences = [];
+  for (const paragraph of (paragraphs.length ? paragraphs : [normalise(raw)])) {
+    const parts = splitSentences(paragraph);
+    parts.forEach((sentence, index) => sentences.push({ sentence, newBeat: index === 0 }));
+  }
 
   const scenes = [];
-  const cast = new Map();          // lower-case name -> character
+  const cast = new Map();
   const notes = [];
   let current = null;
   let previousLocation = null;
 
-  const newScene = (sentence, reason) => {
+  const newScene = (reason) => {
     const scene = {
-      id: 's' + (scenes.length + 1),
+      id: "s" + (scenes.length + 1),
       number: scenes.length + 1,
-      startSentence: sentence,
-      endSentence: sentence,
       sentences: [],
       location: null,
       timeOfDay: null,
       weather: null,
-      background: '',
+      background: "",
       characters: [],
       actions: [],
       expressions: [],
       dialogue: [],
-      camera: 'medium',
-      lighting: 'day',
+      camera: "medium",
+      lighting: "day",
       sound: [],
-      transition: scenes.length === 0 ? 'fade' : 'cut',
+      transition: scenes.length === 0 ? "fade" : "cut",
       duration: 4,
       confidence: {},
       notes: [],
@@ -264,74 +332,80 @@ export function parseStory(text, options = {}) {
     return scene;
   };
 
-  sentences.forEach((sentence, index) => {
+  for (const entry of sentences) {
+    const sentence = entry.sentence;
     const location = findIn(sentence, LOCATIONS);
     const time = findIn(sentence, TIMES);
     const transition = findIn(sentence, TRANSITIONS);
     const weather = findIn(sentence, WEATHER);
 
-    // A new scene when the place or the time changes, or the story says so.
     let startNew = false;
-    let reason = '';
+    let reason = "";
     if (!current) {
       startNew = true;
-      reason = 'first scene';
-    } else if (location && location !== current.location && current.confidence.location === 'default') {
-      // The place was only a guess so far: take the real one, do not split.
+      reason = "first scene";
+    } else if (entry.newBeat && current.sentences.length >= 1) {
+      startNew = true;
+      reason = "a new part of the story";
+    } else if (location && location !== current.location && current.confidence.location === "default") {
       current.location = location;
-      current.confidence.location = 'explicit';
+      current.confidence.location = "explicit";
     } else if (location && location !== current.location) {
       startNew = true;
-      reason = 'the place changes to ' + location;
+      reason = "the place changes to " + location;
     } else if (time && current.timeOfDay && time !== current.timeOfDay && current.sentences.length >= 2) {
-      // A time word in the very first sentence sets the scene; it does not
-      // start a new one.
       startNew = true;
-      reason = 'the time changes to ' + time;
+      reason = "the time changes to " + time;
     } else if (transition && current.sentences.length >= 2) {
       startNew = true;
-      reason = 'the story moves on';
+      reason = "the story moves on";
     }
 
     if (startNew) {
-      current = newScene(index, reason);
+      current = newScene(reason);
       if (location) {
         current.location = location;
-        current.confidence.location = 'explicit';
+        current.confidence.location = "explicit";
       } else if (previousLocation) {
         current.location = previousLocation;
-        current.confidence.location = 'carried over from the scene before';
-        current.notes.push('The place was not said again, so it stays ' + previousLocation + '.');
+        current.confidence.location = "carried over from the scene before";
+        current.notes.push("The place was not said again, so it stays " + previousLocation + ".");
       } else {
-        current.location = 'village';
-        current.confidence.location = 'default';
-        current.notes.push('No place was named, so a village is used.');
+        current.location = "village";
+        current.confidence.location = "default";
+        current.notes.push("No place was named, so a village is used.");
       }
       if (time) {
         current.timeOfDay = time;
-        current.confidence.timeOfDay = 'explicit';
+        current.confidence.timeOfDay = "explicit";
       } else {
-        current.timeOfDay = 'day';
-        current.confidence.timeOfDay = 'default';
+        current.timeOfDay = "day";
+        current.confidence.timeOfDay = "default";
       }
     }
 
-    current.endSentence = index;
+    previousLocation = current.location;
     current.sentences.push(sentence);
     if (location) current.location = location;
     if (time) current.timeOfDay = time;
     if (weather) current.weather = weather;
 
-    // Characters.
-    const name = nameFrom(sentence, index);
+    const name = nameFrom(sentence, scenes.length);
     if (name) {
-      const key = name.toLowerCase().replace(/\s+/g, '');
+      let key = name.toLowerCase().replace(/\s+/g, "");
+      for (const [existingKey, existing] of cast.entries()) {
+        const existingFlat = existing.name.toLowerCase().replace(/\s+/g, "");
+        if (existingFlat === key || existingFlat.startsWith(key) || key.startsWith(existingFlat)) {
+          key = existingKey;
+          break;
+        }
+      }
       let character = cast.get(key);
       if (!character) {
         character = {
-          id: 'c' + (cast.size + 1),
+          id: "c" + (cast.size + 1),
           name,
-          description: '',
+          description: "",
           firstScene: current.number,
           appearances: [],
         };
@@ -341,76 +415,113 @@ export function parseStory(text, options = {}) {
       if (!current.characters.includes(character.id)) current.characters.push(character.id);
     }
 
-    // Actions and emotions.
     const action = findIn(sentence, ACTIONS);
     if (action && !current.actions.includes(action)) current.actions.push(action);
     const emotion = findIn(sentence, EMOTIONS);
-    if (emotion) {
-      current.expressions.push({ character: current.characters[0] || null, emotion });
-    }
+    if (emotion) current.expressions.push({ character: current.characters[0] || null, emotion });
 
-    // Dialogue.
     const quote = quoteOf(sentence);
     if (quote) {
       const speaker = current.characters[current.characters.length - 1] || current.characters[0] || null;
       current.dialogue.push({ character: speaker, text: quote });
     }
 
-    // Camera.
     const camera = cameraFor(sentence, current.sentences.length === 1);
     if (camera) current.camera = camera;
 
-    // Sound.
-    if (weather === 'rain') current.sound.push('rain');
-    if (weather === 'wind') current.sound.push('wind');
-    if (action === 'walking' || action === 'running') current.sound.push('footsteps');
-  });
+    if (weather === "rain") current.sound.push("rain");
+    if (weather === "wind") current.sound.push("wind");
+    if (action === "walking" || action === "running") current.sound.push("footsteps");
+  }
 
-  // Finish each scene: background words, lighting, duration, confidence.
+  // Dialogue written as "Veeru: ..." is attached to a scene where that person
+  // is present, in the order it was written.
+  const nameToId = new Map();
+  for (const character of cast.values()) nameToId.set(character.name.toLowerCase(), character.id);
+
+  for (const line of dialogueLines) {
+    let key = line.speaker.toLowerCase().replace(/\s+/g, "");
+    for (const [existingKey, existing] of cast.entries()) {
+      const existingFlat = existing.name.toLowerCase().replace(/\s+/g, "");
+      if (existingFlat === key || existingFlat.startsWith(key) || key.startsWith(existingFlat)) { key = existingKey; break; }
+    }
+    let character = cast.get(key);
+    if (!character) {
+      // The speaker was only ever named in the dialogue block: make them real.
+      character = { id: "c" + (cast.size + 1), name: line.speaker, description: "", firstScene: 1, appearances: [] };
+      cast.set(key, character);
+      nameToId.set(character.name.toLowerCase(), character.id);
+    }
+    const scene = scenes.find((entry) => entry.characters.includes(character.id)) || scenes[scenes.length - 1];
+    if (!scene) continue;
+    if (!scene.characters.includes(character.id)) scene.characters.push(character.id);
+    if (!character.appearances.includes(scene.number)) character.appearances.push(scene.number);
+    scene.dialogue.push({ character: character.id, text: line.text });
+  }
+
+  // A line that was only a heading ("Dialogue:") leaves an empty scene behind.
+  for (let index = scenes.length - 1; index >= 0; index--) {
+    const scene = scenes[index];
+    const body = scene.sentences.join(' ').replace(/[\s:]+$/g, '');
+    if (!scene.characters.length && !scene.dialogue.length && body.length < 24) scenes.splice(index, 1);
+  }
+  scenes.forEach((scene, index) => { scene.number = index + 1; scene.id = 's' + (index + 1); });
+
+  // Finish each scene.
   for (const scene of scenes) {
-    const body = scene.sentences.join(' ');
-    scene.background = [scene.location, scene.timeOfDay, scene.weather].filter(Boolean).join(' · ');
-    scene.lighting = scene.timeOfDay === 'night' ? 'night'
-      : scene.timeOfDay === 'evening' || scene.timeOfDay === 'sunset' ? 'golden'
-        : scene.timeOfDay === 'morning' || scene.timeOfDay === 'sunrise' ? 'soft'
-          : 'day';
-    if (scene.weather === 'rain' || scene.weather === 'storm') scene.lighting = 'overcast';
+    scene.background = [scene.location, scene.timeOfDay, scene.weather].filter(Boolean).join(" · ");
+    scene.lighting = scene.timeOfDay === "night" ? "night"
+      : scene.timeOfDay === "evening" || scene.timeOfDay === "sunset" ? "golden"
+        : scene.timeOfDay === "morning" || scene.timeOfDay === "sunrise" ? "soft"
+          : "day";
+    if (scene.weather === "rain" || scene.weather === "storm") scene.lighting = "overcast";
 
     const spoken = scene.dialogue.reduce((total, line) => total + wordsIn(line.text), 0);
     const beats = scene.actions.length + scene.sentences.length;
-    scene.duration = Math.max(2, Math.min(12, Math.round(1.5 + spoken / 2.5 + beats * 0.5)));
+    scene.duration = Math.max(2, Math.min(20, Math.round(1.5 + spoken / 2.5 + beats * 0.5)));
 
-    if (!scene.characters.length) {
-      scene.notes.push('No character was named in this scene.');
-    }
-    if (scene.confidence.location === 'default') scene.notes.push('The place is a guess.');
-    scene.sentencesText = scene.sentences.join(' ');
+    if (!scene.characters.length) scene.notes.push("No character was named in this scene.");
+    if (scene.confidence.location === "default") scene.notes.push("The place is a guess.");
+    scene.sentencesText = scene.sentences.join(" ");
+  }
+
+  // If the story asked for a length, spread it over the scenes.
+  let total = scenes.reduce((sum, scene) => sum + scene.duration, 0);
+  if (requestedDuration && scenes.length) {
+    const weights = scenes.map((scene) => Math.max(1, scene.duration));
+    const weightSum = weights.reduce((sum, value) => sum + value, 0);
+    let given = 0;
+    scenes.forEach((scene, index) => {
+      const share = index === scenes.length - 1
+        ? Math.max(2, requestedDuration - given)
+        : Math.max(2, Math.round((requestedDuration * weights[index]) / weightSum));
+      scene.duration = Math.min(40, share);
+      given += scene.duration;
+    });
+    total = scenes.reduce((sum, scene) => sum + scene.duration, 0);
+    notes.push("The story asked for " + requestedDuration + " s, so the scenes were timed to about " + total + " s.");
   }
 
   const screenplay = {
     version: SCREENPLAY_VERSION,
     language,
-    original,
-    title: original.split(/[.!?।]/)[0].slice(0, 60),
+    original: raw,
+    title: normalise(raw).split(/[.!?।]/)[0].slice(0, 60),
+    requestedDuration: requestedDuration || null,
     characters: [...cast.values()],
     scenes,
     stats: {
       sentences: sentences.length,
       scenes: scenes.length,
       characters: cast.size,
-      dialogueLines: scenes.reduce((total, scene) => total + scene.dialogue.length, 0),
-      seconds: scenes.reduce((total, scene) => total + scene.duration, 0),
+      dialogueLines: scenes.reduce((sum, scene) => sum + scene.dialogue.length, 0),
+      seconds: total,
     },
     notes,
   };
 
   const check = validateScreenplay(screenplay);
-  return {
-    ok: check.ok,
-    errors: check.errors,
-    warnings: check.warnings,
-    screenplay,
-  };
+  return { ok: check.ok, errors: check.errors, warnings: check.warnings, screenplay };
 }
 
 // --- validation ---------------------------------------------------------
