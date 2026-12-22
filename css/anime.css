@@ -420,3 +420,23 @@ footer {
 }
 
 .scene-editor[hidden] { display: none; }
+
+.simple-panel { gap: 12px; }
+
+#simpleBar {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--accent);
+}
+
+#simpleBar[hidden] { display: none; }
+
+#advancedBtn { width: 100%; }
+
+#advancedPanels {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#advancedPanels[hidden] { display: none; }

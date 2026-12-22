@@ -75,7 +75,24 @@ const SPEECH_VERBS = ['bola', 'boli', 'kehta', 'kehti', 'kaha', 'kahi', 'said', 
 
 const NOT_NAMES = new Set(['you', 'i', 'he', 'she', 'they', 'we', 'it', 'the', 'a', 'an', 'but', 'and',
   'so', 'then', 'when', 'what', 'why', 'how', 'this', 'that', 'his', 'her', 'their', 'our', 'my',
-  'there', 'here', 'one', 'two', 'both', 'later', 'suddenly', 'inside', 'outside']);
+  'there', 'here', 'one', 'two', 'both', 'later', 'suddenly', 'inside', 'outside',
+  // Hindi and Hinglish pronouns and filler words.
+  'tum', 'aap', 'woh', 'wo', 'yeh', 'ye', 'main', 'hum', 'uska', 'uski', 'usse', 'apne',
+  'doosra', 'pehla', 'bahut', 'kuch', 'sab', 'log', 'aadmi', 'aurat', 'ladka', 'ladki',
+  'dost', 'bhai', 'behen', 'maa', 'papa', 'abhi', 'phir', 'achanak', 'dono', 'baad']);
+
+// True when a word is one of the words this parser already understands, so it
+// can never be a character's name.
+function isKnownWord(word) {
+  const lower = String(word || '').toLowerCase();
+  if (NOT_NAMES.has(lower)) return true;
+  for (const table of [TIMES, WEATHER, LOCATIONS, EMOTIONS, ACTIONS, TRANSITIONS]) {
+    for (const [words] of table) {
+      if (words.some((entry) => entry.toLowerCase() === lower)) return true;
+    }
+  }
+  return false;
+}
 
 const ROLE_WORDS = {
   aadmi: 'man', आदमी: 'man', aadmi2: 'man', ladka: 'boy', लड़का: 'boy', ladki: 'girl', लड़की: 'girl',
@@ -157,14 +174,15 @@ export function detectLanguage(text) {
 function nameFrom(sentence, index) {
   // A capitalised word that is not the first word of the sentence is a name.
   const words = sentence.split(/\s+/);
-  for (let position = 1; position < words.length; position++) {
+  // From the first word, so "Ravi sits with Sunita" names Ravi.
+  for (let position = 0; position < words.length; position++) {
     const word = words[position].replace(/[^A-Za-z\u0900-\u097F]/g, '');
-    if (/^[A-Z][a-z]{2,}$/.test(word) && !ROLE_WORDS[word.toLowerCase()] && !NOT_NAMES.has(word.toLowerCase())) return word;
+    if (/^[A-Z][a-z]{2,}$/.test(word) && !ROLE_WORDS[word.toLowerCase()] && !isKnownWord(word)) return word;
   }
   // "Ravi said" at the very start.
   const first = (words[0] || '').replace(/[^A-Za-z\u0900-\u097F]/g, '');
   // A sentence often starts with the person: "Ravi stands in the village."
-  if (/^[A-Z][a-z]{2,}$/.test(first) && !NOT_NAMES.has(first.toLowerCase())) {
+  if (/^[A-Z][a-z]{2,}$/.test(first) && !isKnownWord(first)) {
     return first;
   }
   // Hindi and Hinglish: a role word is the character.

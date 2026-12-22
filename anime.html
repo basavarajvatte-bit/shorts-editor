@@ -16,11 +16,29 @@
   </header>
 
   <main>
+    <section class="panel simple-panel">
+      <label class="field">
+        <span class="field-label">Describe your anime story, or paste anime code</span>
+        <textarea id="simpleStory" class="story-box" rows="5"
+          placeholder="Describe your anime story...&#10;&#10;Ek gaon ki sadak hai. Shaam ka waqt hai..."></textarea>
+      </label>
+      <div class="row">
+        <button id="pasteCodeBtn" class="btn small" type="button">Paste Anime Code</button>
+        <button id="createAnimeBtn" class="btn primary" type="button">Create Anime</button>
+      </div>
+      <p class="note" id="simpleStatus">Write a story in Hindi, Hinglish or English, then tap Create Anime.</p>
+      <progress id="simpleBar" max="100" value="0" hidden></progress>
+    </section>
+
     <div class="stage-wrap">
       <div class="stage">
         <canvas id="stage" width="360" height="640" aria-label="Anime character preview"></canvas>
       </div>
     </div>
+
+    <button id="advancedBtn" class="btn small" type="button" aria-expanded="false"
+            aria-controls="advancedPanels">Advanced settings</button>
+    <div id="advancedPanels" hidden>
 
     <section class="panel story-panel">
       <h2>Story</h2>
@@ -189,6 +207,8 @@
       <p class="note" id="bgStatus">Pick a background and a shot.</p>
       <p class="note" id="bgLimits"></p>
     </section>
+
+    </div>
 
     <section class="panel">
       <div class="row">

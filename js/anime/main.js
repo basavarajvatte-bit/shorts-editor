@@ -24,6 +24,8 @@ import {
   sceneAt, totalDuration, fadeAt, validateStoryboard, storyboardLimitations,
 } from './storyboard-system.js';
 import { openProjectDb, createProjectStore, debounce } from './project-store.js';
+import { direct, describeDirection } from './director.js';
+import { parseSpecText, specToScreenplay } from './anime-spec.js';
 import { planLayers, drawLayerGroup } from './depth-system.js';
 // scene.js already exports cameraAt for the A1 drift; this one is the A2.4 camera.
 import { SHOTS, getShot, cameraAt as cameraStateAt, keyForShot, cameraTransform, shotLimitations } from './camera-system.js';
@@ -1012,6 +1014,136 @@ function wireAnimation() {
   }
 }
 
+// --- the simple workflow -------------------------------------------------
+
+function simpleStep(text, percent) {
+  const status = document.getElementById('simpleStatus');
+  const bar = document.getElementById('simpleBar');
+  if (status) status.textContent = text;
+  if (bar) {
+    bar.hidden = false;
+    bar.value = String(percent);
+  }
+}
+
+// One button: story or pasted code in, finished storyboard out.
+async function createAnime() {
+  const box = document.getElementById('simpleStory');
+  const text = box ? box.value : '';
+  if (!String(text).trim()) {
+    simpleStep('Write a story or paste anime code first.', 0);
+    return null;
+  }
+
+  simpleStep('Reading your story...', 10);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  // Pasted anime code is JSON; a story is words.
+  let screenplaySource = null;
+  const looksLikeJson = /^\s*[\[{]/.test(text) || /```/.test(text);
+
+  if (looksLikeJson) {
+    const parsedSpec = parseSpecText(text);
+    if (!parsedSpec.ok) {
+      simpleStep(parsedSpec.errors.join(' '), 0);
+      return null;
+    }
+    simpleStep('Adding the characters from the code...', 25);
+    const added = [];
+    for (const character of parsedSpec.spec.characters) {
+      if (registry.has(character.id)) continue;
+      const result = registry.add(character);
+      if (result.ok) added.push(character.name);
+    }
+    if (added.length) {
+      renderCharacterList();
+      saveCharacters();
+    }
+    screenplaySource = specToScreenplay(parsedSpec.spec);
+    bridged = screenplaySource;
+    decisions = {};
+    screenplay = screenplaySource;
+  } else {
+    simpleStep('Breaking the story into scenes...', 20);
+    const parsed = parseStory(text);
+    if (!parsed.ok) {
+      simpleStep(parsed.errors.join(' '), 0);
+      return null;
+    }
+    screenplay = parsed.screenplay;
+
+    // Characters the story names but nobody has designed yet get a design, so
+    // the user never has to build them by hand.
+    simpleStep('Creating the characters...', 35);
+    const created = [];
+    for (const character of parsed.screenplay.characters) {
+      if (registry.list().some((entry) => entry.name.toLowerCase() === character.name.toLowerCase())) continue;
+      const result = registry.add({ name: character.name });
+      if (result.ok) created.push({ screenplayId: character.id, registryId: result.character.id });
+    }
+    if (created.length) {
+      renderCharacterList();
+      saveCharacters();
+    }
+    decisions = {};
+    for (const pair of created) decisions[pair.screenplayId] = pair.registryId;
+
+    simpleStep('Matching people to designs...', 50);
+    const out = applyMappings(parsed.screenplay, registry, decisions);
+    bridged = out.ok ? out.screenplay : parsed.screenplay;
+    screenplay = bridged;
+  }
+
+  simpleStep('Directing the scenes...', 70);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const directed = direct(screenplay, registry, { mappings: decisions });
+  board = directed.storyboard;
+  boardScene = 0;
+
+  simpleStep('Building the storyboard...', 90);
+  afterBoardChange();
+  renderStoryboard();
+  renderSceneEditor();
+
+  const lines = describeDirection(board);
+  simpleStep('Done: ' + board.scenes.length + ' scene(s), '
+    + Math.round(totalDuration(board)) + ' s. ' + lines.slice(0, 2).join(' | ')
+    + (lines.length > 2 ? ' …' : '') + ' Tap Export video when you are ready.', 100);
+  setStatus('Anime ready. ' + (directed.warnings[0] || ''), directed.warnings.length ? 'bad' : 'ok');
+  saveProject();
+  previewAnimation();
+  return board;
+}
+
+function wireSimple() {
+  const createBtn = document.getElementById('createAnimeBtn');
+  if (createBtn) createBtn.addEventListener('click', () => { createAnime(); });
+
+  const pasteBtn = document.getElementById('pasteCodeBtn');
+  if (pasteBtn) {
+    pasteBtn.addEventListener('click', async () => {
+      const box = document.getElementById('simpleStory');
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text && box) box.value = text;
+        simpleStep('Anime code pasted. Tap Create Anime.', 0);
+      } catch (err) {
+        simpleStep('Your browser did not let the page read the clipboard. Long-press the box and paste.', 0);
+      }
+    });
+  }
+
+  const advancedBtn = document.getElementById('advancedBtn');
+  if (advancedBtn) {
+    advancedBtn.addEventListener('click', () => {
+      const panels = document.getElementById('advancedPanels');
+      const open = panels && panels.hidden;
+      if (panels) panels.hidden = !open;
+      advancedBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+}
+
 // --- the storyboard ------------------------------------------------------
 
 let board = null;
@@ -1671,6 +1803,12 @@ window.__anime = {
   matchPlan() { return screenplay ? planMappings(screenplay, registry) : null; },
   get animScenes() { return animScenes; },
   get board() { return board; },
+  createAnime(text) {
+    const box = document.getElementById('simpleStory');
+    if (box && text !== undefined) box.value = text;
+    return createAnime();
+  },
+  parseSpec(text) { return parseSpecText(text); },
   makeStoryboard() { return makeStoryboard(); },
   addScene() {
     if (!board) return null;
@@ -1805,6 +1943,7 @@ wireStory();
 wireCharacters();
 wireAnimation();
 wireBackground();
+wireSimple();
 loadCharacters();
 renderCharacterList();
 renderAnimControls();
