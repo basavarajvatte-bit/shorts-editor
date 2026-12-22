@@ -173,26 +173,10 @@ export function direct(screenplay, registry, options = {}) {
     }
     if (!cast.length) warnings.push('Scene ' + (index + 1) + ' has nobody in it.');
 
-    // Two keyframes give the scene a little movement: the pose, then the
-    // expression settling a moment later. Limited animation, not a puppet.
-    const keyframes = [
-      { t: 0, characterId: cast[0] || '', expression, pose, transition: 0.4 },
-    ];
-    if (cast[0] && duration > 3) {
-      keyframes.push({ t: Math.round(duration * 0.6 * 10) / 10, characterId: cast[0], expression, pose, transition: 0.5 });
-    }
-
-    // The camera starts on the shot; a long scene pushes in slowly.
-    const cameraKeys = [
-      { t: 0, x: 0.5, y: 0.45, zoom: getShot(shot).zoom, mode: 'static', shot, target: cast[0] || null, transition: 0.5 },
-    ];
-    if (duration > 5) {
-      cameraKeys.push({
-        t: Math.round(duration * 0.8 * 10) / 10,
-        x: 0.5, y: 0.45, zoom: Math.min(3, getShot(shot).zoom * 1.12),
-        mode: 'zoomIn', shot, target: cast[0] || null, transition: 1.2,
-      });
-    }
+    // The keyframes and camera keys are built from the scene's beats, below,
+    // once the dialogue has been timed.
+    const keyframes = [];
+    const cameraKeys = [];
 
     // A line's speaker may still be the screenplay's own id; map it to the
     // design if the bridge gave us a mapping, otherwise the first person in
@@ -207,6 +191,63 @@ export function direct(screenplay, registry, options = {}) {
       return { ...line, character: cast[0] || null };
     });
     const dialogue = timeDialogue(spoken, duration);
+
+    // The beats are the timeline: an opening beat, one per line, a close-up on
+    // the last line and a closing beat. Every beat becomes a character key and
+    // a camera key, so a scene with several lines is never one frozen pose.
+    const beats = beatsFor({
+      characters: cast,
+      duration,
+      dialogue,
+      expressions: scene.expressions || [],
+      sentencesText: scene.sentencesText || '',
+      actions: scene.actions || [],
+    });
+
+    const seenKeys = new Set();
+    for (const beat of beats) {
+      const time = Math.max(0, Math.min(duration, Number(beat.t) || 0));
+      for (const id of cast) {
+        const stamp = id + ':' + time;
+        if (seenKeys.has(stamp)) continue;
+        seenKeys.add(stamp);
+        keyframes.push({
+          t: time,
+          characterId: id,
+          expression: beat.characterId === id ? beat.expression : expression,
+          pose: beat.characterId === id ? beat.pose : pose,
+          transition: 0.4,
+        });
+      }
+    }
+    if (!keyframes.length) {
+      keyframes.push({ t: 0, characterId: cast[0] || '', expression, pose, transition: 0.4 });
+    }
+
+    const seenCamera = new Set();
+    for (const beat of beats) {
+      const time = Math.max(0, Math.min(duration, Number(beat.t) || 0));
+      if (seenCamera.has(time)) continue;
+      seenCamera.add(time);
+      cameraKeys.push({
+        t: time,
+        x: 0.5,
+        y: 0.45,
+        zoom: getShot(beat.camera || shot).zoom,
+        mode: 'static',
+        shot: beat.camera || shot,
+        target: beat.characterId || cast[0] || null,
+        transition: 0.6,
+      });
+    }
+    // A scene with nobody in it keeps a single camera key, as it always had.
+    if (!cast.length) cameraKeys.length = 0;
+    if (!cameraKeys.length) {
+      cameraKeys.push({
+        t: 0, x: 0.5, y: 0.45, zoom: getShot(shot).zoom, mode: 'static',
+        shot, target: cast[0] || null, transition: 0.5,
+      });
+    }
 
     directed.push(blankScene({
       number: index + 1,
