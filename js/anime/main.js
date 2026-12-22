@@ -27,6 +27,7 @@ import { openProjectDb, createProjectStore, debounce } from './project-store.js'
 import { direct, describeDirection } from './director.js';
 import { parseSpecText, specToScreenplay } from './anime-spec.js';
 import { GABBAR, DRAWN_PARTS, NOT_DRAWN_PARTS, LOOK_VERSION } from './character-look.js';
+import { STAGES, createProgress, createSubmitGuard, checkStoryInput } from './ui-state.js';
 import { planLayers, drawLayerGroup } from './depth-system.js';
 // scene.js already exports cameraAt for the A1 drift; this one is the A2.4 camera.
 import { SHOTS, getShot, cameraAt as cameraStateAt, keyForShot, cameraTransform, shotLimitations } from './camera-system.js';
@@ -1054,6 +1055,24 @@ function wireAnimation() {
 
 // --- the simple workflow -------------------------------------------------
 
+const progress = createProgress();
+const submitGuard = createSubmitGuard();
+
+function showStages() {
+  const list = document.getElementById('stageList');
+  if (!list) return;
+  const state = progress.state;
+  list.hidden = false;
+  list.replaceChildren();
+  for (const stage of STAGES) {
+    const item = document.createElement('li');
+    item.textContent = stage.label;
+    if (state.done.includes(stage.id)) item.className = 'done';
+    else if (state.current === stage.id) item.className = 'now';
+    list.append(item);
+  }
+}
+
 function simpleStep(text, percent) {
   const status = document.getElementById('simpleStatus');
   const bar = document.getElementById('simpleBar');
@@ -1066,14 +1085,28 @@ function simpleStep(text, percent) {
 
 // One button: story or pasted code in, finished storyboard out.
 async function createAnime() {
+  if (!submitGuard.take()) return null;
+  try {
+    return await runCreateAnime();
+  } finally {
+    submitGuard.release();
+  }
+}
+
+async function runCreateAnime() {
   const box = document.getElementById('simpleStory');
   const text = box ? box.value : '';
-  if (!String(text).trim()) {
-    simpleStep('Write a story or paste anime code first.', 0);
+  const check = checkStoryInput(text);
+  if (!check.ok) {
+    simpleStep(check.message, 0);
+    setStatus(check.message, 'bad');
     return null;
   }
+  progress.start();
+  showStages();
 
-  simpleStep('Reading your story...', 10);
+  simpleStep('Understanding story...', 8);
+  progress.next(); showStages();
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   // Pasted anime code is JSON; a story is words.
@@ -1086,7 +1119,8 @@ async function createAnime() {
       simpleStep(parsedSpec.errors.join(' '), 0);
       return null;
     }
-    simpleStep('Adding the characters from the code...', 25);
+    simpleStep('Identifying characters...', 22);
+    progress.next(); showStages();
     const added = [];
     for (const character of parsedSpec.spec.characters) {
       if (registry.has(character.id)) continue;
@@ -1102,9 +1136,11 @@ async function createAnime() {
     decisions = {};
     screenplay = screenplaySource;
   } else {
-    simpleStep('Breaking the story into scenes...', 20);
+    simpleStep('Understanding story...', 12);
     const parsed = parseStory(text);
     if (!parsed.ok) {
+      progress.fail(parsed.errors.join(' '));
+      showStages();
       simpleStep(parsed.errors.join(' '), 0);
       return null;
     }
@@ -1112,7 +1148,8 @@ async function createAnime() {
 
     // Characters the story names but nobody has designed yet get a design, so
     // the user never has to build them by hand.
-    simpleStep('Creating the characters...', 35);
+    simpleStep('Identifying characters...', 28);
+    progress.next(); showStages();
     const created = [];
     for (const character of parsed.screenplay.characters) {
       if (registry.list().some((entry) => entry.name.toLowerCase() === character.name.toLowerCase())) continue;
@@ -1126,19 +1163,24 @@ async function createAnime() {
     decisions = {};
     for (const pair of created) decisions[pair.screenplayId] = pair.registryId;
 
-    simpleStep('Matching people to designs...', 50);
+    simpleStep('Preparing scene...', 42);
+    progress.next(); showStages();
     const out = applyMappings(parsed.screenplay, registry, decisions);
     bridged = out.ok ? out.screenplay : parsed.screenplay;
     screenplay = bridged;
   }
 
-  simpleStep('Directing the scenes...', 70);
+  simpleStep('Creating character actions...', 58);
+  progress.next(); showStages();
+  simpleStep('Directing camera...', 68);
+  progress.next(); showStages();
   await new Promise((resolve) => setTimeout(resolve, 0));
   const directed = direct(screenplay, registry, { mappings: decisions });
   board = directed.storyboard;
   boardScene = 0;
 
-  simpleStep('Building the storyboard...', 90);
+  simpleStep('Building animation...', 84);
+  progress.next(); showStages();
   afterBoardChange();
   renderStoryboard();
   renderSceneEditor();
@@ -1147,6 +1189,9 @@ async function createAnime() {
   const names = registry.list().map((character) => character.name);
   const dialogues = board.scenes.reduce((total, scene) => total + scene.dialogue.length, 0);
   const backgrounds = [...new Set(board.scenes.map((scene) => getPreset(scene.backgroundId).name))];
+  progress.next();
+  progress.finish();
+  showStages();
   simpleStep('Done: ' + names.length + ' character(s): ' + (names.join(', ') || 'none')
     + ' · ' + board.scenes.length + ' scenes · about ' + Math.round(totalDuration(board)) + ' s'
     + ' · ' + dialogues + ' dialogue line(s) · ' + backgrounds.join(', ')
@@ -1161,6 +1206,31 @@ async function createAnime() {
 function wireSimple() {
   const createBtn = document.getElementById('createAnimeBtn');
   if (createBtn) createBtn.addEventListener('click', () => { createAnime(); });
+
+  const playBtn = document.getElementById('simplePlay');
+  if (playBtn) playBtn.addEventListener('click', () => setPlaying(!state.playing));
+
+  const restartBtn = document.getElementById('simpleRestart');
+  if (restartBtn) restartBtn.addEventListener('click', () => {
+    setPlaying(false);
+    state.time = clock.stop();
+    draw();
+  });
+
+  const exportBtn = document.getElementById('simpleExport');
+  if (exportBtn) exportBtn.addEventListener('click', () => { startExport(); });
+
+  const libraryBtn = document.getElementById('libraryBtn');
+  const settingsBtn = document.getElementById('settingsBtn');
+  const openAdvanced = () => {
+    const panels = document.getElementById('advancedPanels');
+    if (panels) panels.hidden = false;
+    const toggle = document.getElementById('advancedBtn');
+    if (toggle) toggle.setAttribute('aria-expanded', 'true');
+    if (panels) panels.scrollIntoView({ block: 'start' });
+  };
+  if (libraryBtn) libraryBtn.addEventListener('click', openAdvanced);
+  if (settingsBtn) settingsBtn.addEventListener('click', openAdvanced);
 
   const pasteBtn = document.getElementById('pasteCodeBtn');
   if (pasteBtn) {
@@ -1906,6 +1976,8 @@ window.__anime = {
   },
   saveProject() { return saveProject(); },
   get saveState() { return saveState; },
+  get progress() { return progress.state; },
+  get generating() { return submitGuard.running; },
   selectScene(index) {
     selectedScene = Number(index) || 0;
     renderAnimControls();

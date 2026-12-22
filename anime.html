@@ -12,33 +12,36 @@
   <header class="topbar">
     <a class="back-link" href="./index.html" aria-label="Back to the video editor">&larr;</a>
     <h1>Anime Studio</h1>
-    <span class="badge">A1</span>
+    <button id="libraryBtn" class="btn small header-btn" type="button">Characters</button>
+    <button id="settingsBtn" class="btn small header-btn" type="button">Settings</button>
   </header>
 
   <main>
     <section class="panel simple-panel">
-      <label class="field">
-        <span class="field-label">Describe your anime story, or paste anime code</span>
-        <textarea id="simpleStory" class="story-box" rows="5"
-          placeholder="Describe your anime story...&#10;&#10;Ek gaon ki sadak hai. Shaam ka waqt hai..."></textarea>
-      </label>
-      <div class="row">
-        <button id="pasteCodeBtn" class="btn small" type="button">Paste Anime Code</button>
-        <button id="createAnimeBtn" class="btn primary" type="button">Create Anime</button>
-      </div>
-      <p class="note" id="simpleStatus">Write a story in Hindi, Hinglish or English, then tap Create Anime.</p>
+      <textarea id="simpleStory" class="story-box story-big" rows="6"
+        placeholder="Describe your anime scene... characters, actions, dialogue and atmosphere."></textarea>
+      <button id="createAnimeBtn" class="btn primary btn-create" type="button">Create Anime</button>
+      <p class="note" id="simpleStatus">Write a scene in Hindi, Hinglish or English.</p>
       <progress id="simpleBar" max="100" value="0" hidden></progress>
+      <ol class="stage-list" id="stageList" hidden></ol>
     </section>
 
     <div class="stage-wrap">
       <div class="stage">
-        <canvas id="stage" width="360" height="640" aria-label="Anime character preview"></canvas>
+        <canvas id="stage" width="360" height="640" aria-label="Anime preview"></canvas>
+      </div>
+      <div class="row preview-controls">
+        <button id="simplePlay" class="btn primary" type="button">Play</button>
+        <button id="simpleRestart" class="btn small" type="button">Restart</button>
+        <button id="simpleExport" class="btn small" type="button">Export video</button>
       </div>
     </div>
 
-    <button id="advancedBtn" class="btn small" type="button" aria-expanded="false"
-            aria-controls="advancedPanels">Advanced settings</button>
     <div id="advancedPanels" hidden>
+      <div class="row">
+        <button id="advancedBtn" class="btn small" type="button" aria-expanded="false"
+                aria-controls="advancedPanels">Hide settings</button>
+      </div>
 
     <section class="panel story-panel">
       <h2>Story</h2>
