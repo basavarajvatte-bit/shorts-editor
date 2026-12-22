@@ -637,21 +637,12 @@ let characterDb = null;
 
 // A tiny IndexedDB store, so characters survive a refresh. If it is blocked,
 // the page still works for this visit.
-function openDb() {
-  return new Promise((resolve) => {
-    try {
-      const request = indexedDB.open('anime-studio', 1);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains('characters')) db.createObjectStore('characters');
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
-      request.onblocked = () => resolve(null);
-    } catch (err) {
-      resolve(null);
-    }
-  });
+// The page opens the database once, through the project store, so the
+// character store and the project store can never block each other.
+async function openDb() {
+  const db = await openProjectDb(window.indexedDB);
+  projectStore = createProjectStore(db);
+  return db;
 }
 
 async function saveCharacters() {
@@ -1235,8 +1226,10 @@ async function saveProject() {
 }
 
 async function loadLastProject() {
-  const db = await openProjectDb(window.indexedDB);
-  projectStore = createProjectStore(db);
+  if (!projectStore) {
+    const db = await openDb();
+    projectStore = createProjectStore(db);
+  }
   if (!projectStore.available) {
     saveState = 'saving not available';
     return;
