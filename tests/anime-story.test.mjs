@@ -239,4 +239,55 @@ test('an unknown provider is refused', () => {
   assert.throws(() => createStoryProvider({ kind: 'magic' }), /Unknown provider/);
 });
 
+
+// --- Devanagari names (A2.7.7) -----------------------------------------
+
+test('a single Devanagari name is detected', () => {
+  const out = parseStory('गब्बर पहाड़ पर खड़ा है।');
+  assert.deepEqual(out.screenplay.characters.map((c) => c.name), ['गब्बर']);
+});
+
+test('three Devanagari names in one sentence are all detected', () => {
+  const out = parseStory('गब्बर पहाड़ पर खड़ा है और जय तथा वीरू उसकी तरफ आते हैं।');
+  assert.deepEqual(out.screenplay.characters.map((c) => c.name), ['गब्बर', 'जय', 'वीरू']);
+});
+
+test('a Devanagari first and last name stay together', () => {
+  const out = parseStory('गब्बर सिंह पहाड़ पर खड़ा है।');
+  assert.deepEqual(out.screenplay.characters.map((c) => c.name), ['गब्बर सिंह']);
+});
+
+test('Devanagari dialogue keeps its speaker and its exact text', () => {
+  const out = parseStory('गब्बर पहाड़ पर खड़ा है।\n\nगब्बर: कितने आदमी थे?\nजय: हम दो हैं।');
+  const lines = out.screenplay.scenes.flatMap((scene) => scene.dialogue);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].text, 'कितने आदमी थे?');
+  assert.equal(lines[1].text, 'हम दो हैं।');
+});
+
+test('Devanagari stop words are never treated as people', () => {
+  const out = parseStory('वह गांव में रात को खड़ा है और बारिश होती है।');
+  for (const character of out.screenplay.characters) {
+    assert.ok(!['वह', 'गांव', 'रात', 'बारिश'].includes(character.name), character.name);
+  }
+});
+
+test('the same Devanagari name twice is one character', () => {
+  const out = parseStory('जय खड़ा है। जय बोलता है। जय चलता है।');
+  assert.deepEqual(out.screenplay.characters.map((c) => c.name), ['जय']);
+});
+
+test('mixed Hindi and English names both work', () => {
+  const out = parseStory('Ravi और जय पहाड़ पर खड़े हैं।');
+  const names = out.screenplay.characters.map((c) => c.name);
+  assert.ok(names.includes('Ravi'), names.join(','));
+  assert.ok(names.includes('जय'), names.join(','));
+});
+
+test('a Hinglish story still parses as before', () => {
+  const out = parseStory(HINGLISH);
+  assert.equal(out.screenplay.language, 'hinglish');
+  assert.ok(out.screenplay.scenes.length >= 1);
+});
+
 console.log('\n' + count + ' tests passed');

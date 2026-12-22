@@ -5,6 +5,7 @@ export const CHARACTER_FIELDS = [
   'id', 'name', 'age', 'gender', 'face', 'eyeShape', 'eyeColour', 'browShape',
   'hairStyle', 'hairColour', 'skinTone', 'bodyProportions', 'heightCategory',
   'clothing', 'footwear', 'accessories', 'defaultPose', 'personality', 'voice', 'reference', 'look',
+  'aliases',
 ];
 
 // What the prompt may say. Anything else is kept in extras, never thrown away.
@@ -53,6 +54,8 @@ function blank(id) {
     reference: '',
     // The drawing parts, when the character was designed rather than described.
     look: null,
+    // Other spellings of the same person, for example "गब्बर सिंह".
+    aliases: [],
     // Which fields were filled in by us rather than by the prompt.
     assumptions: [],
     extras: {},
@@ -90,6 +93,7 @@ export function createRegistry() {
       }
     }
     if (spec.look && typeof spec.look === 'object') character.look = { ...spec.look };
+    if (Array.isArray(spec.aliases)) character.aliases = spec.aliases.map(String);
     if (spec.extras && typeof spec.extras === 'object') character.extras = { ...spec.extras };
     if (Array.isArray(spec.assumptions)) character.assumptions = spec.assumptions.slice();
 
@@ -112,6 +116,7 @@ export function createRegistry() {
     for (const [key, value] of Object.entries(changes)) {
       if (key === 'id') continue;
       if (key === 'look' && value && typeof value === 'object') character.look = { ...value };
+      else if (key === 'aliases' && Array.isArray(value)) character.aliases = value.map(String);
       else if (key === 'extras' && value && typeof value === 'object') character.extras = { ...value };
       else if (key === 'assumptions') continue;
       else if (value !== undefined) character[key] = String(value);

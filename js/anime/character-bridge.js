@@ -36,6 +36,16 @@ function editDistance(a, b) {
 }
 
 // How sure we are that these two names are the same person.
+// An explicit alias list on a saved character is a reliable identity link.
+export function aliasMatch(screenplayName, character) {
+  const wanted = normaliseName(screenplayName);
+  const aliases = (character && Array.isArray(character.aliases)) ? character.aliases : [];
+  for (const alias of aliases) {
+    if (normaliseName(alias) === wanted) return true;
+  }
+  return false;
+}
+
 export function nameMatch(screenplayName, registryName) {
   const a = normaliseName(screenplayName);
   const b = normaliseName(registryName);
@@ -145,6 +155,12 @@ export function resolveCharacters(screenplay, registry) {
     let best = null;
     let bestScore = 0;
     for (const candidate of registered) {
+      // A saved alias is a sure match; a similar-sounding name is not.
+      if (aliasMatch(character.name, candidate)) {
+        bestScore = 1;
+        best = candidate;
+        break;
+      }
       const match = nameMatch(character.name, candidate.name);
       if (match.score > bestScore) {
         bestScore = match.score;

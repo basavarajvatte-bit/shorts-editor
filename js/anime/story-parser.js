@@ -86,10 +86,25 @@ const NOT_NAMES = new Set(['you', 'i', 'he', 'she', 'they', 'we', 'it', 'the', '
   'short', 'anime', 'camera', 'lighting', 'background', 'character', 'characters', 'expected',
   'result', 'note', 'duration', 'total', 'approx', 'approximately']);
 
+// Devanagari words that are never a person: pronouns, places, verbs, feelings.
+const DEVANAGARI_STOP = new Set(['है', 'हैं', 'था', 'थी', 'थे', 'और', 'तथा', 'वह', 'वो', 'यह', 'ये',
+  'मैं', 'हम', 'तुम', 'आप', 'उसकी', 'उसका', 'उसे', 'उनकी', 'उनका', 'उन्होंने', 'इसकी', 'इसका',
+  'पर', 'में', 'से', 'को', 'का', 'की', 'के', 'ने', 'भी', 'कुछ', 'सब', 'लोग', 'आदमी', 'औरत',
+  'लड़का', 'लड़की', 'दोस्त', 'भाई', 'बहन', 'माँ', 'पिता', 'गांव', 'गाँव', 'शहर', 'पहाड़', 'सड़क',
+  'घर', 'जंगल', 'नदी', 'खेत', 'रात', 'दिन', 'शाम', 'सुबह', 'दोपहर', 'बारिश', 'धूप', 'हवा',
+  'गुस्से', 'गुस्सा', 'खुशी', 'दुख', 'डर', 'टेंशन', 'कहता', 'कहती', 'बोला', 'बोली', 'खड़ा',
+  'खड़ी', 'आते', 'आती', 'बात', 'करता', 'करती', 'कितने', 'कितनी', 'क्या', 'क्यों', 'कहाँ',
+  'अपने', 'दोनों', 'फिर', 'अचानक', 'बाद', 'तरफ', 'साथ', 'जब', 'तब', 'एक', 'दो', 'तीन']);
+
+function isDevanagari(word) {
+  return /[\u0900-\u097F]/.test(String(word || ''));
+}
+
 // True when a word is one of the words this parser already understands, so it
 // can never be a character's name.
 function isKnownWord(word) {
   const lower = String(word || '').toLowerCase();
+  if (DEVANAGARI_STOP.has(String(word || '').replace(/[।,.!?]/g, ''))) return true;
   if (/^(japanese|indian|english|hindi|modern|traditional|rural|urban|cinematic|dramatic)$/.test(lower)) return true;
   if (NOT_NAMES.has(lower)) return true;
   for (const table of [TIMES, WEATHER, LOCATIONS, EMOTIONS, ACTIONS, TRANSITIONS]) {
@@ -188,14 +203,34 @@ export function namesFrom(sentence) {
   const words = String(sentence || '').split(/\s+/);
   for (let position = 1; position < words.length; position++) {
     if (/-/.test(words[position] || '')) continue;
-    const word = words[position].replace(/['’]s\b/i, '').replace(/[^A-Za-z\u0900-\u097F]/g, '');
-    if (!/^[A-Z][a-z]{2,}$/.test(word)) continue;
-    if (ROLE_WORDS[word.toLowerCase()] || isKnownWord(word)) continue;
-    if (found.some((name) => name.toLowerCase().startsWith(word.toLowerCase()))) continue;
+    const raw = words[position].replace(/['’]s\b/i, '').replace(/[^A-Za-z\u0900-\u097F]/g, '');
+    if (!raw) continue;
+
+    // Devanagari has no capital letters, so position and structure decide.
+    if (isDevanagari(raw)) {
+      if (raw.length < 2 || isKnownWord(raw) || ROLE_WORDS[raw]) continue;
+      const before = (words[position - 1] || '').replace(/[^A-Za-z\u0900-\u097F]/g, '');
+      const joined = /और|तथा|,|and|aur/i.test(words[position - 1] || '')
+        || found.some((name) => name === before);
+      if (!joined) continue;
+      // "गब्बर सिंह" is one person.
+      const lastIndex = found.length - 1;
+      if (lastIndex >= 0 && found[lastIndex] === before) {
+        found[lastIndex] = found[lastIndex] + ' ' + raw;
+        continue;
+      }
+      if (found.includes(raw)) continue;
+      found.push(raw);
+      continue;
+    }
+
+    if (!/^[A-Z][a-z]{2,}$/.test(raw)) continue;
+    if (ROLE_WORDS[raw.toLowerCase()] || isKnownWord(raw)) continue;
+    if (found.some((name) => name.toLowerCase().startsWith(raw.toLowerCase()))) continue;
     // A second name usually follows "and", a comma or a verb.
     const before = (words[position - 1] || '').toLowerCase();
     if (!/and|,|with|aur|और/.test(before)) continue;
-    found.push(word);
+    found.push(raw);
   }
   return found;
 }
@@ -232,6 +267,12 @@ function nameFrom(sentence, index) {
   if (/^[A-Z][a-z]{2,}$/.test(first) && !isKnownWord(first)) {
     return first;
   }
+
+  // Devanagari has no capital letters, so a sentence that opens with a
+  // non-stop word is taken to open with the person: "गब्बर पहाड़ पर खड़ा है।"
+  if (isDevanagari(first) && first.length >= 2 && !isKnownWord(first) && !ROLE_WORDS[first]) {
+    return first;
+  }
   // Hindi and Hinglish: a role word is the character.
   for (const [word, role] of Object.entries(ROLE_WORDS)) {
     if (new RegExp('(^|\\s)' + word + '($|\\s)', 'i').test(sentence)) {
@@ -263,13 +304,13 @@ export function extractDialogueLines(text) {
   const lines = String(text || '').split(/\n+/);
   const out = [];
   for (const line of lines) {
-    const match = line.match(/^\s*([A-Z][A-Za-z\u0900-\u097F]+(?:\s+[A-Z][A-Za-z\u0900-\u097F]+)?)\s*:\s*(.+)$/);
+    const match = line.match(/^\s*([A-Z][A-Za-z\u0900-\u097F]+(?:\s+[A-Z][A-Za-z\u0900-\u097F]+)?|[\u0900-\u097F]{2,}(?:\s+[\u0900-\u097F]{2,})?)\s*:\s*(.+)$/);
     if (!match) continue;
     const speaker = match[1].trim();
     const said = match[2].trim();
     if (!said || said.length < 2) continue;
     // "Dialogue:" on its own is a heading, not a line.
-    if (/^(dialogue|dialogues|lines|script)$/i.test(speaker)) continue;
+    if (/^(dialogue|dialogues|lines|script|संवाद)$/i.test(speaker)) continue;
     out.push({ speaker, text: said });
   }
   return out;

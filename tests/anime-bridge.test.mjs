@@ -288,4 +288,31 @@ test('a newly saved character resolves on the next run', () => {
   assert.ok(second.matches.c1.startsWith('CHAR_'));
 });
 
+
+test('a saved alias matches a Devanagari name', () => {
+  const registry = createRegistry();
+  registry.add({ id: 'CHAR_GABBAR', name: 'Gabbar Singh', aliases: ['गब्बर सिंह'] });
+  const screenplay = screenplayOf(['गब्बर सिंह', 'जय'], [['c1', 'c2']]);
+  const out = resolveCharacters(screenplay, registry);
+  assert.deepEqual(out.available.map((entry) => entry.name), ['गब्बर सिंह']);
+  assert.equal(out.matches.c1, 'CHAR_GABBAR');
+  assert.deepEqual(out.missing.map((entry) => entry.name), ['जय']);
+});
+
+test('a Devanagari name is not matched to a similar-sounding saved name without an alias', () => {
+  const registry = createRegistry();
+  registry.add({ id: 'CHAR_GABBAR', name: 'Gabbar Singh' });
+  const out = resolveCharacters(screenplayOf(['गब्बर सिंह'], [['c1']]), registry);
+  assert.equal(out.available.length, 0);
+  assert.deepEqual(out.missing.map((entry) => entry.name), ['गब्बर सिंह']);
+});
+
+test('a missing Devanagari character is never invented', () => {
+  const registry = createRegistry();
+  registry.add({ id: 'CHAR_GABBAR', name: 'Gabbar Singh', aliases: ['गब्बर'] });
+  const before = registry.size;
+  resolveCharacters(screenplayOf(['गब्बर', 'वीरू'], [['c1', 'c2']]), registry);
+  assert.equal(registry.size, before);
+});
+
 console.log('\n' + count + ' tests passed');
