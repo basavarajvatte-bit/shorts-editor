@@ -91,6 +91,56 @@
       <p class="note" id="animLimits"></p>
     </section>
 
+    <section class="panel background-panel">
+      <h2>Background &amp; Camera</h2>
+      <label class="field">
+        <span class="field-label">Scene</span>
+        <select id="bgScene" aria-label="Scene"></select>
+      </label>
+      <label class="field">
+        <span class="field-label">Background</span>
+        <select id="bgPreset" aria-label="Background preset"></select>
+      </label>
+      <div class="row">
+        <label class="field grow">
+          <span class="field-label">Time of day</span>
+          <select id="bgTime" aria-label="Time of day">
+            <option value="day">Day</option>
+            <option value="sunset">Sunset</option>
+            <option value="night">Night</option>
+          </select>
+        </label>
+        <label class="field grow">
+          <span class="field-label">Weather</span>
+          <select id="bgWeather" aria-label="Weather">
+            <option value="clear">Clear</option>
+            <option value="rain">Rain</option>
+            <option value="snow">Snow</option>
+            <option value="fog">Fog</option>
+          </select>
+        </label>
+      </div>
+      <label class="field">
+        <span class="field-label">Camera shot</span>
+        <select id="bgShot" aria-label="Camera shot"></select>
+      </label>
+      <div class="row">
+        <button id="addCamKeyBtn" class="btn small" type="button">Add camera key</button>
+        <button id="removeCamKeyBtn" class="btn small" type="button">Remove</button>
+        <button id="resetCamBtn" class="btn small" type="button">Reset camera</button>
+      </div>
+      <label class="field">
+        <span class="field-label">Describe a background (optional)</span>
+        <input type="text" id="bgDescribe" class="story-box" style="min-height:44px"
+               placeholder="Japanese village street at sunset">
+      </label>
+      <div class="row">
+        <button id="bgDescribeBtn" class="btn small" type="button">Read description</button>
+      </div>
+      <p class="note" id="bgStatus">Pick a background and a shot.</p>
+      <p class="note" id="bgLimits"></p>
+    </section>
+
     <section class="panel">
       <div class="row">
         <button id="playBtn" class="btn primary" type="button">Play</button>

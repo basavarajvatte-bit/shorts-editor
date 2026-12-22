@@ -17,6 +17,10 @@ import { paramsFromCharacter, drawDesign, designLimitations } from './character-
 import { planMappings, applyMappings, validateSceneReferences, serialiseMappings } from './character-bridge.js';
 import { POSES, poseIds, getPose, poseLimitations } from './pose-system.js';
 import { stateAt, drawStateAt, addKeyframe, removeKeyframe, sortKeys, sceneLimitations } from './animation-engine.js';
+import { PRESETS, getPreset, presetIds, presetFor, resolveBackground, describeBackground } from './background-system.js';
+import { planLayers, drawLayerGroup } from './depth-system.js';
+// scene.js already exports cameraAt for the A1 drift; this one is the A2.4 camera.
+import { SHOTS, getShot, cameraAt as cameraStateAt, keyForShot, cameraTransform, shotLimitations } from './camera-system.js';
 import { createAudio } from './audio.js';
 
 const STORE_KEY = 'anime-studio-a1';
@@ -408,6 +412,16 @@ function releaseExportUrl() {
 function drawExportFrame(index, target) {
   // The frame is a pure function of the time, so the file matches the preview.
   const time = index / 30;
+  const current = animScenes[0] || null;
+  if (current && (current.characters || []).length) {
+    renderSceneFrame(current, time, target, {
+      mouth: audio.hasAudio() ? audio.mouthAtTime(time) : 0,
+      width: target.canvas ? target.canvas.width : LOGICAL_W,
+      height: target.canvas ? target.canvas.height : LOGICAL_H,
+    });
+    return;
+  }
+  // No story yet: the plain A1 character, exactly as before.
   const pose = evaluatePose(state.params, time, audio.hasAudio() ? audio.mouthAtTime(time) : 0);
   target.save();
   target.fillStyle = '#000000';
@@ -804,31 +818,37 @@ function renderAnimControls() {
   }
 }
 
-function previewAnimation() {
-  const current = animScene();
-  if (!current) return false;
-  const frame = drawStateAt(current, state.time, { mouth: audio.hasAudio() ? audio.mouthAtTime(state.time) : 0 });
-  if (!frame.characters.length) return false;
-
-  ctx.save();
-  ctx.fillStyle = '#1a1724';
-  ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
-  drawScene(ctx, {
-    background: current.location === 'room' ? 'plain' : 'sunset_hills',
-    particles: 'none',
-    seed: state.params ? state.params.seed : 20260101,
-    t: frame.time,
-    width: LOGICAL_W,
-    height: LOGICAL_H,
-    camera: null,
+// The one pipeline: background layers, characters, foreground layers, all
+// inside the camera transform. The preview and the export both call this.
+export function renderSceneFrame(scene, time, target, options = {}) {
+  const width = options.width || LOGICAL_W;
+  const height = options.height || LOGICAL_H;
+  const background = resolveBackground(scene || {});
+  const plan = planLayers(background, { hidden: (scene && scene.hiddenLayers) || [] });
+  const camera = cameraStateAt((scene && scene.cameraKeys) || [], time);
+  const frame = drawStateAt(scene || { characters: [] }, time, {
+    mouth: options.mouth === undefined ? 0 : options.mouth,
   });
-  // Everyone in the scene, side by side if there are two.
+  const transform = cameraTransform(camera, width, height);
+
+  target.save();
+  target.fillStyle = '#000000';
+  target.fillRect(0, 0, width, height);
+
+  // Everything is drawn in the camera's frame.
+  target.save();
+  target.translate(transform.translateX, transform.translateY);
+  target.scale(transform.scale, transform.scale);
+
+  drawLayerGroup(target, plan.background, background.palette, width, height, camera, time);
+  drawLayerGroup(target, plan.middle, background.palette, width, height, camera, time);
+
   const total = frame.characters.length;
   frame.characters.forEach((entry, index) => {
     const character = registry.get(entry.id);
     if (!character) return;
     const spread = total > 1 ? (index - (total - 1) / 2) * 90 : 0;
-    drawDesign(ctx, drawCharacter, character, entry.draw, {
+    drawDesign(target, drawCharacter, character, entry.draw, {
       expression: entry.expression,
       params: paramsFromCharacter(character, state.params),
       x: entry.x + spread,
@@ -836,8 +856,24 @@ function previewAnimation() {
       scale: 0.9,
     });
   });
-  ctx.restore();
-  setStatus('Scene ' + (selectedScene + 1) + ' at ' + frame.time.toFixed(1) + ' s.');
+
+  drawLayerGroup(target, plan.foreground, background.palette, width, height, camera, time);
+  target.restore();
+  target.restore();
+
+  return { background, camera, frame, plan };
+}
+
+function previewAnimation() {
+  const current = animScene();
+  if (!current) return false;
+  if (!(current.characters || []).length) return false;
+
+  const out = renderSceneFrame(current, state.time, ctx, {
+    mouth: audio.hasAudio() ? audio.mouthAtTime(state.time) : 0,
+  });
+  setStatus('Scene ' + (selectedScene + 1) + ' · ' + out.background.name + ' · at '
+    + state.time.toFixed(1) + ' s · camera ' + out.camera.shot + '.');
   return true;
 }
 
@@ -901,6 +937,146 @@ function wireAnimation() {
   }
 }
 
+// --- background and camera ----------------------------------------------
+
+let bgSceneIndex = 0;
+
+function bgScene() {
+  return animScenes[bgSceneIndex] || null;
+}
+
+function renderBgControls() {
+  const sceneSelect = document.getElementById('bgScene');
+  const presetSelect = document.getElementById('bgPreset');
+  const shotSelect = document.getElementById('bgShot');
+  const status = document.getElementById('bgStatus');
+  const limits = document.getElementById('bgLimits');
+  if (!sceneSelect) return;
+
+  sceneSelect.replaceChildren();
+  animScenes.forEach((entry, index) => {
+    const option = document.createElement('option');
+    option.value = String(index);
+    option.textContent = 'Scene ' + (index + 1) + ' · ' + (entry.location || 'scene');
+    sceneSelect.append(option);
+  });
+  sceneSelect.value = String(bgSceneIndex);
+
+  if (!presetSelect.options.length) {
+    for (const preset of PRESETS) {
+      const option = document.createElement('option');
+      option.value = preset.id;
+      option.textContent = preset.name;
+      presetSelect.append(option);
+    }
+  }
+  if (!shotSelect.options.length) {
+    for (const shot of SHOTS) {
+      const option = document.createElement('option');
+      option.value = shot.id;
+      option.textContent = shot.name;
+      shotSelect.append(option);
+    }
+  }
+
+  const current = bgScene();
+  if (current) {
+    presetSelect.value = current.backgroundId || presetFor(current.location, current.timeOfDay);
+    const timeSelect = document.getElementById('bgTime');
+    if (timeSelect) timeSelect.value = current.timeOfDay === 'evening' ? 'sunset' : (current.timeOfDay || 'day');
+    const weatherSelect = document.getElementById('bgWeather');
+    if (weatherSelect) weatherSelect.value = current.weather || 'clear';
+    const lastKey = (current.cameraKeys || [])[(current.cameraKeys || []).length - 1];
+    if (lastKey) shotSelect.value = lastKey.shot;
+  }
+
+  if (status) {
+    status.textContent = current
+      ? getPreset(presetSelect.value).name + ' · camera keys: ' + ((current.cameraKeys || []).length) + '.'
+      : 'Break a story into scenes first.';
+  }
+  if (limits) {
+    const lines = shotLimitations(shotSelect.value);
+    limits.textContent = lines.length ? 'Note: ' + lines.join('; ') + '.' : '';
+  }
+}
+
+function wireBackground() {
+  const sceneSelect = document.getElementById('bgScene');
+  const presetSelect = document.getElementById('bgPreset');
+  const timeSelect = document.getElementById('bgTime');
+  const weatherSelect = document.getElementById('bgWeather');
+  const shotSelect = document.getElementById('bgShot');
+  const describeBtn = document.getElementById('bgDescribeBtn');
+
+  const refresh = () => {
+    const current = bgScene();
+    if (current) {
+      current.backgroundId = presetSelect.value;
+      current.timeOfDay = timeSelect.value;
+      current.weather = weatherSelect.value;
+    }
+    renderBgControls();
+    previewAnimation();
+  };
+
+  if (sceneSelect) sceneSelect.addEventListener('change', () => {
+    bgSceneIndex = Number(sceneSelect.value) || 0;
+    selectedScene = bgSceneIndex;
+    renderBgControls();
+    previewAnimation();
+  });
+  for (const control of [presetSelect, timeSelect, weatherSelect]) {
+    if (control) control.addEventListener('change', refresh);
+  }
+  if (shotSelect) shotSelect.addEventListener('change', () => renderBgControls());
+
+  const addBtn = document.getElementById('addCamKeyBtn');
+  if (addBtn) addBtn.addEventListener('click', () => {
+    const current = bgScene();
+    if (!current) return;
+    const state2 = stateAt(current, state.time);
+    const character = state2.characters[0] || null;
+    const key = keyForShot(shotSelect.value, state.time, character);
+    current.cameraKeys = [...(current.cameraKeys || []), key].sort((a, b) => a.t - b.t);
+    renderBgControls();
+    previewAnimation();
+  });
+
+  const removeBtn = document.getElementById('removeCamKeyBtn');
+  if (removeBtn) removeBtn.addEventListener('click', () => {
+    const current = bgScene();
+    if (!current) return;
+    current.cameraKeys = (current.cameraKeys || []).filter((key) => Math.abs(key.t - state.time) > 0.001);
+    renderBgControls();
+    previewAnimation();
+  });
+
+  const resetBtn = document.getElementById('resetCamBtn');
+  if (resetBtn) resetBtn.addEventListener('click', () => {
+    const current = bgScene();
+    if (!current) return;
+    current.cameraKeys = [];
+    renderBgControls();
+    previewAnimation();
+    setStatus('Camera reset to the wide shot.');
+  });
+
+  if (describeBtn) describeBtn.addEventListener('click', () => {
+    const box = document.getElementById('bgDescribe');
+    const out = describeBackground(box ? box.value : '');
+    const current = bgScene();
+    if (current) {
+      current.backgroundId = out.preset;
+      current.timeOfDay = out.timeOfDay;
+      current.weather = out.weather;
+    }
+    renderBgControls();
+    previewAnimation();
+    setStatus(out.note, /Nothing/.test(out.note) ? 'bad' : 'ok');
+  });
+}
+
 // --- the story ----------------------------------------------------------
 
 let screenplay = null;
@@ -920,7 +1096,9 @@ function showScreenplay(result) {
   screenplay = result.screenplay;
   animScenes = screenplay.scenes.map((scene) => ({ ...scene, keyframes: scene.keyframes || [] }));
   selectedScene = 0;
+  bgSceneIndex = 0;
   renderAnimControls();
+  renderBgControls();
   decisions = {};
   bridged = null;
   const matchButton = document.getElementById('matchBtn');
@@ -1169,6 +1347,32 @@ window.__anime = {
   },
   animState(t) { return animScene() ? stateAt(animScene(), t) : null; },
   previewAnimation() { return previewAnimation(); },
+  renderSceneFrame(t) {
+    const current = animScene();
+    if (!current) return null;
+    const out = renderSceneFrame(current, t, ctx);
+    return { background: out.background.id, camera: out.camera, characters: out.frame.characters.length };
+  },
+  setBackground(id) {
+    const current = bgScene();
+    if (!current) return null;
+    current.backgroundId = id;
+    renderBgControls();
+    previewAnimation();
+    return current.backgroundId;
+  },
+  describeBackground(text) { return describeBackground(text); },
+  addCameraKey(shot, t) {
+    const current = bgScene();
+    if (!current) return null;
+    const out = stateAt(current, t);
+    current.cameraKeys = [...(current.cameraKeys || []), keyForShot(shot, t, out.characters[0] || null)];
+    return current.cameraKeys;
+  },
+  cameraAt(t) {
+    const current = bgScene();
+    return current ? cameraStateAt(current.cameraKeys || [], t) : null;
+  },
   confirmMatches(choices) {
     decisions = { ...(choices || decisions) };
     confirmMatches();
@@ -1210,9 +1414,11 @@ wire();
 wireStory();
 wireCharacters();
 wireAnimation();
+wireBackground();
 loadCharacters();
 renderCharacterList();
 renderAnimControls();
+renderBgControls();
 setToggle(document.getElementById('hairStyleBtn'), state.params.hairStyle === 'bob', 'Hair: bob', 'Hair: long');
 setToggle(document.getElementById('particlesBtn'), state.particles, 'Petals', 'No petals');
 setToggle(document.getElementById('cameraBtn'), state.camera, 'Camera', 'No camera');

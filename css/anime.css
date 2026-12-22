@@ -339,3 +339,24 @@ footer {
 .match-row.unsure span {
   color: var(--bad);
 }
+
+.background-panel h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.field.grow {
+  flex: 1 1 0;
+}
+
+.background-panel select,
+.animation-panel select {
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
