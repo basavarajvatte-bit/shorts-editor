@@ -976,6 +976,9 @@ export function renderPlanFrame(productionPlan, time, target, options = {}) {
   const built = planToScene(productionPlan, time, { width: STAGE_W, height: STAGE_H });
   if (!built.ok) return built;
   // Make sure every character in the plan exists, so the renderer never skips one.
+  for (const character of built.scene.designs || []) {
+    if (!registry.has(character.id)) registry.add(character);
+  }
   for (const id of built.scene.characters) {
     if (!registry.has(id)) registry.add({ id, name: id });
   }

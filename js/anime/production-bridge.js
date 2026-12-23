@@ -21,6 +21,8 @@ const ACTION_POSE = {
   gesture: 'fists',
 };
 
+const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+
 export function poseForAction(action) {
   return ACTION_POSE[action] || null;
 }
@@ -63,6 +65,11 @@ export function frameAt(plan, time) {
       dialogue: active && track.dialogue ? track.dialogue : '',
       // Walking and running are locomotion, so the character moves across the shot.
       progress: active && track.duration > 0 ? Math.min(1, (seconds - found.start - track.start) / track.duration) : 0,
+      // Travel across the scene, not just legs moving in place.
+      travel: isNumber(track.from) && isNumber(track.to)
+        ? track.from + (track.to - track.from) * (active && track.duration > 0
+          ? Math.min(1, (seconds - found.start - track.start) / track.duration) : 0)
+        : null,
       moving: active && (action === 'walk' || action === 'run'),
       action: active ? action : 'idle',
     });
@@ -99,8 +106,8 @@ export function demoPlan() {
     version: 1,
     demo: true,
     characters: [
-      { id: 'CHAR_GABBAR', name: 'Jai' },
-      { id: 'CHAR_002', name: 'Veeru' },
+      { id: 'CHAR_GABBAR', name: 'Jai', hair: 'black', outfit: 'blue kurta', skin: 'tan', eye: 'brown' },
+      { id: 'CHAR_002', name: 'Veeru', hair: 'red', outfit: 'green kurta', skin: 'fair', eye: 'green' },
     ],
     scenes: [
       { id: 'S1', start: 0, background: 'village', shots: [
@@ -111,8 +118,8 @@ export function demoPlan() {
       ] },
       { id: 'S2', start: 3, background: 'road', shots: [
         { id: 'S2A', shot: 'wide', duration: 3, characters: [
-          { characterId: 'CHAR_GABBAR', action: 'walk', expression: 'worried', start: 0, duration: 3 },
-          { characterId: 'CHAR_002', action: 'walk', expression: 'neutral', start: 0, duration: 3 },
+          { characterId: 'CHAR_GABBAR', action: 'walk', expression: 'worried', start: 0, duration: 3, from: 220, to: 560 },
+          { characterId: 'CHAR_002', action: 'walk', expression: 'neutral', start: 0, duration: 3, from: 1060, to: 720 },
         ] },
         { id: 'S2B', shot: 'medium', duration: 2, characters: [
           { characterId: 'CHAR_GABBAR', action: 'turn', expression: 'angry', start: 0, duration: 2 },
@@ -139,11 +146,12 @@ export function planToScene(plan, time, frame = { width: 1280, height: 720 }) {
   const localTime = Math.max(0, Math.round((time - (state.localStart || 0)) * 1000) / 1000);
   const characters = state.characters.map((character, index) => {
     const place = places[index] || { x: frame.width / 2, y: frame.height - 120, scale: 1 };
+    const x = character.travel === null ? place.x : Math.round(character.travel);
     return {
       id: character.characterId,
       pose: character.pose,
       expression: character.expression,
-      x: place.x,
+      x,
       y: place.y,
       scale: place.scale,
       mouth: character.dialogue ? 1 : 0,
@@ -171,6 +179,15 @@ export function planToScene(plan, time, frame = { width: 1280, height: 720 }) {
         mouth: character.mouth,
       })),
       cameraKeys: [],
+      // A plan may describe each character, so both look different.
+      designs: (plan.characters || []).map((character) => ({
+        id: character.id,
+        name: character.name || character.id,
+        hairColour: character.hair || '',
+        clothing: character.outfit || '',
+        skinTone: character.skin || '',
+        eyeColour: character.eye || '',
+      })),
     },
   };
 }

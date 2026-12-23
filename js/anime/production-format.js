@@ -30,6 +30,14 @@ function checkTrack(track, where, characters, errors) {
   if (!isNumber(track.start) || track.start < 0) errors.push(where + ': start time is missing or negative');
   if (!isNumber(track.duration) || track.duration <= 0) errors.push(where + ': duration must be greater than zero');
   if (track.dialogue && typeof track.dialogue !== 'string') errors.push(where + ': dialogue must be text');
+  // Optional travel: a character may move from one x to another across the track.
+  if (track.from !== undefined || track.to !== undefined) {
+    if (!isNumber(track.from) || !isNumber(track.to)) {
+      errors.push(where + ': travel needs numeric from and to positions');
+    } else if (Math.abs(track.to - track.from) < 1) {
+      errors.push(where + ': travel needs two different positions');
+    }
+  }
 }
 
 // Returns { ok, plan } or { ok: false, errors } - never a half-valid plan.

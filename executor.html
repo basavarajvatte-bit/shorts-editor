@@ -26,7 +26,8 @@
 <textarea id="code" spellcheck="false" placeholder="Paste the production code from ChatGPT here"></textarea>
 <button id="run">RUN</button>
 <div id="status">Paste production code, then tap RUN.</div>
-<canvas id="stage" width="1280" height="720"></canvas>
+<canvas id="stage" width="1280" height="720" style="display:none"></canvas>
+<div id="blank" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;display:grid;place-items:center;color:#6b6580;font-size:14px">Nothing rendered yet</div>
 <video id="player" controls playsinline></video>
 <button id="download" disabled>DOWNLOAD VIDEO</button>
 <script type="module" src="js/anime/executor.js"></script>

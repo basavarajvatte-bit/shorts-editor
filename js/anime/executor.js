@@ -96,6 +96,9 @@ runButton.addEventListener('click', async () => {
   runButton.disabled = true;
   downloadButton.disabled = true;
   say('Rendering ' + check.duration.toFixed(1) + ' s ...');
+  const blankBox = document.getElementById('blank');
+  if (blankBox) blankBox.style.display = 'none';
+  canvas.style.display = 'block';
   playOnce(check.plan);
   const result = await record(check.plan);
   if (!result.ok) {
@@ -108,6 +111,8 @@ runButton.addEventListener('click', async () => {
   player.src = videoUrl;
   player.style.display = 'block';
   canvas.style.display = 'none';
+  const blank = document.getElementById('blank');
+  if (blank) blank.style.display = 'none';
   downloadButton.disabled = false;
   runButton.disabled = false;
   say('Ready. ' + (result.blob.size / 1024).toFixed(0) + ' KB, ' + check.duration.toFixed(1) + ' s.');
