@@ -684,7 +684,9 @@ function legs(ctx, look, angles, solved, state) {
     // Root cause of the sitting bug: this index did not exist, so the solved
     // IK angles were never used and every leg fell back to the old rig angles.
     const index = side < 0 ? 0 : 1;
-    const joint = side < 0 ? angles[0] : angles[1];
+    // The solved IK angles are the ones the body rig computed for this pose;
+    // falling back to the static rig angles is what kept sitting legs folded.
+    const joint = (solved && solved[index]) ? solved[index] : (side < 0 ? angles[0] : angles[1]);
     ctx.save();
     ctx.translate(side * 20, 150);
     ctx.rotate((side * (joint.h || 0) * Math.PI) / 180);
