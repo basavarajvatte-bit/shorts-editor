@@ -41,6 +41,7 @@ import { parseSpecText, specToScreenplay } from './anime-spec.js';
 import { GABBAR, DRAWN_PARTS, NOT_DRAWN_PARTS, LOOK_VERSION } from './character-look.js';
 import { STAGES, createProgress, createSubmitGuard, checkStoryInput } from './ui-state.js';
 import { composition } from './composition.js';
+import { validateBlend, snapshotFrame, frameSummary } from './test-hooks.js';
 import { planLayers, drawLayerGroup } from './depth-system.js';
 // scene.js already exports cameraAt for the A1 drift; this one is the A2.4 camera.
 import { SHOTS, getShot, cameraAt as cameraStateAt, keyForShot, cameraTransform, shotLimitations } from './camera-system.js';
@@ -2114,18 +2115,16 @@ window.__anime = {
   get progress() { return progress.state; },
   // Read-only snapshot of the frame that was actually drawn.
   frame() {
-    if (!lastFrame) return { available: false, reason: 'No frame has been drawn yet.' };
-    return JSON.parse(JSON.stringify(lastFrame));
+    return snapshotFrame(lastFrame);
+  },
+  frameSummary() {
+    return frameSummary(lastFrame);
   },
   // Test-only: drive the real blend path in the preview.
   setBodyBlend(from, to, mix) {
-    const fromPose = String(from || '');
-    const toPose = String(to || '');
-    if (!isPose(fromPose)) return { ok: false, error: 'Unknown starting pose: ' + fromPose };
-    if (!isPose(toPose)) return { ok: false, error: 'Unknown ending pose: ' + toPose };
-    const amount = Number(mix);
-    if (!Number.isFinite(amount)) return { ok: false, error: 'The blend amount must be a number.' };
-    blendOverride = { from: fromPose, to: toPose, mix: Math.max(0, Math.min(1, amount)) };
+    const checked = validateBlend(from, to, mix, isPose);
+    if (!checked.ok) return checked;
+    blendOverride = checked.blend;
     const shown = drawCharacterPreview();
     return { ok: true, applied: { ...blendOverride }, drew: !!shown };
   },
