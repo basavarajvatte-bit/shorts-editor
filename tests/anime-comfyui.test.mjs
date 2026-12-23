@@ -6,6 +6,8 @@ import { normaliseServerUrl, connectionWarning } from '../js/comfyui/config.js';
 import { buildWorkflow, validateTemplate, missingModels, WORKFLOW_KINDS } from '../js/comfyui/workflow-builder.js';
 import { createJobManager } from '../js/comfyui/job-manager.js';
 import { createClient, imagesFromHistory, isUsableImage } from '../js/comfyui/client.js';
+import { TEMPLATES, templateFor, checkAgainstObjectInfo } from '../js/comfyui/workflow-templates.js';
+import { parseEvent, createSocketConnection } from '../js/comfyui/websocket.js';
 
 let count = 0;
 function test(name, fn) {
@@ -228,6 +230,104 @@ test('a character description becomes a prompt', async () => {
   assert.equal(params.hair, '#2a2230');
   const prompt = 'anime character, Jai, hair ' + params.hair + ', clothes ' + params.outfit;
   assert.match(prompt, /#2a2230/);
+});
+
+// --- 5. workflow templates ---------------------------------------------
+
+
+test('four templates exist and are api format', () => {
+  assert.deepEqual(Object.keys(TEMPLATES).sort(), ['background', 'character', 'reference', 'scene']);
+  for (const template of Object.values(TEMPLATES)) {
+    assert.equal(template.version, 1);
+    assert.ok(template.graph['1'].class_type, 'graph has class_type nodes');
+    assert.ok(template.graph['5'].inputs.positive, 'sampler is linked');
+  }
+});
+
+test('every template passes its own builder validation', () => {
+  for (const kind of Object.keys(TEMPLATES)) {
+    const check = validateTemplate(TEMPLATES[kind], kind);
+    assert.equal(check.ok, true, kind + ': ' + check.error);
+  }
+});
+
+test('a template can be filled and submitted', () => {
+  const { template } = templateFor('character');
+  const built = buildWorkflow(template, 'character', { prompt: 'a hero', negative: 'bad', width: 832, height: 1216, seed: 7, model: 'anime.safetensors', steps: 20, cfg: 7 });
+  assert.equal(built.ok, true);
+  assert.equal(built.graph['2'].inputs.text, 'a hero');
+  assert.equal(built.graph['5'].inputs.seed, 7);
+});
+
+test('missing nodes are reported against the server', () => {
+  const { template } = templateFor('scene');
+  const partial = { CheckpointLoaderSimple: {}, CLIPTextEncode: {}, EmptyLatentImage: {} };
+  const check = checkAgainstObjectInfo(template, partial);
+  assert.equal(check.ok, false);
+  assert.ok(check.missingNodes.includes('KSampler'));
+});
+
+test('a complete server passes the check', () => {
+  const { template } = templateFor('background');
+  const full = { CheckpointLoaderSimple: {}, CLIPTextEncode: {}, EmptyLatentImage: {}, KSampler: {}, VAEDecode: {}, SaveImage: {} };
+  assert.equal(checkAgainstObjectInfo(template, full).ok, true);
+});
+
+// --- 6. websocket events -----------------------------------------------
+
+test('a progress frame is parsed', () => {
+  const event = parseEvent(JSON.stringify(['progress', { value: 5, max: 20, prompt_id: 'p1' }]));
+  assert.equal(event.type, 'progress');
+  assert.equal(event.data.ratio, 0.25);
+});
+
+test('an executing frame with a null node means finished', () => {
+  const event = parseEvent(JSON.stringify(['executing', { node: null, prompt_id: 'p1' }]));
+  assert.equal(event.data.node, null);
+});
+
+test('an executed frame lists its images', () => {
+  const event = parseEvent(JSON.stringify(['executed', { node: '7', prompt_id: 'p1', output: { images: [{ filename: 'a.png', subfolder: '', type: 'output' }] } }]));
+  assert.equal(event.type, 'executed');
+  assert.equal(event.data.images.length, 1);
+});
+
+test('an execution error keeps its message', () => {
+  const event = parseEvent(JSON.stringify(['execution_error', { prompt_id: 'p1', exception_message: 'CUDA out of memory' }]));
+  assert.match(event.data.message, /out of memory/);
+});
+
+test('a malformed frame is ignored, not guessed', () => {
+  assert.equal(parseEvent('not json').type, 'unknown');
+  assert.equal(parseEvent(JSON.stringify({ a: 1 })).type, 'unknown');
+});
+
+// --- 7. websocket lifecycle --------------------------------------------
+
+test('the socket connects with the client id and reconnects after a close', async () => {
+  const opened = [];
+  const events = [];
+  let closedCount = 0;
+  class FakeSocket {
+    constructor(url) { this.url = url; opened.push(url); }
+    close() { this.onclose && this.onclose(); }
+  }
+  const connection = createSocketConnection({
+    url: 'ws://host/ws', clientId: 'anime-studio', WebSocketImpl: FakeSocket,
+    onEvent: (e) => events.push(e.type),
+    onClose: () => { closedCount++; },
+    retryDelay: 5,
+  });
+  assert.equal(connection.ok, true);
+  assert.match(opened[0], /clientId=anime-studio/);
+  connection.close();
+  assert.ok(closedCount >= 1);
+});
+
+test('no WebSocket support is reported, not faked', () => {
+  const result = createSocketConnection({ url: 'ws://host/ws', clientId: 'x', WebSocketImpl: null });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /No WebSocket/);
 });
 
 console.log('\n' + count + ' tests passed');

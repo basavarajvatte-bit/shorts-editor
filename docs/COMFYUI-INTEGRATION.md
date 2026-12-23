@@ -42,3 +42,36 @@ server with a GPU. The browser talks to it over its HTTP and WebSocket API.
 
 A phone cannot run this. A free GPU is not guaranteed to stay free, so no paid
 service is required or assumed by this code.
+
+## A3.1 additions
+
+- `js/comfyui/websocket.js` - parses the official `/ws` frames (`status`, `progress`,
+  `executing`, `executed`, `execution_error`) and reconnects on close. Tested with a
+  fake WebSocket class, never a live server.
+- `js/comfyui/workflow-templates.js` - four API-format workflows (character portrait,
+  reference sheet, background, scene) built only from core nodes:
+  CheckpointLoaderSimple -> CLIPTextEncode x2 -> EmptyLatentImage -> KSampler ->
+  VAEDecode -> SaveImage. `checkAgainstObjectInfo()` reports nodes the server does
+  not have.
+
+## Still not done
+
+- No page imports `js/comfyui/`, so there is **no settings UI, no generation panel and
+  no asset storage wiring** yet. The adapter is not precached and `CACHE_VERSION`
+  stays v56.
+- No real ComfyUI server was reachable, so **no image has been generated for real**.
+  Every test uses mocked responses.
+
+## First real generation, step by step
+
+1. On the machine with the GPU: install ComfyUI and put a model in `models/checkpoints/`.
+2. Start it: `python main.py --listen 0.0.0.0 --port 8188`.
+3. Check `curl http://GPU-IP:8188/object_info` returns JSON.
+4. Wire the UI to `js/comfyui/client.js` (submit), `websocket.js` (progress) and
+   `workflow-templates.js` (prompt), then press Create Anime with the server reachable.
+5. Confirm one PNG lands in the ComfyUI `output/` folder before claiming success.
+
+## Android user
+
+The phone can only be a client. It cannot run ComfyUI. Use a tunnel or a LAN address,
+and remember an https page cannot call an http server.
