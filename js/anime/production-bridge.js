@@ -2,6 +2,7 @@
 // the existing renderer needs at a given time. Pure: no drawing, no DOM.
 
 import { validateProduction, SUPPORTED_ACTIONS } from './production-format.js';
+import { composition } from './composition.js';
 
 // Which renderer pose an action uses. An action the renderer cannot draw is an
 // error, never a silent substitution.
@@ -125,5 +126,36 @@ export function demoPlan() {
         ] },
       ] },
     ],
+  };
+}
+
+// Turns one plan frame into the scene object the existing renderer already takes.
+// Positions come from the existing composition module, so nothing is duplicated.
+export function planToScene(plan, time, frame = { width: 1280, height: 720 }) {
+  const state = frameAt(plan, time);
+  if (!state.ok) return state;
+  const places = composition(state.characters.length, state.shot, frame);
+  const characters = state.characters.map((character, index) => {
+    const place = places[index] || { x: frame.width / 2, y: frame.height - 120, scale: 1 };
+    return {
+      id: character.characterId,
+      pose: character.pose,
+      expression: character.expression,
+      x: place.x,
+      y: place.y,
+      scale: place.scale,
+      mouth: character.dialogue ? 1 : 0,
+      dialogue: character.dialogue,
+    };
+  });
+  return {
+    ok: true,
+    state,
+    scene: {
+      id: state.sceneId + '-' + state.shotId,
+      background: state.background,
+      characters,
+      cameraKeys: [],
+    },
   };
 }

@@ -5,6 +5,7 @@
 import { DEFAULT_PARAMS, normaliseParams, evaluatePose, validateParams } from './rig.js';
 import { drawScene } from './scene.js';
 import { drawCharacter, LOGICAL_W, LOGICAL_H } from './draw.js';
+import { planToScene, demoPlan } from './production-bridge.js';
 
 // The frame is widescreen. The character keeps its own 360x640 drawing space
 // and is placed inside the frame, so its proportions never change.
@@ -970,6 +971,14 @@ function renderAnimControls() {
 
 // The one pipeline: background layers, characters, foreground layers, all
 // inside the camera transform. The preview and the export both call this.
+// Draw one frame of a validated production plan with the real scene renderer.
+export function renderPlanFrame(productionPlan, time, target, options = {}) {
+  const built = planToScene(productionPlan, time, { width: STAGE_W, height: STAGE_H });
+  if (!built.ok) return built;
+  renderSceneFrame(built.scene, 0, target, options);
+  return built;
+}
+
 export function renderSceneFrame(scene, time, target, options = {}) {
   const width = options.width || STAGE_W;
   const height = options.height || STAGE_H;
@@ -2136,6 +2145,15 @@ window.__anime = {
     return frameSummary(lastFrame);
   },
   // Test-only: drive the real blend path in the preview.
+  renderPlanFrame(productionPlan, time) {
+    const canvas = document.getElementById('stage');
+    if (!canvas) return { ok: false, errors: ['No stage canvas.'] };
+    const result = renderPlanFrame(productionPlan, time, canvas.getContext('2d'));
+    return result.ok
+      ? { ok: true, scene: result.scene.id, characters: result.scene.characters.map((c) => c.id), state: result.state }
+      : result;
+  },
+  demoPlan: () => demoPlan(),
   setBodyBlend(from, to, mix) {
     const checked = validateBlend(from, to, mix, isPose);
     if (!checked.ok) return checked;
