@@ -9,7 +9,47 @@ const COLOUR_WORDS = {
   red: '#c0392b', pink: '#f2a0c0', purple: '#8b5cf6', white: '#f2f2f5', grey: '#9a9aa8',
   gray: '#9a9aa8', orange: '#e08a3c', silver: '#c8c8d0', golden: '#e0b64a', yellow: '#ffd24a',
   teal: '#3fb8c8', maroon: '#7a2a3a', navy: '#26365e', cream: '#f4e8d0', olive: '#6b7a3a',
+  // Hinglish
+  kala: '#2a2230', kaala: '#2a2230', safed: '#f2f2f5', lal: '#c0392b', laal: '#c0392b',
+  bhura: '#6b4a34', bhoora: '#6b4a34', neela: '#3f6fd0', hara: '#4f9a5c', peela: '#ffd24a',
+  sunehra: '#e0b64a', gulabi: '#f2a0c0',
+  // Devanagari
+  'काला': '#2a2230', 'काळा': '#2a2230', 'सफेद': '#f2f2f5', 'लाल': '#c0392b',
+  'भूरा': '#6b4a34', 'नीला': '#3f6fd0', 'हरा': '#4f9a5c', 'पीला': '#ffd24a',
+  'सुनहरा': '#e0b64a', 'गुलाबी': '#f2a0c0', 'स्लेटी': '#9a9aa8', 'नारंगी': '#e08a3c',
 };
+
+// Style words a person can write for hair.
+const HAIR_STYLE_WORDS = ['short', 'long', 'bob', 'bald', 'chin-length', 'chin', 'bun', 'braid',
+  'curly', 'straight', 'ponytail', 'छोटे', 'लंबे'];
+
+// Splits a design phrase into the one colour and the one style it names, so
+// "HAIR: black" keeps its colour instead of falling back to a default.
+export function splitDesignPhrase(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return { colour: '', style: '', rest: '' };
+  const lower = raw.toLowerCase();
+  const tokens = lower.split(/[\s,;/]+/).filter(Boolean);
+  const devanagariTokens = raw.split(/[\s,;/]+/).filter(Boolean);
+
+  let colour = '';
+  let style = '';
+  const rest = [];
+
+  for (let index = 0; index < tokens.length; index++) {
+    const word = tokens[index];
+    const original = devanagariTokens[index] || word;
+    if (!colour) {
+      if (/^#[0-9a-f]{3,6}$/.test(word)) { colour = word; continue; }
+      if (COLOUR_WORDS[word]) { colour = COLOUR_WORDS[word]; continue; }
+      if (COLOUR_WORDS[original]) { colour = COLOUR_WORDS[original]; continue; }
+    }
+    if (!style && HAIR_STYLE_WORDS.includes(word)) { style = word === 'chin' ? 'chin-length' : word; continue; }
+    if (!style && HAIR_STYLE_WORDS.includes(original)) { style = original; continue; }
+    rest.push(original);
+  }
+  return { colour, style, rest: rest.join(' ').trim() };
+}
 
 // The first colour word in a description, as a hex value.
 export function colourFrom(text, fallback) {
@@ -32,19 +72,31 @@ export function paramsFromCharacter(character, base = {}) {
   const skin = colourFrom(character && character.skinTone, base.skin || '#f7d9c4');
   const look = { ...blankLook(), ...((character && character.look) || {}) };
   // The look wins when it is given, so a designed character is drawn as designed.
+  const wordStyle = splitDesignPhrase(character && character.hairStyle).style;
   const hairStyle = look.hairStyle && look.hairStyle !== 'long'
     ? (look.hairStyle === 'bald' ? 'long' : look.hairStyle)
-    : hairStyleFrom(character && character.hairStyle);
+    : (hairStyleFrom(character && character.hairStyle) !== 'long'
+      ? hairStyleFrom(character && character.hairStyle)
+      : (wordStyle || 'long'));
 
   // A character with no saved design must not be dressed up as a real one.
   const savedLook = (character && character.look) || null;
   // Resolve the colours once, then hand the same values to the renderer inside
   // `look`. Before this, `look` always carried the blank pink defaults, so a
   // character described in words was drawn pink and a missing design was too.
-  const wordHair = colourFrom(character && character.hairColour, look.hairColour || '#f2a0c0');
-  const wordEye = colourFrom(character && character.eyeColour, look.eyeColour || '#3fb8c8');
-  const wordSkin = colourFrom(character && character.skinTone, look.skinTone || skin);
-  const wordOutfit = colourFrom(character && character.clothing, look.clothing || '#4a6fd4');
+  // The registry stores "HAIR: black" in hairStyle, so the colour word has to
+  // be read from both fields. A saved look still wins, and a design with no
+  // colour word gets a neutral colour instead of the old pink and blue.
+  const NEUTRAL_HAIR = '#3a2a22';
+  const NEUTRAL_OUTFIT = '#6b5540';
+  const fromColourField = splitDesignPhrase(character && character.hairColour).colour;
+  const fromStyleField = splitDesignPhrase(character && character.hairStyle).colour;
+  const savedHair = savedLook && savedLook.hairColour ? savedLook.hairColour : '';
+  const wordHair = savedHair || fromColourField || fromStyleField || NEUTRAL_HAIR;
+  const savedCloth = savedLook && savedLook.clothing ? savedLook.clothing : '';
+  const wordOutfit = savedCloth || splitDesignPhrase(character && character.clothing).colour || NEUTRAL_OUTFIT;
+  const wordEye = (savedLook && savedLook.eyeColour) || colourFrom(character && character.eyeColour, look.eyeColour || '#3fb8c8');
+  const wordSkin = (savedLook && savedLook.skinTone) || colourFrom(character && character.skinTone, look.skinTone || skin);
   const resolved = hasSavedDesignNow(character, savedLook)
     ? { hair: wordHair, eye: wordEye, skin: wordSkin, outfit: wordOutfit }
     : { hair: '#8d8d8d', eye: '#6f6f6f', skin: '#d8d8d8', outfit: '#a5a5a5' };
