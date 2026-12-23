@@ -286,4 +286,5 @@ test('the registry keeps every field the brief asks for', () => {
   }
 });
 
+
 console.log('\n' + count + ' tests passed');

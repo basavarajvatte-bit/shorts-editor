@@ -36,14 +36,19 @@ export function paramsFromCharacter(character, base = {}) {
     ? (look.hairStyle === 'bald' ? 'long' : look.hairStyle)
     : hairStyleFrom(character && character.hairStyle);
 
+  // A character with no saved design must not be dressed up as a real one.
+  const savedLook = (character && character.look) || null;
+  const hasSavedDesign = !!(savedLook && Object.keys(savedLook).length);
+
   return {
     seed: Number(base.seed) || 20260101,
+    missingDesign: !hasSavedDesign,
     hairStyle,
     bald: look.hairStyle === 'bald',
-    hair: colourFrom(character && character.hairColour, look.hairColour || '#f2a0c0'),
-    eye: colourFrom(character && character.eyeColour, look.eyeColour || '#3fb8c8'),
-    skin: colourFrom(character && character.skinTone, look.skinTone || skin),
-    outfit: colourFrom(character && character.clothing, look.clothing || '#4a6fd4'),
+    hair: hasSavedDesign ? colourFrom(character && character.hairColour, look.hairColour || '#f2a0c0') : '#8d8d8d',
+    eye: hasSavedDesign ? colourFrom(character && character.eyeColour, look.eyeColour || '#3fb8c8') : '#6f6f6f',
+    skin: hasSavedDesign ? colourFrom(character && character.skinTone, look.skinTone || skin) : '#d8d8d8',
+    outfit: hasSavedDesign ? colourFrom(character && character.clothing, look.clothing || '#4a6fd4') : '#a5a5a5',
     ribbon: colourFrom(character && character.accessories, '#ffd24a'),
     lookNumbers: lookNumbers(look),
     openCollar: look.collar === 'open',

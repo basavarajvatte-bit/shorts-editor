@@ -762,6 +762,23 @@ export function drawDetailedCharacter(ctx, pose, params) {
   ctx.save();
   ctx.translate(180, 292 + dropNow);
 
+  // A character with no saved design is shown as a marked placeholder, not as
+  // a generic character pretending to be a real one.
+  if (params.missingDesign) {
+    ctx.save();
+    ctx.translate(0, -196);
+    ctx.strokeStyle = '#f0c000';
+    ctx.setLineDash([6, 5]);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-40, -34, 80, 44);
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#f0c000';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('?', 0, 2);
+    ctx.restore();
+  }
+
   if (look.hairStyle !== 'bald') {
     ctx.save();
     ctx.rotate(((pose.hairSway || 0) * Math.PI) / 180);
