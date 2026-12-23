@@ -673,7 +673,7 @@ export function legAnglesForPose(pose) {
 
 }
 
-function legs(ctx, look, angles, solved) {
+function legs(ctx, look, angles, solved, state) {
   const skin = look.skinTone;
   const cloth = shade(look.clothing, 18);
   for (const side of [-1, 1]) {
@@ -769,13 +769,21 @@ export function drawDetailedCharacter(ctx, pose, params) {
   const solvedBody = legAnglesForPose({ ...pose, bodyState: params.bodyState, time: params.time });
   const sit = 0;
 
-  legs(ctx, look, rig.legs, solvedBody ? solvedBody.legs : null);
+  // When sitting, the legs are drawn in front of the dhoti so the feet can be
+  // seen; standing and walking keep the cloth in front, as before.
+  const sitting = !!(solvedBody && solvedBody.body.state === 'sitting');
+  if (!sitting) {
+    legs(ctx, look, rig.legs, solvedBody ? solvedBody.legs : null, solvedBody ? solvedBody.body.state : null);
+  }
   // The torso is drawn inside the spine's own rotation, so the waist bends.
   ctx.save();
   ctx.rotate(((spine.lower + spine.upper + spine.chest) * Math.PI) / 180);
   torso(ctx, look);
   dhoti(ctx, look);
   ctx.restore();
+  if (sitting) {
+    legs(ctx, look, rig.legs, solvedBody.legs, 'sitting');
+  }
   arm(ctx, look, -1, rig.arms[0]);
   arm(ctx, look, 1, rig.arms[1]);
   ctx.restore();
@@ -783,7 +791,24 @@ export function drawDetailedCharacter(ctx, pose, params) {
   // The head, turning on the neck.
   ctx.save();
   ctx.rotate(((pose.tilt || 0) * Math.PI) / 180);
+  // The neck is a joint of its own: it bends from the chest, and the head
+  // turns on top of it. Drawn before the head so the head covers its top.
+  const neckBend = (spine.neck || 0) * 0.5;
+  ctx.save();
+  ctx.rotate((neckBend * Math.PI) / 180);
+  ctx.beginPath();
+  ctx.moveTo(-13, 16);
+  ctx.quadraticCurveTo(-12, -2, -11, -14);
+  ctx.lineTo(11, -14);
+  ctx.quadraticCurveTo(12, -2, 13, 16);
+  ctx.closePath();
+  ctx.fillStyle = shade(look.skinTone, -16);
+  ctx.fill();
+  ctx.restore();
+
+  // The head sits on the neck and can turn further.
   ctx.translate(turn * 10, 6);
+  ctx.rotate(((spine.head || 0) * Math.PI) / 180);
   ctx.scale((1 - Math.abs(turn) * 0.06) * 1.1, 1.1);
 
   faceShape(ctx, look, turn);
