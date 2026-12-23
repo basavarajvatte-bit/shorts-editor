@@ -287,4 +287,33 @@ test('the registry keeps every field the brief asks for', () => {
 });
 
 
+
+// --- saved design versus missing design --------------------------------
+
+test('a saved look is a real design', () => {
+  const params = paramsFromCharacter({ id: 'A', look: { hairColour: '#123456', clothing: '#654321' } });
+  assert.equal(params.missingDesign, false);
+});
+
+test('a design written in words is a real design', () => {
+  const params = paramsFromCharacter({ hairColour: 'black', clothing: 'red saree' });
+  assert.equal(params.missingDesign, false);
+  assert.notEqual(params.hair, '#8d8d8d');
+});
+
+test('a character with no design at all is marked missing', () => {
+  assert.equal(paramsFromCharacter({ id: 'B' }).missingDesign, true);
+  assert.equal(paramsFromCharacter(null).missingDesign, true);
+});
+
+test('a missing design is drawn muted, not as a finished character', () => {
+  const missing = paramsFromCharacter({ id: 'C' });
+  assert.equal(missing.hair, '#8d8d8d');
+  assert.equal(missing.outfit, '#a5a5a5');
+});
+
+test('the missing-design state is deterministic', () => {
+  assert.equal(paramsFromCharacter({ id: 'D' }).missingDesign, paramsFromCharacter({ id: 'D' }).missingDesign);
+});
+
 console.log('\n' + count + ' tests passed');

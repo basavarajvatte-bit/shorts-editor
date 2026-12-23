@@ -41,15 +41,21 @@ export function composition(count, shot, frame = { width: 1280, height: 720 }) {
   const points = offsets(people, stage.spread);
   const feet = height * stage.ground;
 
+  // A bigger cast is drawn a little smaller and stands on the same ground
+  // plane, so six characters fit without severe overlap. One to four are
+  // unchanged.
+  const crowd = people > 4 ? 0.82 : 1;
+  const scale = stage.scale * crowd;
+
   for (let index = 0; index < people; index++) {
     const x = width / 2 + points[index] * width;
     // The character is drawn from a waist anchor, so the feet land on the
     // ground plane instead of floating.
-    const y = feet - 150 * stage.scale;
+    const y = feet - 150 * scale;
     list.push({
       x: Math.round(x),
       y: Math.round(y),
-      scale: stage.scale,
+      scale,
       // True when the whole figure fits inside the frame.
       inside: x > 40 && x < width - 40 && y > 0 && y < height,
     });
