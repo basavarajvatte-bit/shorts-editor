@@ -1,6 +1,6 @@
 // tests/anime-production-bridge.test.mjs - plan to renderer state, frame by frame.
 import assert from 'node:assert/strict';
-import { frameAt, sampleFrames, demoPlan, poseForAction, planToScene } from '../js/anime/production-bridge.js';
+import { frameAt, sampleFrames, demoPlan, poseForAction, planToScene, placeFor } from '../js/anime/production-bridge.js';
 import { FORMAT_VERSION } from '../js/anime/production-format.js';
 
 let count = 0;
@@ -157,6 +157,48 @@ test('travel needs two different positions', () => {
 test('travel is deterministic for the same time', () => {
   const plan = demoPlan();
   assert.equal(frameAt(plan, 4.5).characters[0].travel, frameAt(plan, 4.5).characters[0].travel);
+});
+
+
+// --- where a character is drawn ----------------------------------------
+
+const base = { x: 300, y: 540, scale: 0.72 };
+
+test('a state position wins over the composition default', () => {
+  const place = placeFor({ x: 560, y: 500, scale: 0.9 }, base);
+  assert.deepEqual(place, { x: 560, y: 500, scale: 0.9 });
+});
+
+test('missing state values fall back to the composition', () => {
+  assert.deepEqual(placeFor({}, base), base);
+  assert.deepEqual(placeFor(null, base), base);
+});
+
+test('non-finite state values fall back, they do not draw at NaN', () => {
+  assert.deepEqual(placeFor({ x: NaN, y: undefined, scale: Infinity }, base), base);
+});
+
+test('two characters keep their own positions', () => {
+  const one = placeFor({ x: 281 }, base);
+  const two = placeFor({ x: 1044 }, base);
+  assert.equal(one.x, 281);
+  assert.equal(two.x, 1044);
+});
+
+test('opposite travel directions are both honoured', () => {
+  const early = [placeFor({ x: 281 }, base).x, placeFor({ x: 1044 }, base).x];
+  const late = [placeFor({ x: 560 }, base).x, placeFor({ x: 729 }, base).x];
+  assert.ok(late[0] > early[0], 'first moves right');
+  assert.ok(late[1] < early[1], 'second moves left');
+});
+
+test('the plan travel reaches the drawn position', () => {
+  const plan = demoPlan();
+  const a = planToScene(plan, 3.1, { width: 1280, height: 720 });
+  const c = planToScene(plan, 5.9, { width: 1280, height: 720 });
+  const drawnA = placeFor({ x: a.scene.keyframes[0].x }, base).x;
+  const drawnC = placeFor({ x: c.scene.keyframes[0].x }, base).x;
+  assert.ok(drawnC > drawnA, drawnA + ' -> ' + drawnC);
 });
 
 console.log('\n' + count + ' tests passed');

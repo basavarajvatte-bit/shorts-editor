@@ -5,7 +5,7 @@
 import { DEFAULT_PARAMS, normaliseParams, evaluatePose, validateParams } from './rig.js';
 import { drawScene } from './scene.js';
 import { drawCharacter, LOGICAL_W, LOGICAL_H } from './draw.js';
-import { planToScene, demoPlan } from './production-bridge.js';
+import { planToScene, demoPlan, placeFor } from './production-bridge.js';
 
 // The frame is widescreen. The character keeps its own 360x640 drawing space
 // and is placed inside the frame, so its proportions never change.
@@ -1016,12 +1016,7 @@ export function renderSceneFrame(scene, time, target, options = {}) {
   const drawn = [];
   frame.characters.forEach((entry, index) => {
     const character = registry.get(entry.id);
-    const base = places[index] || places[0];
-    const place = {
-      x: Number.isFinite(entry.x) ? entry.x : base.x,
-      y: Number.isFinite(entry.y) ? entry.y : base.y,
-      scale: Number.isFinite(entry.scale) ? entry.scale : base.scale,
-    };
+    const place = placeFor(entry, places[index] || places[0]);
     if (!character) {
       drawn.push({ id: entry.id, drawn: false, reason: 'no design in the registry' });
       return;

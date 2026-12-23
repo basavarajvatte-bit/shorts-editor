@@ -191,3 +191,15 @@ export function planToScene(plan, time, frame = { width: 1280, height: 720 }) {
     },
   };
 }
+
+// Which position a character is drawn at. A position from the scene state wins;
+// a missing or non-finite value falls back to the composition default.
+export function placeFor(entry, base) {
+  const fallback = base || { x: 0, y: 0, scale: 1 };
+  const pick = (value, other) => (Number.isFinite(value) ? value : other);
+  return {
+    x: pick(entry && entry.x, fallback.x),
+    y: pick(entry && entry.y, fallback.y),
+    scale: pick(entry && entry.scale, fallback.scale),
+  };
+}
