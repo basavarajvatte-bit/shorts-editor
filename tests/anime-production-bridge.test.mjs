@@ -1,6 +1,6 @@
 // tests/anime-production-bridge.test.mjs - plan to renderer state, frame by frame.
 import assert from 'node:assert/strict';
-import { frameAt, sampleFrames, demoPlan, poseForAction } from '../js/anime/production-bridge.js';
+import { frameAt, sampleFrames, demoPlan, poseForAction, planToScene } from '../js/anime/production-bridge.js';
 import { FORMAT_VERSION } from '../js/anime/production-format.js';
 
 let count = 0;
@@ -113,6 +113,50 @@ test('a track that has not started yet stays idle', () => {
   const frame = frameAt(plan, 8.5);
   assert.equal(frame.characters[1].action, 'idle');
   assert.equal(frame.characters[0].action, 'talk');
+});
+
+
+// --- travel across the scene -------------------------------------------
+
+test('a walk with from and to actually moves the character', () => {
+  const plan = demoPlan();
+  const a = frameAt(plan, 3.1).characters[0];
+  const b = frameAt(plan, 4.5).characters[0];
+  const c = frameAt(plan, 5.9).characters[0];
+  assert.ok(b.travel > a.travel, a.travel + ' -> ' + b.travel);
+  assert.ok(c.travel > b.travel, b.travel + ' -> ' + c.travel);
+});
+
+test('two characters travel independently, in opposite directions', () => {
+  const plan = demoPlan();
+  const early = frameAt(plan, 3.1).characters;
+  const late = frameAt(plan, 5.9).characters;
+  assert.ok(late[0].travel > early[0].travel, 'first moves right');
+  assert.ok(late[1].travel < early[1].travel, 'second moves left');
+});
+
+test('travel reaches the renderer keyframe position', () => {
+  const plan = demoPlan();
+  const a = planToScene(plan, 3.1, { width: 1280, height: 720 });
+  const b = planToScene(plan, 5.9, { width: 1280, height: 720 });
+  assert.ok(b.scene.keyframes[0].x > a.scene.keyframes[0].x, 'keyframe x must change');
+});
+
+test('a plan with no travel keeps the composition position', () => {
+  const plan = demoPlan();
+  const frame = frameAt(plan, 1);
+  assert.equal(frame.characters[0].travel, null);
+});
+
+test('travel needs two different positions', () => {
+  const plan = demoPlan();
+  plan.scenes[1].shots[0].characters[0].to = plan.scenes[1].shots[0].characters[0].from;
+  assert.equal(frameAt(plan, 4).ok, false);
+});
+
+test('travel is deterministic for the same time', () => {
+  const plan = demoPlan();
+  assert.equal(frameAt(plan, 4.5).characters[0].travel, frameAt(plan, 4.5).characters[0].travel);
 });
 
 console.log('\n' + count + ' tests passed');
