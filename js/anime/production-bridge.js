@@ -135,6 +135,8 @@ export function planToScene(plan, time, frame = { width: 1280, height: 720 }) {
   const state = frameAt(plan, time);
   if (!state.ok) return state;
   const places = composition(state.characters.length, state.shot, frame);
+  // The local time inside the current shot drives the walk/run cycle.
+  const localTime = Math.max(0, Math.round((time - (state.localStart || 0)) * 1000) / 1000);
   const characters = state.characters.map((character, index) => {
     const place = places[index] || { x: frame.width / 2, y: frame.height - 120, scale: 1 };
     return {
@@ -153,13 +155,14 @@ export function planToScene(plan, time, frame = { width: 1280, height: 720 }) {
   return {
     ok: true,
     state,
+    localTime,
     scene: {
       id: state.sceneId + '-' + state.shotId,
       background: state.background,
       characters: characters.map((character) => character.id),
       keyframes: characters.map((character) => ({
         characterId: character.id,
-        t: 0,
+        t: localTime,
         pose: character.pose,
         expression: character.expression,
         x: character.x,

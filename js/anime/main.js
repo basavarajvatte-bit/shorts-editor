@@ -975,7 +975,12 @@ function renderAnimControls() {
 export function renderPlanFrame(productionPlan, time, target, options = {}) {
   const built = planToScene(productionPlan, time, { width: STAGE_W, height: STAGE_H });
   if (!built.ok) return built;
-  renderSceneFrame(built.scene, 0, target, options);
+  // Make sure every character in the plan exists, so the renderer never skips one.
+  for (const id of built.scene.characters) {
+    if (!registry.has(id)) registry.add({ id, name: id });
+  }
+  // The renderer needs the shot's own local time, or the walk cycle stays frozen.
+  renderSceneFrame(built.scene, built.localTime, target, options);
   return built;
 }
 
