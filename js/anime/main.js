@@ -1010,12 +1010,18 @@ export function renderSceneFrame(scene, time, target, options = {}) {
   drawLayerGroup(target, plan.background, background.palette, width, height, camera, time);
   drawLayerGroup(target, plan.middle, background.palette, width, height, camera, time);
 
-  // Where everyone stands comes from the composition, not a fixed offset.
+  // The composition decides the default standing place, but a scene state that
+  // carries its own position (a production plan with travel) must win.
   const places = composition(frame.characters.length, camera.shot, { width, height });
   const drawn = [];
   frame.characters.forEach((entry, index) => {
     const character = registry.get(entry.id);
-    const place = places[index] || places[0];
+    const base = places[index] || places[0];
+    const place = {
+      x: Number.isFinite(entry.x) ? entry.x : base.x,
+      y: Number.isFinite(entry.y) ? entry.y : base.y,
+      scale: Number.isFinite(entry.scale) ? entry.scale : base.scale,
+    };
     if (!character) {
       drawn.push({ id: entry.id, drawn: false, reason: 'no design in the registry' });
       return;
