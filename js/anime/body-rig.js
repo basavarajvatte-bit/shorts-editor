@@ -196,7 +196,9 @@ export function lookForPose(poseId) {
 export function bodyFor(spec = {}) {
   const time = Number(spec.time) || 0;
   const to = bodyAt(spec.state || 'standing', time, spec.options || {});
-  if (!spec.fromState || !(Number(spec.mix) > 0)) return to;
+  // Only a missing "from" means "no blend". Mix 0 is a real value: it must
+  // give the starting body, not the destination.
+  if (!spec.fromState) return to;
   const from = bodyAt(spec.fromState, time, spec.options || {});
   return blendBodies(from, to, spec.mix);
 }
