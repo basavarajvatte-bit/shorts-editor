@@ -753,7 +753,10 @@ function drawCharacterPreview() {
   pose.poseId = chosenPose ? chosenPose.value : (character.defaultPose || 'standing_neutral');
   // A test blend overrides the single pose with a blend of two.
   if (blendOverride) {
-    pose.poseId = blendOverride.to;
+    // The rig must follow the state the body is nearest to. Using the
+    // destination id at mix 0 gave a sitting rig under a standing body, which
+    // is why forward mix 0 never matched normal standing.
+    pose.poseId = blendOverride.mix < 0.5 ? blendOverride.from : blendOverride.to;
     pose.fromPose = blendOverride.from;
     pose.mix = blendOverride.mix;
   }
