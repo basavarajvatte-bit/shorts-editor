@@ -3,6 +3,15 @@
 
 export const FORMAT_VERSION = 1;
 
+// Reasonable limits, so one pasted plan cannot freeze a phone.
+export const LIMITS = {
+  characters: 12,
+  scenes: 60,
+  shotsPerScene: 40,
+  tracksPerShot: 12,
+  planBytes: 1024 * 1024,
+};
+
 // What the renderer can actually do today. An action outside this list is an error,
 // never silently swapped for something else.
 export const SUPPORTED_ACTIONS = [
@@ -49,6 +58,9 @@ export function validateProduction(raw) {
   }
   const characters = Array.isArray(raw.characters) ? raw.characters : [];
   if (!characters.length) errors.push('The plan has no characters.');
+  if (characters.length > LIMITS.characters) {
+    errors.push('Too many characters: ' + characters.length + ' (the limit is ' + LIMITS.characters + ').');
+  }
   const ids = [];
   for (const character of characters) {
     if (!character || !character.id) { errors.push('A character has no id.'); continue; }
@@ -58,12 +70,18 @@ export function validateProduction(raw) {
   }
   const scenes = Array.isArray(raw.scenes) ? raw.scenes : [];
   if (!scenes.length) errors.push('The plan has no scenes.');
+  if (scenes.length > LIMITS.scenes) {
+    errors.push('Too many scenes: ' + scenes.length + ' (the limit is ' + LIMITS.scenes + ').');
+  }
   let sceneStart = 0;
   for (const scene of scenes) {
     const where = 'Scene ' + (scene && scene.id ? scene.id : '(no id)');
     if (!scene || !scene.id) { errors.push(where + ': missing scene id'); continue; }
     const shots = Array.isArray(scene.shots) ? scene.shots : [];
     if (!shots.length) { errors.push(where + ': has no shots'); continue; }
+    if (shots.length > LIMITS.shotsPerScene) {
+      errors.push(where + ': too many shots (' + shots.length + ', limit ' + LIMITS.shotsPerScene + ')');
+    }
     if (scene.start !== undefined && scene.start !== sceneStart) {
       errors.push(where + ': starts at ' + scene.start + ' but the previous scene ends at ' + sceneStart);
     }
@@ -84,6 +102,9 @@ export function validateProduction(raw) {
       }
       const tracks = Array.isArray(shot.characters) ? shot.characters : [];
       if (!tracks.length) errors.push(shotWhere + ': no character tracks');
+      if (tracks.length > LIMITS.tracksPerShot) {
+        errors.push(shotWhere + ': too many character tracks (' + tracks.length + ', limit ' + LIMITS.tracksPerShot + ')');
+      }
       for (const track of tracks) checkTrack(track, shotWhere, ids, errors);
     }
     sceneStart = shotStart;

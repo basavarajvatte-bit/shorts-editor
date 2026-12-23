@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {
   validateProduction, planDuration, unresolvedCharacters,
-  FORMAT_VERSION, SUPPORTED_ACTIONS, SUPPORTED_SHOTS, SUPPORTED_EXPRESSIONS,
+  FORMAT_VERSION, SUPPORTED_ACTIONS, SUPPORTED_SHOTS, SUPPORTED_EXPRESSIONS, LIMITS,
 } from '../js/anime/production-format.js';
 
 let count = 0;
@@ -176,6 +176,66 @@ test('Hindi dialogue is kept as text', () => {
   const result = validateProduction(plan);
   assert.equal(result.ok, true);
   assert.equal(result.plan.scenes[0].shots[1].characters[0].dialogue, 'मैं आ रहा हूँ।');
+});
+
+
+// --- safety and limits --------------------------------------------------
+
+test('malformed shapes are refused, not thrown on', () => {
+  assert.equal(validateProduction('{"version":1}').ok, false);
+  assert.equal(validateProduction([]).ok, false);
+  assert.equal(validateProduction(42).ok, false);
+});
+
+test('a scene with no shots is refused', () => {
+  const plan = goodPlan();
+  plan.scenes[0].shots = [];
+  assert.equal(validateProduction(plan).ok, false);
+});
+
+test('a track without a character id is refused', () => {
+  const plan = goodPlan();
+  plan.scenes[0].shots[0].characters[0].characterId = undefined;
+  assert.equal(validateProduction(plan).ok, false);
+});
+
+test('NaN and Infinity in timing are refused', () => {
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    const plan = goodPlan();
+    plan.scenes[0].shots[0].duration = bad;
+    assert.equal(validateProduction(plan).ok, false, String(bad));
+  }
+});
+
+test('too many characters are refused with a readable message', () => {
+  const plan = goodPlan();
+  plan.characters = Array.from({ length: LIMITS.characters + 1 }, (unused, index) => ({ id: 'C' + index, name: 'C' + index }));
+  const result = validateProduction(plan);
+  assert.equal(result.ok, false);
+  assert.match(result.errors.join(' '), /Too many characters/);
+});
+
+test('too many scenes are refused', () => {
+  const plan = goodPlan();
+  plan.scenes = Array.from({ length: LIMITS.scenes + 1 }, (unused, index) => ({ id: 'S' + index, shots: [] }));
+  const result = validateProduction(plan);
+  assert.equal(result.ok, false);
+  assert.match(result.errors.join(' '), /Too many scenes/);
+});
+
+test('too many tracks in one shot are refused', () => {
+  const plan = goodPlan();
+  plan.scenes[0].shots[0].characters = Array.from({ length: LIMITS.tracksPerShot + 1 }, () => ({ characterId: 'CHAR_GABBAR', start: 0, duration: 1 }));
+  const result = validateProduction(plan);
+  assert.equal(result.ok, false);
+  assert.match(result.errors.join(' '), /too many character tracks/i);
+});
+
+test('an extreme coordinate is still just a number, and travel must differ', () => {
+  const plan = goodPlan();
+  plan.scenes[0].shots[1].characters[0].from = 0;
+  plan.scenes[0].shots[1].characters[0].to = 0;
+  assert.equal(validateProduction(plan).ok, false);
 });
 
 console.log('\n' + count + ' tests passed');
