@@ -56,3 +56,20 @@ export function chooseBlendPath(override) {
   if (clamped >= 1) return { mode: 'destination', from: override.from, to: override.to, mix: 1 };
   return { mode: 'blend', from: override.from, to: override.to, mix: clamped };
 }
+
+// Where the face is pointing. A look direction must turn the face, not only
+// roll the head, so this is kept pure and tested.
+export function faceTurnFor(bodyTurn, poseHeadTurn, lookHeadTurn) {
+  const body = Number(bodyTurn) || 0;
+  const head = (Number(poseHeadTurn) || 0) + (Number(lookHeadTurn) || 0);
+  const facing = Math.max(-1, Math.min(1, head / 30));
+  return Math.max(-1, Math.min(1, body + facing));
+}
+
+// How far the face slides inside the head, so up and down read as a gaze change.
+export function faceShiftFor(lookHeadTilt, lookHeadTurn) {
+  return {
+    x: (Number(lookHeadTurn) || 0) * 0.12,
+    y: (Number(lookHeadTilt) || 0) * 0.35,
+  };
+}

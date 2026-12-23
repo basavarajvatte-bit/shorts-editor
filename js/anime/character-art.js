@@ -7,6 +7,7 @@
 
 import { createRig, solveTwoBoneIK } from './rig-solver.js';
 import { bodyAt, bodyFor, legsFor, spineAt, blendBodies, lookForPose } from './body-rig.js';
+import { faceTurnFor, faceShiftFor } from './test-hooks.js';
 
 function shade(hex, amount) {
   const text = String(hex || '#000000').replace('#', '');
@@ -748,8 +749,8 @@ export function drawDetailedCharacter(ctx, pose, params) {
   // head on top of the neck.
   const headLook = lookForPose(pose.poseId);
   // A look direction must change the facing, not just roll the head.
-  const headFacing = Math.max(-1, Math.min(1, (((pose.headTurn || 0) + (headLook.headTurn || 0)) / 30)));
-  const faceTurn = Math.max(-1, Math.min(1, turn + headFacing));
+  const faceTurn = faceTurnFor(turn, pose.headTurn, headLook.headTurn);
+  const faceShift = faceShiftFor(headLook.headTilt, headLook.headTurn);
   const spine = spineAt({
     lean: (solvedNow ? solvedNow.body.lean : 0) + (pose.lean || 0) + (rigNow.lean || 0),
     side: (solvedNow ? solvedNow.body.side : 0) + (pose.side || 0) + (rigNow.side || 0),
@@ -829,8 +830,7 @@ export function drawDetailedCharacter(ctx, pose, params) {
   ctx.restore();
 
   // The head sits on the neck and can turn further.
-  ctx.translate(turn * 10 + (spine.turn || 0) * 0.7 + (headLook.headTurn || 0) * 0.12,
-    6 + (headLook.headTilt || 0) * 0.35);
+  ctx.translate(turn * 10 + (spine.turn || 0) * 0.7 + faceShift.x, 6 + faceShift.y);
   // A head roll past about 18 degrees reads as a broken neck, so it is capped.
   const headRoll = Math.max(-18, Math.min(18, spine.head || 0));
   ctx.rotate((headRoll * Math.PI) / 180);

@@ -2,7 +2,7 @@
 // Run with: node tests/anime-test-hooks.test.mjs
 
 import assert from 'node:assert/strict';
-import { validateBlend, snapshotFrame, frameSummary, chooseBlendPath } from '../js/anime/test-hooks.js';
+import { validateBlend, snapshotFrame, frameSummary, chooseBlendPath, faceTurnFor, faceShiftFor } from '../js/anime/test-hooks.js';
 import { isPose } from '../js/anime/pose-system.js';
 
 let count = 0;
@@ -139,6 +139,46 @@ test('the rule is deterministic', () => {
     chooseBlendPath({ from: 'a', to: 'b', mix: 0.5 }),
     chooseBlendPath({ from: 'a', to: 'b', mix: 0.5 }),
   );
+});
+
+
+// --- head facing --------------------------------------------------------
+
+test('a look direction turns the face, not just the head', () => {
+  assert.ok(faceTurnFor(0, 0, -16) < -0.4, 'left');
+  assert.ok(faceTurnFor(0, 0, 16) > 0.4, 'right');
+});
+
+test('neutral faces straight ahead', () => {
+  assert.equal(faceTurnFor(0, 0, 0), 0);
+});
+
+test('left and right facing are mirror images', () => {
+  assert.equal(faceTurnFor(0, 0, -16), -faceTurnFor(0, 0, 16));
+});
+
+test('facing is clamped to a usable range', () => {
+  assert.equal(faceTurnFor(0, 0, 400), 1);
+  assert.equal(faceTurnFor(0, 0, -400), -1);
+});
+
+test('invalid facing input falls back to neutral', () => {
+  assert.equal(faceTurnFor(undefined, undefined, undefined), 0);
+  assert.equal(faceTurnFor('x', null, NaN), 0);
+});
+
+test('body turn and head look add together', () => {
+  assert.ok(faceTurnFor(0.5, 0, 15) > faceTurnFor(0.5, 0, 0));
+});
+
+test('up and down move the face vertically', () => {
+  assert.ok(faceShiftFor(-10, 0).y < 0, 'up moves the face up');
+  assert.ok(faceShiftFor(10, 0).y > 0, 'down moves the face down');
+  assert.equal(faceShiftFor(0, 0).y, 0);
+});
+
+test('the face shift is deterministic', () => {
+  assert.deepEqual(faceShiftFor(-8, 12), faceShiftFor(-8, 12));
 });
 
 console.log('\n' + count + ' tests passed');
