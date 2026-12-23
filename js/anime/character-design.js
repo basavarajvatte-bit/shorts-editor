@@ -48,7 +48,7 @@ export function paramsFromCharacter(character, base = {}) {
     lookNumbers: lookNumbers(look),
     openCollar: look.collar === 'open',
     // A character with a full look is drawn by character-art.js.
-    detailed: Boolean(character && character.look),
+    detailed: true,
     look,
     turn: Number(base.turn) || 0,
     // The rig needs to know which pose and which moment it is drawing.
