@@ -3,8 +3,7 @@
 
 import { validateProduction } from './production-format.js';
 import { planToScene, demoPlan } from './production-bridge.js';
-import { renderSceneFrame } from './main.js';
-import { createRegistry } from './character-registry.js';
+import { renderPlanFrame } from './main.js';
 
 const code = document.getElementById('code');
 const runButton = document.getElementById('run');
@@ -12,7 +11,6 @@ const downloadButton = document.getElementById('download');
 const statusLine = document.getElementById('status');
 const canvas = document.getElementById('stage');
 const player = document.getElementById('player');
-const registry = createRegistry();
 const ctx = canvas.getContext('2d');
 const FPS = 24;
 
@@ -36,14 +34,10 @@ function parse(text) {
   return validateProduction(plan);
 }
 
+// One shared path: the same function the preview uses, so recording cannot
+// drift from the preview or use a different character registry.
 function drawFrame(plan, time) {
-  const built = planToScene(plan, time, { width: canvas.width, height: canvas.height });
-  if (!built.ok) return built;
-  for (const id of built.scene.characters) {
-    if (!registry.has(id)) registry.add({ id, name: id });
-  }
-  renderSceneFrame(built.scene, built.localTime, ctx);
-  return built;
+  return renderPlanFrame(plan, time, ctx);
 }
 
 // Draw the whole production once, so the user sees it even before export.
