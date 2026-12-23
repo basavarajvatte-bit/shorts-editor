@@ -121,4 +121,6 @@ downloadButton.addEventListener('click', () => {
 });
 
 code.value = JSON.stringify(demoPlan(), null, 1);
-window.executor = { parse, drawFrame, demoPlan };
+// The preview hook lets a test compare the same run's canvas against the
+// recorded video. It only draws; it decides nothing.
+window.executor = { parse, drawFrame, demoPlan, canvas };
