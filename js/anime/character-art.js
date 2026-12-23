@@ -791,6 +791,12 @@ export function drawDetailedCharacter(ctx, pose, params) {
   if (spine.side) {
     ctx.transform(1, 0, Math.tan(((spine.side * 0.6) * Math.PI) / 180), 1, 0, 0);
   }
+  // A turn was computed but never drawn, which is why turning looked like
+  // standing. Shift and shear the torso so the body reads as turned.
+  if (spine.turn) {
+    ctx.translate(spine.turn * 0.45, 0);
+    ctx.transform(1, 0, Math.tan(((spine.turn * 0.22) * Math.PI) / 180), 1, 0, 0);
+  }
   torso(ctx, look);
   dhoti(ctx, look);
   ctx.restore();
@@ -820,8 +826,10 @@ export function drawDetailedCharacter(ctx, pose, params) {
   ctx.restore();
 
   // The head sits on the neck and can turn further.
-  ctx.translate(turn * 10, 6);
-  ctx.rotate(((spine.head || 0) * Math.PI) / 180);
+  ctx.translate(turn * 10 + (spine.turn || 0) * 0.7, 6);
+  // A head roll past about 18 degrees reads as a broken neck, so it is capped.
+  const headRoll = Math.max(-18, Math.min(18, spine.head || 0));
+  ctx.rotate((headRoll * Math.PI) / 180);
   ctx.scale((1 - Math.abs(turn) * 0.06) * 1.1, 1.1);
 
   faceShape(ctx, look, turn);

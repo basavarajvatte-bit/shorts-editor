@@ -181,8 +181,8 @@ export function bodyAt(state, t, options = {}) {
 // How far a look pose turns or tilts the head. The eyes keep their own
 // direction; this is the head moving on top of the neck.
 export const LOOK_POSES = {
-  looking_left: { headTurn: -38, headTilt: 0 },
-  looking_right: { headTurn: 38, headTilt: 0 },
+  looking_left: { headTurn: -16, headTilt: 0 },
+  looking_right: { headTurn: 16, headTilt: 0 },
   looking_up: { headTurn: 0, headTilt: -16 },
   looking_down: { headTurn: 0, headTilt: 16 },
 };
