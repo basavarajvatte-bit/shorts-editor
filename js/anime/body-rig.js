@@ -149,7 +149,9 @@ export function bodyAt(state, t, options = {}) {
     // Arms swing the opposite way to the legs.
     body.armSwing = [-left.forward * 0.9, -right.forward * 0.9];
     body.hipDrop = running ? 6 : 2;
-    body.lean = leanBase + (running ? 14 : 4);
+    // The pose already carries its own lean, so adding a large constant on top
+    // double counted it and made the body look like it was falling.
+    body.lean = leanBase + (running ? 6 : 1);
     body.headTurn = turn * 0.3;
   }
 

@@ -239,4 +239,54 @@ test('a head turn does not move the chest', () => {
   assert.ok(a.head > b.head);
 });
 
+
+// --- walking and running must stay upright ------------------------------
+
+test('walking keeps the body upright through the cycle', () => {
+  for (let time = 0; time < 1; time += 0.05) {
+    const body = bodyAt('walking', time);
+    assert.ok(Math.abs(body.lean) <= 8, 'lean ' + body.lean + ' at ' + time);
+  }
+});
+
+test('running leans forward but never past a controlled angle', () => {
+  for (let time = 0; time < 1; time += 0.05) {
+    const body = bodyAt('running', time);
+    assert.ok(body.lean >= 0 && body.lean <= 16, 'lean ' + body.lean + ' at ' + time);
+  }
+});
+
+test('walking feet stay on the ground while planted', () => {
+  for (let time = 0; time < 1; time += 0.05) {
+    const body = bodyAt('walking', time);
+    for (const foot of body.feet) {
+      assert.ok(foot.y <= 112.01, 'foot y ' + foot.y);
+      assert.ok(Number.isFinite(foot.x), 'foot x');
+    }
+  }
+});
+
+test('walking is deterministic at a given time', () => {
+  assert.deepEqual(bodyAt('walking', 0.37), bodyAt('walking', 0.37));
+});
+
+test('a walking cycle repeats every 1.05 s', () => {
+  const a = bodyAt('walking', 0.2);
+  const c = bodyAt('walking', 0.2 + 1.05);
+  assert.ok(Math.abs(a.lean - c.lean) < 0.001, 'lean');
+  for (let i = 0; i < 2; i++) {
+    assert.ok(Math.abs(a.feet[i].x - c.feet[i].x) < 0.001, 'foot x ' + i);
+    assert.ok(Math.abs(a.feet[i].y - c.feet[i].y) < 0.001, 'foot y ' + i);
+  }
+});
+
+test('a running cycle repeats every 0.62 s', () => {
+  const a = bodyAt('running', 0.2);
+  const c = bodyAt('running', 0.2 + 0.62);
+  assert.ok(Math.abs(a.lean - c.lean) < 0.001, 'lean');
+  for (let i = 0; i < 2; i++) {
+    assert.ok(Math.abs(a.feet[i].x - c.feet[i].x) < 0.001, 'foot x ' + i);
+  }
+});
+
 console.log('\n' + count + ' tests passed');
