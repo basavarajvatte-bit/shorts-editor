@@ -739,7 +739,7 @@ export function drawDetailedCharacter(ctx, pose, params) {
 
   // Back hair first, then the body, then the head. The whole figure moves
   // together, so a lowered hip never tears the neck open.
-  const rigNow = rigFor(params.poseId || pose.poseId || 'standing_neutral', params.time || 0);
+  const rigNow = rigFor(params.rigPoseId || params.poseId || pose.poseId || 'standing_neutral', params.time || 0);
   const solvedNow = legAnglesForPose({ ...pose, bodyState: params.bodyState, time: params.time });
   const dropNow = solvedNow ? solvedNow.body.hipDrop : (rigNow.sit ? 26 : 0);
   // The spine turns a lean into a curve: pelvis, lower, upper and chest each
