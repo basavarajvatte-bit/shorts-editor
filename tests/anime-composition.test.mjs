@@ -88,4 +88,37 @@ test('the staging can be described in words', () => {
   assert.ok(/2 characters in a medium shot/.test(describeComposition(2, 'medium')));
 });
 
+
+// --- cast sizes up to six ----------------------------------------------
+
+test('six characters get six separate places', () => {
+  const places = composition(6, 'medium', { width: 1280, height: 720 });
+  assert.equal(places.length, 6);
+});
+
+test('every cast size from one to six is fully placed', () => {
+  for (const count of [1, 2, 3, 4, 5, 6]) {
+    assert.equal(composition(count, 'medium', { width: 1280, height: 720 }).length, count, String(count));
+  }
+});
+
+test('six characters stay inside the frame', () => {
+  for (const place of composition(6, 'medium', { width: 1280, height: 720 })) {
+    assert.ok(place.x > 0 && place.x < 1280, 'x ' + place.x);
+    assert.ok(place.scale > 0.2, 'scale ' + place.scale);
+  }
+});
+
+test('six characters keep their own x position', () => {
+  const xs = composition(6, 'medium', { width: 1280, height: 720 }).map((p) => Math.round(p.x));
+  assert.equal(new Set(xs).size, 6);
+});
+
+test('six characters are evenly spaced, not bunched', () => {
+  const xs = composition(6, 'medium', { width: 1280, height: 720 }).map((p) => p.x);
+  const gaps = [];
+  for (let i = 1; i < xs.length; i++) gaps.push(xs[i] - xs[i - 1]);
+  for (const gap of gaps) assert.ok(Math.abs(gap - gaps[0]) < 1.5, gaps.join(','));
+});
+
 console.log('\n' + count + ' tests passed');

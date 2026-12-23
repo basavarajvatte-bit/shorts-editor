@@ -24,9 +24,11 @@ export function stageFor(shot) {
 // Even spacing across the frame for 1 to 4 people.
 function offsets(count, spread) {
   if (count <= 1) return [0];
-  if (count === 2) return [-spread, spread];
-  if (count === 3) return [-spread, 0, spread];
-  return [-spread, -spread / 3, spread / 3, spread];
+  // Evenly spaced for any cast size. The old version returned four values for
+  // every count, so the fifth and sixth character were placed at NaN and were
+  // never visible. One, two, three and four keep the same positions as before.
+  const step = (spread * 2) / (count - 1);
+  return Array.from({ length: count }, (unused, index) => -spread + step * index);
 }
 
 // The staging for a cast in one frame.
