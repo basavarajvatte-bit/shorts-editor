@@ -316,4 +316,17 @@ test('the missing-design state is deterministic', () => {
   assert.equal(paramsFromCharacter({ id: 'D' }).missingDesign, paramsFromCharacter({ id: 'D' }).missingDesign);
 });
 
+
+test('a word-based hair colour is a real colour, not the default pink', () => {
+  const params = paramsFromCharacter({ hairColour: 'black', clothing: 'blue kurta' });
+  assert.equal(params.missingDesign, false);
+  assert.notEqual(params.hair, '#f2a0c0');
+  assert.notEqual(params.outfit, '#4a6fd4');
+});
+
+test('a saved look keeps its own hair colour', () => {
+  const params = paramsFromCharacter({ look: { hairColour: '#123456' } });
+  assert.equal(params.hair, '#123456');
+});
+
 console.log('\n' + count + ' tests passed');

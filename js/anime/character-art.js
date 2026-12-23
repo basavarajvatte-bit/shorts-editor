@@ -729,12 +729,20 @@ function legs(ctx, look, angles, solved, state) {
 // --- the whole character ------------------------------------------------
 
 export function drawDetailedCharacter(ctx, pose, params) {
-  const look = {
+  // Colours decided by character-design.js must win, or a character described
+  // in words (HAIR: black) and a missing-design placeholder both render with
+  // the default palette. A saved look still overrides everything.
+  const base = {
     faceShape: 'oval', jawWidth: 1, browStyle: 'normal', eyeShape: 'round',
     moustache: 'none', beard: 'none', hairStyle: 'long', hairColour: '#2b2320',
     skinTone: '#f7d9c4', eyeColour: '#3fb8c8', build: 'normal', shoulderWidth: 1,
-    clothing: '#6b5540', clothingTrim: '#3a2a1c', collar: 'open', ...(params.look || {}),
+    clothing: '#6b5540', clothingTrim: '#3a2a1c', collar: 'open',
   };
+  const look = { ...base, ...(params.look || {}) };
+  if (!params.look || !params.look.hairColour) { if (params.hair) look.hairColour = params.hair; }
+  if (!params.look || !params.look.clothing) { if (params.outfit) look.clothing = params.outfit; }
+  if (!params.look || !params.look.skinTone) { if (params.skin) look.skinTone = params.skin; }
+  if (!params.look || !params.look.eyeColour) { if (params.eye) look.eyeColour = params.eye; }
   const turn = Math.max(-1, Math.min(1, Number(params.turn) || 0));
   const hairColour = look.hairColour;
 
@@ -766,16 +774,16 @@ export function drawDetailedCharacter(ctx, pose, params) {
   // a generic character pretending to be a real one.
   if (params.missingDesign) {
     ctx.save();
-    ctx.translate(0, -196);
+    ctx.translate(0, -206);
     ctx.strokeStyle = '#f0c000';
     ctx.setLineDash([6, 5]);
     ctx.lineWidth = 3;
-    ctx.strokeRect(-40, -34, 80, 44);
+    ctx.strokeRect(-34, -26, 68, 34);
     ctx.setLineDash([]);
     ctx.fillStyle = '#f0c000';
     ctx.font = 'bold 26px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('?', 0, 2);
+    ctx.fillText('?', 0, 0);
     ctx.restore();
   }
 

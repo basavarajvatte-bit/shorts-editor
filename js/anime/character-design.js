@@ -38,21 +38,33 @@ export function paramsFromCharacter(character, base = {}) {
 
   // A character with no saved design must not be dressed up as a real one.
   const savedLook = (character && character.look) || null;
+  // Resolve the colours once, then hand the same values to the renderer inside
+  // `look`. Before this, `look` always carried the blank pink defaults, so a
+  // character described in words was drawn pink and a missing design was too.
+  const wordHair = colourFrom(character && character.hairColour, look.hairColour || '#f2a0c0');
+  const wordEye = colourFrom(character && character.eyeColour, look.eyeColour || '#3fb8c8');
+  const wordSkin = colourFrom(character && character.skinTone, look.skinTone || skin);
+  const wordOutfit = colourFrom(character && character.clothing, look.clothing || '#4a6fd4');
+  const resolved = hasSavedDesignNow(character, savedLook)
+    ? { hair: wordHair, eye: wordEye, skin: wordSkin, outfit: wordOutfit }
+    : { hair: '#8d8d8d', eye: '#6f6f6f', skin: '#d8d8d8', outfit: '#a5a5a5' };
+  look.hairColour = resolved.hair;
+  look.eyeColour = resolved.eye;
+  look.skinTone = resolved.skin;
+  look.clothing = resolved.outfit;
   // A design can come from a saved look or from the words used to describe the
   // character. Only a character with neither is a missing design.
-  const DESIGN_WORDS = ['hairStyle', 'hairColour', 'eyeColour', 'skinTone', 'clothing', 'accessories', 'footwear'];
-  const hasSavedDesign = !!((savedLook && Object.keys(savedLook).length)
-    || DESIGN_WORDS.some((key) => character && character[key]));
+  const hasSavedDesign = hasSavedDesignNow(character, savedLook);
 
   return {
     seed: Number(base.seed) || 20260101,
     missingDesign: !hasSavedDesign,
     hairStyle,
     bald: look.hairStyle === 'bald',
-    hair: hasSavedDesign ? colourFrom(character && character.hairColour, look.hairColour || '#f2a0c0') : '#8d8d8d',
-    eye: hasSavedDesign ? colourFrom(character && character.eyeColour, look.eyeColour || '#3fb8c8') : '#6f6f6f',
-    skin: hasSavedDesign ? colourFrom(character && character.skinTone, look.skinTone || skin) : '#d8d8d8',
-    outfit: hasSavedDesign ? colourFrom(character && character.clothing, look.clothing || '#4a6fd4') : '#a5a5a5',
+    hair: resolved.hair,
+    eye: resolved.eye,
+    skin: resolved.skin,
+    outfit: resolved.outfit,
     ribbon: colourFrom(character && character.accessories, '#ffd24a'),
     lookNumbers: lookNumbers(look),
     openCollar: look.collar === 'open',
@@ -93,4 +105,11 @@ export function designLimitations(character) {
   if (character && character.age) limits.push('age is kept as a note');
   if (character && character.voice) limits.push('the voice description is kept for the audio step');
   return limits;
+}
+
+// A design exists when the character has a saved look or was described in words.
+function hasSavedDesignNow(character, savedLook) {
+  const DESIGN_WORDS = ['hairStyle', 'hairColour', 'eyeColour', 'skinTone', 'clothing', 'accessories', 'footwear'];
+  return !!((savedLook && Object.keys(savedLook).length)
+    || DESIGN_WORDS.some((key) => character && character[key]));
 }
