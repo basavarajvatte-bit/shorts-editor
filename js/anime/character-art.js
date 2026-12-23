@@ -747,6 +747,9 @@ export function drawDetailedCharacter(ctx, pose, params) {
   // The pose's own lean comes from the rig table, and a look pose turns the
   // head on top of the neck.
   const headLook = lookForPose(pose.poseId);
+  // A look direction must change the facing, not just roll the head.
+  const headFacing = Math.max(-1, Math.min(1, (((pose.headTurn || 0) + (headLook.headTurn || 0)) / 30)));
+  const faceTurn = Math.max(-1, Math.min(1, turn + headFacing));
   const spine = spineAt({
     lean: (solvedNow ? solvedNow.body.lean : 0) + (pose.lean || 0) + (rigNow.lean || 0),
     side: (solvedNow ? solvedNow.body.side : 0) + (pose.side || 0) + (rigNow.side || 0),
@@ -826,22 +829,23 @@ export function drawDetailedCharacter(ctx, pose, params) {
   ctx.restore();
 
   // The head sits on the neck and can turn further.
-  ctx.translate(turn * 10 + (spine.turn || 0) * 0.7, 6);
+  ctx.translate(turn * 10 + (spine.turn || 0) * 0.7 + (headLook.headTurn || 0) * 0.12,
+    6 + (headLook.headTilt || 0) * 0.35);
   // A head roll past about 18 degrees reads as a broken neck, so it is capped.
   const headRoll = Math.max(-18, Math.min(18, spine.head || 0));
   ctx.rotate((headRoll * Math.PI) / 180);
   ctx.scale((1 - Math.abs(turn) * 0.06) * 1.1, 1.1);
 
-  faceShape(ctx, look, turn);
+  faceShape(ctx, look, faceTurn);
   ctx.fillStyle = look.skinTone;
   ctx.fill();
   ctx.save();
-  faceShape(ctx, look, turn);
-  faceShading(ctx, look, turn);
+  faceShape(ctx, look, faceTurn);
+  faceShading(ctx, look, faceTurn);
   ctx.restore();
   ctx.strokeStyle = rgba('#3a2418', 0.45);
   ctx.lineWidth = 1.6;
-  faceShape(ctx, look, turn);
+  faceShape(ctx, look, faceTurn);
   ctx.stroke();
 
   ears(ctx, look, turn);
@@ -849,7 +853,7 @@ export function drawDetailedCharacter(ctx, pose, params) {
   // In a three-quarter view the far eye sits closer to the nose and is smaller.
   eye(ctx, -22 - turn * 10, -100, look, pose, -1, turn);
   eye(ctx, 24 - turn * 12, -100, look, pose, 1, turn);
-  nose(ctx, look, turn);
+  nose(ctx, look, faceTurn);
   beard(ctx, look, shade(hairColour, 10));
   moustache(ctx, look, turn, shade(hairColour, 12));
   mouth(ctx, pose, look);
