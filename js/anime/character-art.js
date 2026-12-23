@@ -653,6 +653,9 @@ function dhoti(ctx, look) {
 // A leg from the hip, with a knee pivot and a foot at the ankle.
 // The legs, solved from foot targets when the pose carries a body state.
 const POSE_TO_STATE = {
+  // The standing poses are the "from" of almost every transition; without
+  // them the blend had nothing to blend from and the mix was ignored.
+  standing_neutral: 'standing', standing_relaxed: 'standing', standing_confident: 'standing',
   walking: 'walking', running: 'running', sitting: 'sitting', sitting_floor: 'sitting',
   standing_up: 'standing_up', turning: 'turning',
 };
