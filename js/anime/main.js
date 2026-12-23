@@ -12,6 +12,11 @@ const STAGE_W = 1280;
 const STAGE_H = 720;
 const STAGE_X = STAGE_W / 2 - LOGICAL_W / 2;   // centre the character space
 const STAGE_Y = (STAGE_H - LOGICAL_H) / 2;
+
+// The last frame the renderer actually drew, kept for tests. A defensive copy
+// is returned, so nothing outside can change the renderer's own state.
+let lastFrame = null;
+let blendOverride = null;
 import { cameraAt, driftKeys } from './scene.js';
 import { buildSwatches, setToggle, selectOne, setStatus, setTimeLabel, HAIR_COLOURS, EYE_COLOURS } from './ui.js';
 import { exportSize, runExport, describeFormats, createExportLock, estimateExportBytes, frameCount } from './recorder.js';
@@ -22,7 +27,7 @@ import { parseCharacterPrompt } from './character-prompt-parser.js';
 import { EXPRESSIONS, expressionLabel, applyExpression } from './expression-system.js';
 import { paramsFromCharacter, drawDesign, designLimitations } from './character-design.js';
 import { planMappings, applyMappings, validateSceneReferences, serialiseMappings, resolveCharacters, withoutMissing } from './character-bridge.js';
-import { POSES, poseIds, getPose, poseLimitations } from './pose-system.js';
+import { POSES, poseIds, getPose, isPose, poseLimitations } from './pose-system.js';
 import { stateAt, drawStateAt, addKeyframe, removeKeyframe, sortKeys, sceneLimitations } from './animation-engine.js';
 import { PRESETS, getPreset, presetIds, presetFor, resolveBackground, describeBackground } from './background-system.js';
 import {
@@ -739,6 +744,12 @@ function drawCharacterPreview() {
   const chosenPose = document.getElementById('animPose');
   const pose = evaluatePose(paramsFromCharacter(character, state.params), state.time, 0);
   pose.poseId = chosenPose ? chosenPose.value : (character.defaultPose || 'standing_neutral');
+  // A test blend overrides the single pose with a blend of two.
+  if (blendOverride) {
+    pose.poseId = blendOverride.to;
+    pose.fromPose = blendOverride.from;
+    pose.mix = blendOverride.mix;
+  }
   ctx.save();
   ctx.fillStyle = '#1a1724';
   ctx.fillRect(0, 0, STAGE_W, STAGE_H);
@@ -968,10 +979,26 @@ export function renderSceneFrame(scene, time, target, options = {}) {
 
   // Where everyone stands comes from the composition, not a fixed offset.
   const places = composition(frame.characters.length, camera.shot, { width, height });
+  const drawn = [];
   frame.characters.forEach((entry, index) => {
     const character = registry.get(entry.id);
-    if (!character) return;
     const place = places[index] || places[0];
+    if (!character) {
+      drawn.push({ id: entry.id, drawn: false, reason: 'no design in the registry' });
+      return;
+    }
+    drawn.push({
+      id: entry.id,
+      name: character.name,
+      drawn: true,
+      hasLook: !!character.look,
+      x: place.x,
+      y: place.y,
+      scale: place.scale,
+      pose: entry.pose,
+      fromPose: entry.fromPose || null,
+      mix: entry.mix === undefined ? null : entry.mix,
+    });
     drawDesign(target, drawCharacter, character, {
       ...entry.draw,
       poseId: entry.pose,
@@ -988,6 +1015,16 @@ export function renderSceneFrame(scene, time, target, options = {}) {
       scale: place.scale,
     });
   });
+
+  // Keep a copy for the frame hook, never the live objects.
+  lastFrame = {
+    available: true,
+    sceneCharacters: ((scene && scene.characters) || []).length,
+    frameCharacters: frame.characters.length,
+    time: frame.time,
+    shot: camera.shot,
+    drawn,
+  };
 
   drawLayerGroup(target, plan.foreground, background.palette, width, height, camera, time);
   target.restore();
@@ -2075,6 +2112,28 @@ window.__anime = {
   saveProject() { return saveProject(); },
   get saveState() { return saveState; },
   get progress() { return progress.state; },
+  // Read-only snapshot of the frame that was actually drawn.
+  frame() {
+    if (!lastFrame) return { available: false, reason: 'No frame has been drawn yet.' };
+    return JSON.parse(JSON.stringify(lastFrame));
+  },
+  // Test-only: drive the real blend path in the preview.
+  setBodyBlend(from, to, mix) {
+    const fromPose = String(from || '');
+    const toPose = String(to || '');
+    if (!isPose(fromPose)) return { ok: false, error: 'Unknown starting pose: ' + fromPose };
+    if (!isPose(toPose)) return { ok: false, error: 'Unknown ending pose: ' + toPose };
+    const amount = Number(mix);
+    if (!Number.isFinite(amount)) return { ok: false, error: 'The blend amount must be a number.' };
+    blendOverride = { from: fromPose, to: toPose, mix: Math.max(0, Math.min(1, amount)) };
+    const shown = drawCharacterPreview();
+    return { ok: true, applied: { ...blendOverride }, drew: !!shown };
+  },
+  clearBodyBlend() {
+    blendOverride = null;
+    drawCharacterPreview();
+    return { ok: true };
+  },
   get missing() { return pendingMissing.map((entry) => entry.name); },
   createMissingCharacters() { createMissingCharacters(); },
   continueWithoutMissing() { return continueWithoutMissing(); },
