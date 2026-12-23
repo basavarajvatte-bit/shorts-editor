@@ -2132,7 +2132,10 @@ window.__anime = {
     if (!checked.ok) return checked;
     // A second request while one is running continues from where the body is,
     // instead of snapping back to the new pair's start.
-    if (blendOverride && checked.blend.from === blendOverride.to) {
+    // Only a transition that is still in flight can be continued. A finished
+    // blend (mix 0 or 1) must never chain, or the next request is corrupted.
+    const midFlight = blendOverride && blendOverride.mix > 0 && blendOverride.mix < 1;
+    if (midFlight && checked.blend.from === blendOverride.to) {
       const carried = blendOverride.mix + (1 - blendOverride.mix) * checked.blend.mix;
       blendOverride = { from: blendOverride.from, to: checked.blend.to, mix: Math.max(0, Math.min(1, carried)) };
       const shown = drawCharacterPreview();
