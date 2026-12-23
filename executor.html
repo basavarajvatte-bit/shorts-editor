@@ -30,6 +30,14 @@
 <div id="blank" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;display:grid;place-items:center;color:#6b6580;font-size:14px">Nothing rendered yet</div>
 <video id="player" controls playsinline></video>
 <button id="download" disabled>DOWNLOAD VIDEO</button>
+<script>
+  // Without this the executor cannot load offline at all.
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+</script>
 <script type="module" src="js/anime/executor.js"></script>
 </body>
 </html>
