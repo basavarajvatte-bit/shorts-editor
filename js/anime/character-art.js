@@ -677,6 +677,9 @@ function legs(ctx, look, angles, solved, state) {
   const skin = look.skinTone;
   const cloth = shade(look.clothing, 18);
   for (const side of [-1, 1]) {
+    // Root cause of the sitting bug: this index did not exist, so the solved
+    // IK angles were never used and every leg fell back to the old rig angles.
+    const index = side < 0 ? 0 : 1;
     const joint = side < 0 ? angles[0] : angles[1];
     ctx.save();
     ctx.translate(side * 20, 150);
