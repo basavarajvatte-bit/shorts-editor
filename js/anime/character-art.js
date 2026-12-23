@@ -7,7 +7,7 @@
 
 import { createRig, solveTwoBoneIK } from './rig-solver.js';
 import { bodyAt, bodyFor, legsFor, spineAt, blendBodies, lookForPose } from './body-rig.js';
-import { faceTurnFor, faceShiftFor } from './test-hooks.js';
+import { faceTurnFor, faceShiftFor, headAnchor } from './test-hooks.js';
 
 function shade(hex, amount) {
   const text = String(hex || '#000000').replace('#', '');
@@ -773,8 +773,9 @@ export function drawDetailedCharacter(ctx, pose, params) {
   // A character with no saved design is shown as a marked placeholder, not as
   // a generic character pretending to be a real one.
   if (params.missingDesign) {
+    const anchor = headAnchor(spine, 1);
     ctx.save();
-    ctx.translate(0, -206);
+    ctx.translate(anchor.x, anchor.y);
     ctx.strokeStyle = '#f0c000';
     ctx.setLineDash([6, 5]);
     ctx.lineWidth = 3;

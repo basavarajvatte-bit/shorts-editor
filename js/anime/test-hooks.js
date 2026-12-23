@@ -73,3 +73,16 @@ export function faceShiftFor(lookHeadTilt, lookHeadTurn) {
     y: (Number(lookHeadTilt) || 0) * 0.35,
   };
 }
+
+// Where the "missing design" marker belongs: just above the head, in the same
+// character space the head is drawn in, so it follows lean, turn and scale.
+export function headAnchor(spine, scale) {
+  const lean = ((Number(spine && spine.lower) || 0) + (Number(spine && spine.upper) || 0)
+    + (Number(spine && spine.chest) || 0)) * (Math.PI / 180);
+  const turn = Number(spine && spine.turn) || 0;
+  const height = 200 * (Number(scale) || 1);
+  return {
+    x: turn * 0.9 + Math.sin(lean) * height * 0.5,
+    y: -height - Math.cos(lean) * 6,
+  };
+}

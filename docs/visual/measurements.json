@@ -1,0 +1,193 @@
+{
+ "cases": {
+  "word-design-black-blue": {
+   "hair": {
+    "r": 26,
+    "g": 23,
+    "b": 36,
+    "n": 2800
+   },
+   "cloth": {
+    "r": 26,
+    "g": 23,
+    "b": 36,
+    "n": 4500
+   },
+   "marker": null,
+   "head": null,
+   "drawn": 2,
+   "markerDx": null,
+   "markerAboveHead": null
+  },
+  "word-design-red-green": {
+   "hair": {
+    "r": 26,
+    "g": 23,
+    "b": 36,
+    "n": 2800
+   },
+   "cloth": {
+    "r": 26,
+    "g": 23,
+    "b": 36,
+    "n": 4500
+   },
+   "marker": null,
+   "head": null,
+   "drawn": 2,
+   "markerDx": null,
+   "markerAboveHead": null
+  },
+  "missing-design-standing": {
+   "hair": {
+    "r": 26,
+    "g": 23,
+    "b": 36,
+    "n": 2800
+   },
+   "cloth": {
+    "r": 26,
+    "g": 23,
+    "b": 36,
+    "n": 4500
+   },
+   "marker": {
+    "x": 639,
+    "y": 59,
+    "n": 230
+   },
+   "head": null,
+   "drawn": 2,
+   "markerDx": null,
+   "markerAboveHead": null
+  },
+  "missing-design-sitting": {
+   "hair": {
+    "r": 26,
+    "g": 23,
+    "b": 36,
+    "n": 2800
+   },
+   "cloth": {
+    "r": 26,
+    "g": 23,
+    "b": 36,
+    "n": 4500
+   },
+   "marker": {
+    "x": 636,
+    "y": 112,
+    "n": 223
+   },
+   "head": null,
+   "drawn": 2,
+   "markerDx": null,
+   "markerAboveHead": null
+  },
+  "missing-design-walk": {
+   "hair": {
+    "r": 26,
+    "g": 23,
+    "b": 36,
+    "n": 2800
+   },
+   "cloth": {
+    "r": 26,
+    "g": 23,
+    "b": 36,
+    "n": 4500
+   },
+   "marker": {
+    "x": 645,
+    "y": 60,
+    "n": 266
+   },
+   "head": null,
+   "drawn": 2,
+   "markerDx": null,
+   "markerAboveHead": null
+  },
+  "saved-design": {
+   "hair": {
+    "r": 75,
+    "g": 111,
+    "b": 212,
+    "n": 2800
+   },
+   "cloth": {
+    "r": 74,
+    "g": 111,
+    "b": 212,
+    "n": 4500
+   },
+   "marker": {
+    "x": 640,
+    "y": 355,
+    "n": 106
+   },
+   "head": {
+    "y": 364,
+    "n": 728
+   },
+   "drawn": 1,
+   "markerDx": 0,
+   "markerAboveHead": 9
+  }
+ },
+ "counts": {
+  "1": {
+   "drawn": 1,
+   "box": [
+    0,
+    1279,
+    0,
+    719
+   ]
+  },
+  "2": {
+   "drawn": 2,
+   "box": [
+    0,
+    1279,
+    0,
+    719
+   ]
+  },
+  "3": {
+   "drawn": 3,
+   "box": [
+    0,
+    1279,
+    0,
+    719
+   ]
+  },
+  "4": {
+   "drawn": 4,
+   "box": [
+    0,
+    1279,
+    0,
+    719
+   ]
+  },
+  "5": {
+   "drawn": 5,
+   "box": [
+    0,
+    1279,
+    0,
+    719
+   ]
+  },
+  "6": {
+   "drawn": 6,
+   "box": [
+    0,
+    1279,
+    0,
+    719
+   ]
+  }
+ }
+}
