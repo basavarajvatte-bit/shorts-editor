@@ -17,6 +17,12 @@ const STAGE_Y = (STAGE_H - LOGICAL_H) / 2;
 // is returned, so nothing outside can change the renderer's own state.
 let lastFrame = null;
 let blendOverride = null;
+
+// Which body state a pose asks for in the character preview.
+const POSE_TO_STATE_PREVIEW = {
+  walking: 'walking', running: 'running', sitting: 'sitting', sitting_floor: 'sitting',
+  standing_up: 'standing_up', turning: 'turning',
+};
 import { cameraAt, driftKeys } from './scene.js';
 import { buildSwatches, setToggle, selectOne, setStatus, setTimeLabel, HAIR_COLOURS, EYE_COLOURS } from './ui.js';
 import { exportSize, runExport, describeFormats, createExportLock, estimateExportBytes, frameCount } from './recorder.js';
@@ -2124,6 +2130,14 @@ window.__anime = {
   setBodyBlend(from, to, mix) {
     const checked = validateBlend(from, to, mix, isPose);
     if (!checked.ok) return checked;
+    // A second request while one is running continues from where the body is,
+    // instead of snapping back to the new pair's start.
+    if (blendOverride && checked.blend.from === blendOverride.to) {
+      const carried = blendOverride.mix + (1 - blendOverride.mix) * checked.blend.mix;
+      blendOverride = { from: blendOverride.from, to: checked.blend.to, mix: Math.max(0, Math.min(1, carried)) };
+      const shown = drawCharacterPreview();
+      return { ok: true, applied: { ...blendOverride }, drew: !!shown, continued: true };
+    }
     blendOverride = checked.blend;
     const shown = drawCharacterPreview();
     return { ok: true, applied: { ...blendOverride }, drew: !!shown };

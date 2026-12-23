@@ -743,7 +743,7 @@ export function drawDetailedCharacter(ctx, pose, params) {
   const headLook = lookForPose(pose.poseId);
   const spine = spineAt({
     lean: (solvedNow ? solvedNow.body.lean : 0) + (pose.lean || 0) + (rigNow.lean || 0),
-    side: (solvedNow ? solvedNow.body.side : 0) + (pose.side || 0),
+    side: (solvedNow ? solvedNow.body.side : 0) + (pose.side || 0) + (rigNow.side || 0),
     turn: (solvedNow ? solvedNow.body.turn : 0) + (pose.turn || 0) + (rigNow.lean ? 0 : 0),
     headTurn: (pose.headTurn || 0) + headLook.headTurn,
     headTilt: (pose.tilt || 0) + headLook.headTilt,
@@ -781,6 +781,10 @@ export function drawDetailedCharacter(ctx, pose, params) {
   // The torso is drawn inside the spine's own rotation, so the waist bends.
   ctx.save();
   ctx.rotate(((spine.lower + spine.upper + spine.chest) * Math.PI) / 180);
+  // A sideways lean tips the torso to the side as well as bending it.
+  if (spine.side) {
+    ctx.transform(1, 0, Math.tan(((spine.side * 0.6) * Math.PI) / 180), 1, 0, 0);
+  }
   torso(ctx, look);
   dhoti(ctx, look);
   ctx.restore();
