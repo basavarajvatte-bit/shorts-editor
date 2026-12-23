@@ -137,4 +137,52 @@ test('a missing design draws no pink anywhere', () => {
   assert.ok(fills.some((c) => near(c, '#8d8d8d', 30)), 'muted hair fill missing');
 });
 
+
+// --- identity survives save and reload ---------------------------------
+
+test('the same colours after a save and reload round trip', () => {
+  const character = { id: 'CHAR_002', name: 'Jai', hairStyle: 'black', clothing: 'blue kurta' };
+  const before = paramsFromCharacter(character);
+  // what the project store writes and reads back is plain JSON
+  const reloaded = JSON.parse(JSON.stringify(character));
+  const after = paramsFromCharacter(reloaded);
+  assert.equal(after.hair, before.hair);
+  assert.equal(after.outfit, before.outfit);
+  assert.equal(after.hair, '#2a2230');
+});
+
+test('a saved look survives a save and reload round trip', () => {
+  const character = { id: 'CHAR_003', look: { hairColour: '#123456', clothing: '#654321' } };
+  const before = paramsFromCharacter(character);
+  const after = paramsFromCharacter(JSON.parse(JSON.stringify(character)));
+  assert.equal(after.hair, before.hair);
+  assert.equal(after.hair, '#123456');
+});
+
+test('a missing design is still missing after a reload', () => {
+  const after = paramsFromCharacter(JSON.parse(JSON.stringify({ id: 'CHAR_004', name: 'Kaalia' })));
+  assert.equal(after.missingDesign, true);
+  assert.equal(after.hair, '#8d8d8d');
+});
+
+test('the same character in a second scene keeps its colours', () => {
+  const character = { id: 'CHAR_002', name: 'Jai', hairStyle: 'black', clothing: 'blue kurta' };
+  const first = paramsFromCharacter(character);
+  const second = paramsFromCharacter(character);
+  assert.deepEqual({ hair: first.hair, outfit: first.outfit }, { hair: second.hair, outfit: second.outfit });
+});
+
+test('more word designs resolve to the colour they name', () => {
+  assert.equal(paramsFromCharacter({ hairStyle: 'short red hair' }).hair, '#c0392b');
+  assert.equal(paramsFromCharacter({ hairStyle: 'long black hair' }).hair, '#2a2230');
+  assert.equal(paramsFromCharacter({ hairStyle: 'brown curly hair' }).hair, '#6b4a34');
+  assert.equal(paramsFromCharacter({ clothing: 'green shirt' }).outfit, '#4f9a5c');
+  assert.equal(paramsFromCharacter({ clothing: 'white kurta' }).outfit, '#f2f2f5');
+});
+
+test('an unknown colour word falls back to the neutral colour', () => {
+  const params = paramsFromCharacter({ hairStyle: 'zebra' });
+  assert.equal(params.hair, '#3a2a22');
+});
+
 console.log('\n' + count + ' tests passed');
