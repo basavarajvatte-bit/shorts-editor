@@ -148,13 +148,25 @@ export function planToScene(plan, time, frame = { width: 1280, height: 720 }) {
       dialogue: character.dialogue,
     };
   });
+  // stateAt() reads scene.characters as a list of ids and takes pose, expression
+  // and position from keyframes, so the plan has to be expressed that way.
   return {
     ok: true,
     state,
     scene: {
       id: state.sceneId + '-' + state.shotId,
       background: state.background,
-      characters,
+      characters: characters.map((character) => character.id),
+      keyframes: characters.map((character) => ({
+        characterId: character.id,
+        t: 0,
+        pose: character.pose,
+        expression: character.expression,
+        x: character.x,
+        y: character.y,
+        scale: character.scale,
+        mouth: character.mouth,
+      })),
       cameraKeys: [],
     },
   };
