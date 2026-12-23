@@ -2,7 +2,7 @@
 // Run with: node tests/anime-test-hooks.test.mjs
 
 import assert from 'node:assert/strict';
-import { validateBlend, snapshotFrame, frameSummary } from '../js/anime/test-hooks.js';
+import { validateBlend, snapshotFrame, frameSummary, chooseBlendPath } from '../js/anime/test-hooks.js';
 import { isPose } from '../js/anime/pose-system.js';
 
 let count = 0;
@@ -91,6 +91,54 @@ test('a frame summary reports a character with no design', () => {
 test('an empty or unavailable frame summarises safely', () => {
   assert.deepEqual(frameSummary(null), { available: false, characters: [] });
   assert.equal(frameSummary({ available: true }).drawn, 0);
+});
+
+
+// --- the endpoint rule --------------------------------------------------
+
+test('mix 0 chooses the plain source pose', () => {
+  const path = chooseBlendPath({ from: 'standing_neutral', to: 'sitting', mix: 0 });
+  assert.equal(path.mode, 'source');
+  assert.equal(path.from, 'standing_neutral');
+});
+
+test('mix 1 chooses the plain destination pose', () => {
+  const path = chooseBlendPath({ from: 'standing_neutral', to: 'sitting', mix: 1 });
+  assert.equal(path.mode, 'destination');
+  assert.equal(path.to, 'sitting');
+});
+
+test('every interior mix chooses the blended path', () => {
+  for (const mix of [0.0001, 0.25, 0.49, 0.5, 0.51, 0.75, 0.9999]) {
+    const path = chooseBlendPath({ from: 'standing_neutral', to: 'sitting', mix });
+    assert.equal(path.mode, 'blend', String(mix));
+    assert.equal(path.mix, mix);
+  }
+});
+
+test('the reverse direction behaves the same way', () => {
+  assert.equal(chooseBlendPath({ from: 'sitting', to: 'standing_neutral', mix: 0 }).mode, 'source');
+  assert.equal(chooseBlendPath({ from: 'sitting', to: 'standing_neutral', mix: 1 }).mode, 'destination');
+  assert.equal(chooseBlendPath({ from: 'sitting', to: 'standing_neutral', mix: 0.5 }).mode, 'blend');
+});
+
+test('out-of-range mixes clamp to the ends', () => {
+  assert.equal(chooseBlendPath({ from: 'a', to: 'b', mix: -3 }).mode, 'source');
+  assert.equal(chooseBlendPath({ from: 'a', to: 'b', mix: 9 }).mode, 'destination');
+});
+
+test('missing or invalid blend data keeps normal rendering', () => {
+  assert.equal(chooseBlendPath(null).mode, 'none');
+  assert.equal(chooseBlendPath({ from: '', to: 'b', mix: 0.5 }).mode, 'none');
+  assert.equal(chooseBlendPath({ from: 'a', to: null, mix: 0.5 }).mode, 'none');
+  assert.equal(chooseBlendPath({ from: 'a', to: 'b', mix: 'half' }).mode, 'none');
+});
+
+test('the rule is deterministic', () => {
+  assert.deepEqual(
+    chooseBlendPath({ from: 'a', to: 'b', mix: 0.5 }),
+    chooseBlendPath({ from: 'a', to: 'b', mix: 0.5 }),
+  );
 });
 
 console.log('\n' + count + ' tests passed');

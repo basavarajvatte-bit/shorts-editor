@@ -47,7 +47,7 @@ import { parseSpecText, specToScreenplay } from './anime-spec.js';
 import { GABBAR, DRAWN_PARTS, NOT_DRAWN_PARTS, LOOK_VERSION } from './character-look.js';
 import { STAGES, createProgress, createSubmitGuard, checkStoryInput } from './ui-state.js';
 import { composition } from './composition.js';
-import { validateBlend, snapshotFrame, frameSummary } from './test-hooks.js';
+import { validateBlend, snapshotFrame, frameSummary, chooseBlendPath } from './test-hooks.js';
 import { planLayers, drawLayerGroup } from './depth-system.js';
 // scene.js already exports cameraAt for the A1 drift; this one is the A2.4 camera.
 import { SHOTS, getShot, cameraAt as cameraStateAt, keyForShot, cameraTransform, shotLimitations } from './camera-system.js';
@@ -752,16 +752,19 @@ function drawCharacterPreview() {
   const pose = evaluatePose(paramsFromCharacter(character, state.params), state.time, 0);
   pose.poseId = chosenPose ? chosenPose.value : (character.defaultPose || 'standing_neutral');
   // A test blend overrides the single pose with a blend of two.
-  // The ends of a transition must be the plain poses themselves, drawn by the
-  // same code path, or the endpoints can never be pixel-identical. Only the
-  // middle of the transition blends.
-  if (blendOverride && blendOverride.mix > 0 && blendOverride.mix < 1) {
-    pose.poseId = blendOverride.to;
-    pose.fromPose = blendOverride.from;
-    pose.mix = blendOverride.mix;
-    pose.rigPoseId = blendOverride.mix < 0.5 ? blendOverride.from : blendOverride.to;
-  } else if (blendOverride) {
-    pose.poseId = blendOverride.mix <= 0 ? blendOverride.from : blendOverride.to;
+  // The ends of a transition are the plain poses themselves, drawn by the same
+  // code path, or the endpoints can never be pixel-identical. The decision
+  // lives in a pure helper so it can be tested.
+  const path = chooseBlendPath(blendOverride);
+  if (path.mode === 'blend') {
+    pose.poseId = path.to;
+    pose.fromPose = path.from;
+    pose.mix = path.mix;
+    pose.rigPoseId = path.mix < 0.5 ? path.from : path.to;
+  } else if (path.mode === 'source') {
+    pose.poseId = path.from;
+  } else if (path.mode === 'destination') {
+    pose.poseId = path.to;
   }
   ctx.save();
   ctx.fillStyle = '#1a1724';

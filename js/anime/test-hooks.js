@@ -40,3 +40,19 @@ export function frameSummary(frame) {
     ids: drawn.map((entry) => entry.id),
   };
 }
+
+// Which rendering path a transition request should take. The ends of a
+// transition must be the plain poses themselves; only the middle blends.
+export function chooseBlendPath(override) {
+  if (!override || !override.from || !override.to) {
+    return { mode: 'none', from: null, to: null, mix: 0 };
+  }
+  const amount = Number(override.mix);
+  if (!Number.isFinite(amount)) {
+    return { mode: 'none', from: null, to: null, mix: 0 };
+  }
+  const clamped = Math.max(0, Math.min(1, amount));
+  if (clamped <= 0) return { mode: 'source', from: override.from, to: override.to, mix: 0 };
+  if (clamped >= 1) return { mode: 'destination', from: override.from, to: override.to, mix: 1 };
+  return { mode: 'blend', from: override.from, to: override.to, mix: clamped };
+}
