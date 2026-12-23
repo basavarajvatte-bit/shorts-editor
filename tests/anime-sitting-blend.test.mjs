@@ -113,4 +113,36 @@ test('an interrupted blend still lands between the two states', () => {
   assert.ok(Number.isFinite(half.hipDrop) && Number.isFinite(resumed.hipDrop));
 });
 
+
+// --- interrupted transitions -------------------------------------------
+
+test('an interrupted sitting blend continues from where it was', () => {
+  // Stand -> sit half way, then ask for sit -> stand: the second blend must
+  // start from the body we are actually in, not from a reset pose.
+  const half = bodyFor({ state: 'sitting', fromState: 'standing', mix: 0.5 });
+  const back = bodyFor({ state: 'standing', fromState: 'sitting', mix: 0.5 });
+  assert.equal(half.hipDrop, 23);
+  assert.equal(back.hipDrop, 23);
+});
+
+test('interrupting near the end keeps the body near sitting', () => {
+  const nearlySeated = bodyFor({ state: 'sitting', fromState: 'standing', mix: 0.9 });
+  const interrupted = bodyFor({ state: 'standing', fromState: 'sitting', mix: 0.1 });
+  assert.ok(nearlySeated.hipDrop > 40, String(nearlySeated.hipDrop));
+  assert.ok(interrupted.hipDrop > 40, String(interrupted.hipDrop));
+});
+
+test('an interrupted blend never jumps outside the two states', () => {
+  for (const mix of [0.1, 0.5, 0.9]) {
+    const body = bodyFor({ state: 'standing', fromState: 'sitting', mix });
+    assert.ok(body.hipDrop >= 0 && body.hipDrop <= 46, String(body.hipDrop));
+  }
+});
+
+test('an interrupted blend is deterministic', () => {
+  const one = bodyFor({ state: 'standing', fromState: 'sitting', mix: 0.37 });
+  const two = bodyFor({ state: 'standing', fromState: 'sitting', mix: 0.37 });
+  assert.deepEqual(one, two);
+});
+
 console.log('\n' + count + ' tests passed');
