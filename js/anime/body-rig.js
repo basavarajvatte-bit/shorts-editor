@@ -178,6 +178,19 @@ export function bodyAt(state, t, options = {}) {
   return body;
 }
 
+// How far a look pose turns or tilts the head. The eyes keep their own
+// direction; this is the head moving on top of the neck.
+export const LOOK_POSES = {
+  looking_left: { headTurn: -38, headTilt: 0 },
+  looking_right: { headTurn: 38, headTilt: 0 },
+  looking_up: { headTurn: 0, headTilt: -16 },
+  looking_down: { headTurn: 0, headTilt: 16 },
+};
+
+export function lookForPose(poseId) {
+  return LOOK_POSES[poseId] || { headTurn: 0, headTilt: 0 };
+}
+
 // The body the renderer should draw: either one state, or a blend between two
 // while a state change is running. Deterministic in (state, time, mix).
 export function bodyFor(spec = {}) {

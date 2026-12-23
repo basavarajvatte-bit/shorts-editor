@@ -2,7 +2,7 @@
 // Run with: node tests/anime-body-rig.test.mjs
 
 import assert from 'node:assert/strict';
-import { bodyAt, legsFor, legAnglesFor, feetOnGround, blendBodies, spineAt, LEG } from '../js/anime/body-rig.js';
+import { bodyAt, legsFor, legAnglesFor, feetOnGround, blendBodies, spineAt, lookForPose, LEG } from '../js/anime/body-rig.js';
 
 let count = 0;
 function test(name, fn) {
@@ -205,6 +205,38 @@ test('an unknown state behaves like standing', () => {
 
 test('a missing time is treated as zero', () => {
   assert.deepEqual(bodyAt('walking', undefined).feet, bodyAt('walking', 0).feet);
+});
+
+
+test('a look pose turns the head both ways', () => {
+  const left = lookForPose('looking_left');
+  const right = lookForPose('looking_right');
+  assert.ok(left.headTurn < 0 && right.headTurn > 0);
+  assert.notEqual(left.headTurn, right.headTurn);
+});
+
+test('a look pose tilts the head up and down', () => {
+  const up = lookForPose('looking_up');
+  const down = lookForPose('looking_down');
+  assert.ok(up.headTilt < 0 && down.headTilt > 0);
+});
+
+test('an unknown pose does not move the head', () => {
+  assert.deepEqual(lookForPose('standing_neutral'), { headTurn: 0, headTilt: 0 });
+});
+
+test('a lean bends the spine and carries the head with it', () => {
+  const straight = spineAt({ lean: 0 });
+  const leaning = spineAt({ lean: 40 });
+  assert.ok(leaning.chest > straight.chest);
+  assert.ok(leaning.lower + leaning.upper + leaning.chest > 0);
+});
+
+test('a head turn does not move the chest', () => {
+  const a = spineAt({ headTurn: 40 });
+  const b = spineAt({ headTurn: 0 });
+  assert.equal(a.chest, b.chest);
+  assert.ok(a.head > b.head);
 });
 
 console.log('\n' + count + ' tests passed');

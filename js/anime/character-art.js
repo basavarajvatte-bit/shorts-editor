@@ -6,7 +6,7 @@
 // Body-local space: (0, 0) is the base of the neck, the feet are near y = 300.
 
 import { createRig, solveTwoBoneIK } from './rig-solver.js';
-import { bodyAt, bodyFor, legsFor, spineAt, blendBodies } from './body-rig.js';
+import { bodyAt, bodyFor, legsFor, spineAt, blendBodies, lookForPose } from './body-rig.js';
 
 function shade(hex, amount) {
   const text = String(hex || '#000000').replace('#', '');
@@ -738,12 +738,15 @@ export function drawDetailedCharacter(ctx, pose, params) {
   const dropNow = solvedNow ? solvedNow.body.hipDrop : (rigNow.sit ? 26 : 0);
   // The spine turns a lean into a curve: pelvis, lower, upper and chest each
   // take a share, so the torso bends instead of tilting as one block.
+  // The pose's own lean comes from the rig table, and a look pose turns the
+  // head on top of the neck.
+  const headLook = lookForPose(pose.poseId);
   const spine = spineAt({
-    lean: (solvedNow ? solvedNow.body.lean : 0) + (pose.lean || 0),
+    lean: (solvedNow ? solvedNow.body.lean : 0) + (pose.lean || 0) + (rigNow.lean || 0),
     side: (solvedNow ? solvedNow.body.side : 0) + (pose.side || 0),
-    turn: (solvedNow ? solvedNow.body.turn : 0) + (pose.turn || 0),
-    headTurn: pose.headTurn || 0,
-    headTilt: pose.tilt || 0,
+    turn: (solvedNow ? solvedNow.body.turn : 0) + (pose.turn || 0) + (rigNow.lean ? 0 : 0),
+    headTurn: (pose.headTurn || 0) + headLook.headTurn,
+    headTilt: (pose.tilt || 0) + headLook.headTilt,
   });
 
   ctx.save();
