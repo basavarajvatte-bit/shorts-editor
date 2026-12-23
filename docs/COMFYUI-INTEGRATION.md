@@ -75,3 +75,26 @@ service is required or assumed by this code.
 
 The phone can only be a client. It cannot run ComfyUI. Use a tunnel or a LAN address,
 and remember an https page cannot call an http server.
+
+## A3.2 additions
+
+- `js/comfyui/prompt-mapping.js` - `characterPrompt()` and `scenePrompt()` build the
+  prompt from data the app already has (resolved hair, eye, skin, clothing, scene
+  location/time/weather/light/mood/cast). A character with no saved design is marked
+  `incomplete` instead of being invented. `describeMissing()` says in plain words which
+  model or node is missing.
+- `js/comfyui/ui-state.js` - the four settings states (disconnected, connecting,
+  connected, error) and `generationLabel()`, which never shows a queued job as finished.
+
+## Still not wired
+
+- No HTML or page code imports `js/comfyui/` yet: there is **no settings panel, no
+  generation panel, no asset storage and no renderer assignment**. Nothing is
+  precached, so `CACHE_VERSION` stays v56.
+- Real generation remains **BLOCKED**: no reachable ComfyUI server.
+
+## Asset storage plan (not implemented)
+
+Generated images should go into IndexedDB as Blobs, with a small metadata record
+(id, type, workflow, prompt, seed, model, dimensions, jobId, createdAt) referenced
+from the project. Base64 must not go into project JSON.
