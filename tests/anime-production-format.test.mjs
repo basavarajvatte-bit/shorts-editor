@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {
   validateProduction, planDuration, unresolvedCharacters,
-  FORMAT_VERSION, SUPPORTED_ACTIONS, SUPPORTED_SHOTS, SUPPORTED_EXPRESSIONS, LIMITS,
+  FORMAT_VERSION, SUPPORTED_ACTIONS, SUPPORTED_SHOTS, SUPPORTED_EXPRESSIONS, LIMITS, checkInputSize,
 } from '../js/anime/production-format.js';
 
 let count = 0;
@@ -236,6 +236,21 @@ test('an extreme coordinate is still just a number, and travel must differ', () 
   plan.scenes[0].shots[1].characters[0].from = 0;
   plan.scenes[0].shots[1].characters[0].to = 0;
   assert.equal(validateProduction(plan).ok, false);
+});
+
+
+// --- input size ---------------------------------------------------------
+
+test('empty input is refused before parsing', () => {
+  assert.equal(checkInputSize('').ok, false);
+  assert.equal(checkInputSize(null).ok, false);
+});
+
+test('input at the limit is accepted, one over is refused', () => {
+  assert.equal(checkInputSize('a'.repeat(LIMITS.planBytes)).ok, true);
+  const over = checkInputSize('a'.repeat(LIMITS.planBytes + 1));
+  assert.equal(over.ok, false);
+  assert.match(over.errors[0], /too large/);
 });
 
 console.log('\n' + count + ' tests passed');

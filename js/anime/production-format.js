@@ -49,6 +49,16 @@ function checkTrack(track, where, characters, errors) {
   }
 }
 
+// Rejects oversized input before any parsing work happens.
+export function checkInputSize(text) {
+  const size = typeof text === 'string' ? text.length : 0;
+  if (!size) return { ok: false, errors: ['Paste production code first.'] };
+  if (size > LIMITS.planBytes) {
+    return { ok: false, errors: ['This production code is too large (' + size + ' characters, the limit is ' + LIMITS.planBytes + ').'] };
+  }
+  return { ok: true, size };
+}
+
 // Returns { ok, plan } or { ok: false, errors } - never a half-valid plan.
 export function validateProduction(raw) {
   const errors = [];
