@@ -38,7 +38,11 @@ export function paramsFromCharacter(character, base = {}) {
 
   // A character with no saved design must not be dressed up as a real one.
   const savedLook = (character && character.look) || null;
-  const hasSavedDesign = !!(savedLook && Object.keys(savedLook).length);
+  // A design can come from a saved look or from the words used to describe the
+  // character. Only a character with neither is a missing design.
+  const DESIGN_WORDS = ['hairStyle', 'hairColour', 'eyeColour', 'skinTone', 'clothing', 'accessories', 'footwear'];
+  const hasSavedDesign = !!((savedLook && Object.keys(savedLook).length)
+    || DESIGN_WORDS.some((key) => character && character[key]));
 
   return {
     seed: Number(base.seed) || 20260101,
