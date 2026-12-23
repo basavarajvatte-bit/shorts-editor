@@ -752,13 +752,16 @@ function drawCharacterPreview() {
   const pose = evaluatePose(paramsFromCharacter(character, state.params), state.time, 0);
   pose.poseId = chosenPose ? chosenPose.value : (character.defaultPose || 'standing_neutral');
   // A test blend overrides the single pose with a blend of two.
-  if (blendOverride) {
-    // The rig must follow the state the body is nearest to. Using the
-    // destination id at mix 0 gave a sitting rig under a standing body, which
-    // is why forward mix 0 never matched normal standing.
-    pose.poseId = blendOverride.mix < 0.5 ? blendOverride.from : blendOverride.to;
+  // The ends of a transition must be the plain poses themselves, drawn by the
+  // same code path, or the endpoints can never be pixel-identical. Only the
+  // middle of the transition blends.
+  if (blendOverride && blendOverride.mix > 0 && blendOverride.mix < 1) {
+    pose.poseId = blendOverride.to;
     pose.fromPose = blendOverride.from;
     pose.mix = blendOverride.mix;
+    pose.rigPoseId = blendOverride.mix < 0.5 ? blendOverride.from : blendOverride.to;
+  } else if (blendOverride) {
+    pose.poseId = blendOverride.mix <= 0 ? blendOverride.from : blendOverride.to;
   }
   ctx.save();
   ctx.fillStyle = '#1a1724';
