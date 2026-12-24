@@ -818,7 +818,10 @@ export function drawDetailedCharacter(ctx, pose, params) {
   }
   // The torso is drawn inside the spine's own rotation, so the waist bends.
   ctx.save();
-  ctx.rotate(((spine.lower + spine.upper + spine.chest) * Math.PI) / 180);
+  // The torso bends over the waist, but a big bend slides the chest off the
+  // hips and reads as falling. Cap it so the body stays over the legs.
+  const bend = Math.max(-6, Math.min(6, spine.lower + spine.upper + spine.chest));
+  ctx.rotate((bend * Math.PI) / 180);
   // A sideways lean tips the torso to the side as well as bending it.
   if (spine.side) {
     ctx.transform(1, 0, Math.tan(((spine.side * 0.6) * Math.PI) / 180), 1, 0, 0);
