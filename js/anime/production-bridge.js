@@ -167,6 +167,9 @@ export function planToScene(plan, time, frame = { width: 1280, height: 720 }) {
     scene: {
       id: state.sceneId + '-' + state.shotId,
       background: state.background,
+      // resolveBackground() reads backgroundId; without this the chosen
+      // background was lost and every scene drew the default village.
+      backgroundId: state.background,
       characters: characters.map((character) => character.id),
       keyframes: characters.map((character) => ({
         characterId: character.id,
