@@ -187,6 +187,9 @@ export function planToScene(plan, time, frame = { width: 1280, height: 720 }) {
         id: character.id,
         name: character.name || character.id,
         hairColour: character.hair || '',
+        // The design system reads hairStyle for the length; without this the
+        // word "short" was dropped and every character got long hair.
+        hairStyle: character.hair || '',
         clothing: character.outfit || '',
         skinTone: character.skin || '',
         eyeColour: character.eye || '',
