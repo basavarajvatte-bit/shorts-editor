@@ -90,6 +90,8 @@ fileInput.addEventListener('change', async () => {
     });
   } catch (error) {
     URL.revokeObjectURL(url);
+    metaLine.textContent = '';
+    framesLine.innerHTML = '';
     say(error.message, true);
     convertButton.disabled = true;
     return;
@@ -97,6 +99,8 @@ fileInput.addEventListener('change', async () => {
   const check = checkSourceFile({ size: file.size, duration: video.duration });
   if (!check.ok) {
     URL.revokeObjectURL(url);
+    metaLine.textContent = '';
+    framesLine.innerHTML = '';
     say(check.errors[0], true);
     convertButton.disabled = true;
     return;
