@@ -65,6 +65,9 @@ function releaseSource() {
 
 fileInput.addEventListener('change', async () => {
   const file = fileInput.files && fileInput.files[0];
+  // Clear the input so choosing the same file again still fires a change and
+  // counts as a fresh selection.
+  fileInput.value = '';
   if (!file) { say('No video was chosen.', true); return; }
   releaseSource();
   // A new source makes the previous result stale: clear the old preview and
