@@ -146,13 +146,19 @@ convertButton.addEventListener('click', async () => {
     const stopped = new Promise((resolve) => { recorder.onstop = resolve; });
 
     say('Rendering the anime...');
-    recorder.start();
-    // A muted element gives the audio graph silence, so unmute it: the sound
-    // goes to the recording destination, not to the phone speaker.
     source.video.muted = false;
     source.video.volume = 1;
     source.video.currentTime = 0;
     await source.video.play();
+    // Start the recorder only once the source is really playing, so the anime
+    // picture and the original sound both begin at recording time zero. Starting
+    // the recorder first is what put the audio 20-50 ms late.
+    await new Promise((resolve) => {
+      if (!source.video.paused) { resolve(); return; }
+      source.video.addEventListener('playing', resolve, { once: true });
+      setTimeout(resolve, 600);
+    });
+    recorder.start();
     const started = performance.now();
     await new Promise((resolve) => {
       const step = () => {
