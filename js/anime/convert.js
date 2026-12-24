@@ -67,6 +67,12 @@ fileInput.addEventListener('change', async () => {
   const file = fileInput.files && fileInput.files[0];
   if (!file) { say('No video was chosen.', true); return; }
   releaseSource();
+  // A new source makes the previous result stale: clear the old preview and
+  // turn the download off, or the old video would look like the new answer.
+  if (outputUrl) { URL.revokeObjectURL(outputUrl); outputUrl = ''; }
+  player.removeAttribute('src');
+  player.load();
+  downloadButton.disabled = true;
   const url = URL.createObjectURL(file);
   const video = document.createElement('video');
   video.preload = 'metadata';
