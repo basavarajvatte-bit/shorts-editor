@@ -56,3 +56,23 @@ capabilities (WebGPU, adapter, `shader-f16`, WASM) and picks the backend itself:
 q4f16 on WebGPU when the device supports half precision, otherwise uint8 on WASM.
 On a phone with WebGPU + `shader-f16` (most recent Android Chrome builds on a GPU
 phone) the first path is the one to try.
+
+## A3.63 — MP4 export attempt (25 Dec 2026)
+
+Chrome's MediaRecorder accepts `video/mp4;codecs=avc1.42E01E,opus` and
+`video/mp4;codecs=vp9,opus` in this sandbox, and a real MP4 is produced:
+
+    anime.mp4  73,100 bytes
+    Video: h264 (Constrained Baseline) 720x1280 9:16, 29.13 fps
+    Audio: opus 48000 Hz stereo
+
+But the audio in the MP4 arrives **about 1.35 s late**: the source markers at
+0.05 / 1.5 / 2.9 s appear at 1.427 / 2.827 s, while the same recording in WebM
+is +7 ms. Measured with `tools/visual/sync-check.py` on both containers:
+
+    webm: mean offset  +7.0 ms   drift 0.0
+    mp4 : mean offset +1352.0 ms drift -50.0   (vp9-in-mp4: +1354 ms)
+
+So MP4 recording was reverted and the app still exports WebM (VP9 + Opus),
+which keeps the verified +7 ms sync. The MP4 audio delay is a Chrome muxer
+behaviour we could not fix from the page.
