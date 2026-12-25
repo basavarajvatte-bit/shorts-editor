@@ -40,3 +40,19 @@ fixture (`createTestProvider`, kind `test`).
 - `js/anime/vision-plan.js` - `validateVisionPlan`, `buildVisionPlan`, `groupReadings`
 - `tests/anime-vision-plan.test.mjs` - 15 tests for the contract, timeouts and the
   no-demo-fallback rule.
+
+## A3.63 — what else was tried (25 Dec 2026)
+
+| Attempt | Result |
+|---|---|
+| WebGPU adapter in headless Chrome (`--enable-unsafe-webgpu --enable-features=Vulkan`) | adapter **found**, but `shader-f16` is **not** supported |
+| q4f16 weights + WebGPU | model **loaded in 7 s**, then every frame failed with: `Program Gather requires f16 but the device does not support it.` |
+| q4 weights + WebGPU (264 MB) | sandbox **OOM** (1607 MiB limit) |
+| uint8 weights + WASM | sandbox **OOM** (twice, even with 1 thread) |
+| `npm install @huggingface/transformers` for a Node run | registry **not reachable** (ECONNREFUSED through the sandbox proxy) |
+
+So no inference output exists yet. `tools/vision-poc.html` now prints the device
+capabilities (WebGPU, adapter, `shader-f16`, WASM) and picks the backend itself:
+q4f16 on WebGPU when the device supports half precision, otherwise uint8 on WASM.
+On a phone with WebGPU + `shader-f16` (most recent Android Chrome builds on a GPU
+phone) the first path is the one to try.

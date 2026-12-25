@@ -1,36 +1,61 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8" /><title>Vision POC (experimental)</title></head>
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Vision POC (experimental) — SmolVLM-256M</title>
+<style>body{font-family:system-ui,sans-serif;padding:14px;max-width:760px}pre{white-space:pre-wrap;word-break:break-word;background:#111;color:#eee;padding:10px;border-radius:8px}</style>
+</head>
 <body>
 <h1>Vision POC — SmolVLM-256M (experimental)</h1>
+<p>This page is a developer test page. It is not part of the app. Model files are
+read from <code>/model/SmolVLM-256M-Instruct/</code> on this device; no frame leaves it.</p>
 <p id="cap"></p>
 <pre id="out"></pre>
 <script type="module">
   import { AutoProcessor, AutoModelForVision2Seq, RawImage, env } from '/shorts-editor/vendor/transformers.js';
   env.allowRemoteModels = false;
-  env.backends.onnx.wasm.numThreads = 1;
   env.allowLocalModels = true;
   env.localModelPath = '/model/';
+  env.backends.onnx.wasm.numThreads = 1;
   const MODEL = 'SmolVLM-256M-Instruct';
-  window.__poc = { ready: false, error: null, model: MODEL };
+  const poc = { ready: false, error: null, stage: 'starting', backend: null };
+  window.__poc = poc;
+  const show = (text) => { document.getElementById('cap').textContent = text; };
+
+  async function capabilities() {
+    const out = { webgpu: !!navigator.gpu, adapter: null, f16: false, wasm: typeof WebAssembly === 'object' };
+    if (navigator.gpu) {
+      try {
+        const adapter = await navigator.gpu.requestAdapter();
+        out.adapter = adapter ? 'found' : 'none';
+        out.f16 = !!(adapter && adapter.features && adapter.features.has('shader-f16'));
+      } catch (error) { out.adapter = 'error: ' + error.message; }
+    }
+    return out;
+  }
 
   (async () => {
+    const caps = await capabilities();
+    poc.caps = caps;
+    show('WebGPU: ' + caps.webgpu + ' · adapter: ' + caps.adapter + ' · shader-f16: ' + caps.f16 + ' · WASM: ' + caps.wasm);
+    // WebGPU with half precision only when the device really supports it.
+    const options = caps.f16 ? { dtype: 'q4f16', device: 'webgpu' } : { dtype: 'uint8', device: 'wasm' };
+    poc.backend = options.device + '/' + options.dtype;
     try {
-      window.__poc.stage = 'loading processor';
+      poc.stage = 'loading processor';
       const processor = await AutoProcessor.from_pretrained(MODEL);
-      window.__poc.stage = 'loading model';
-      const model = await AutoModelForVision2Seq.from_pretrained(MODEL, { dtype: 'uint8', device: 'wasm' });
-      window.__poc.processor = processor;
-      window.__poc.model = model;
-      window.__poc.ready = true;
-      window.__poc.stage = 'ready';
+      poc.stage = 'loading model';
+      const model = await AutoModelForVision2Seq.from_pretrained(MODEL, options);
+      poc.processor = processor; poc.model = model; poc.ready = true; poc.stage = 'ready';
+      show('Model ready on ' + poc.backend + '. Pick a frame to describe.');
     } catch (error) {
-      window.__poc.error = String(error && error.message || error);
+      poc.error = String((error && error.message) || error);
+      poc.stage = 'failed';
+      show('Model could not be loaded: ' + poc.error);
     }
   })();
 
   window.__poc.describe = async (dataUrl, prompt) => {
-    const { processor, model } = window.__poc;
+    const { processor, model } = poc;
     const started = performance.now();
     const image = await RawImage.read(dataUrl);
     const messages = [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: prompt || 'Describe what you see in one short sentence.' }] }];
@@ -38,7 +63,7 @@
     const inputs = await processor(text, [image]);
     const output = await model.generate({ ...inputs, max_new_tokens: 40 });
     const decoded = processor.batch_decode(output, { skip_special_tokens: true });
-    return { text: decoded[0], ms: Math.round(performance.now() - started) };
+    return { text: decoded[0], ms: Math.round(performance.now() - started), backend: poc.backend };
   };
 </script>
 </body>
