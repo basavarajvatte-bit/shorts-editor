@@ -133,7 +133,7 @@ convertButton.addEventListener('click', async () => {
   try {
     // The uploaded video's own frames are the input: a WebGL anime filter turns
     // each one into a flat, outlined cartoon frame.
-    const filter = createAnimeFilter(540, 960);
+    const filter = createAnimeFilter(360, 640);
     if (!filter) throw new Error('This browser cannot draw the anime filter (WebGL is missing).');
 
     // The original sound: the uploaded video plays into a media stream.
@@ -143,7 +143,11 @@ convertButton.addEventListener('click', async () => {
     const destination = audio.createMediaStreamDestination();
     node.connect(destination);
 
-    const stream = canvas.captureStream(FPS);
+    // Ask for frames only when we draw one. captureStream(30) let the browser
+    // write a frame on every canvas change, which produced thousands of frames
+    // for a 3 second clip.
+    const stream = canvas.captureStream(0);
+    const videoTrack = stream.getVideoTracks()[0];
     for (const track of destination.stream.getAudioTracks()) stream.addTrack(track);
     const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9,opus' });
     const chunks = [];
@@ -171,6 +175,7 @@ convertButton.addEventListener('click', async () => {
         if (t >= source.duration) { resolve(); return; }
         filter.draw(source.video);
         ctx.drawImage(filter.canvas, 0, 0, STAGE.width, STAGE.height);
+        if (videoTrack && typeof videoTrack.requestFrame === 'function') videoTrack.requestFrame();
         setTimeout(step, 1000 / FPS);
       };
       step();
