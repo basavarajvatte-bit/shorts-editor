@@ -76,3 +76,17 @@ is +7 ms. Measured with `tools/visual/sync-check.py` on both containers:
 So MP4 recording was reverted and the app still exports WebM (VP9 + Opus),
 which keeps the verified +7 ms sync. The MP4 audio delay is a Chrome muxer
 behaviour we could not fix from the page.
+
+## A3.63 — MP4 by remux (ffmpeg.wasm) — not verified
+
+A second MP4 route was tried: record WebM as usual, then remux to MP4 with
+ffmpeg.wasm (`-c copy -movflags +faststart`) from
+`@ffmpeg/core@0.12.6` (32 MB wasm) + `@ffmpeg/ffmpeg@0.12.10`.
+
+The remux of a 3 s WebM did not finish inside the 280 s sandbox limit and
+produced no ffmpeg log, so nothing is committed: the 32 MB wasm was removed
+from `vendor/` and the app keeps exporting WebM.
+
+So the sprint's MP4 goal is **not met**: the app exports WebM (VP9 + Opus) with
+the original audio at +7 ms, and no MP4 file has been produced with correct
+audio sync.
