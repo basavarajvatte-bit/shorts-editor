@@ -167,13 +167,24 @@ convertButton.addEventListener('click', async () => {
       source.video.addEventListener('playing', resolve, { once: true });
       setTimeout(resolve, 600);
     });
+    // Keep the source aspect ratio: a landscape video gets black bars instead
+    // of being stretched to 9:16.
+    const FW = filter.canvas.width;
+    const FH = filter.canvas.height;
+    const scale = Math.min(FW / (source.width || FW), FH / (source.height || FH));
+    const fitRect = {
+      x: Math.round((FW - (source.width || FW) * scale) / 2),
+      y: Math.round((FH - (source.height || FH) * scale) / 2),
+      width: Math.round((source.width || FW) * scale),
+      height: Math.round((source.height || FH) * scale),
+    };
     recorder.start();
     const started = performance.now();
     await new Promise((resolve) => {
       const step = () => {
         const t = (performance.now() - started) / 1000;
         if (t >= source.duration) { resolve(); return; }
-        filter.draw(source.video);
+        filter.draw(source.video, fitRect);
         ctx.drawImage(filter.canvas, 0, 0, STAGE.width, STAGE.height);
         if (videoTrack && typeof videoTrack.requestFrame === 'function') videoTrack.requestFrame();
         setTimeout(step, 1000 / FPS);

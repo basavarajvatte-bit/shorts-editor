@@ -74,8 +74,15 @@ export function createAnimeFilter(width, height) {
 
   return {
     canvas,
-    // Draws one already-loaded video frame through the filter.
-    draw(source) {
+    // Draws one already-loaded video frame through the filter. `fit` is the
+    // part of the canvas the picture should fill; the rest stays black, so a
+    // landscape video is not stretched into the portrait frame.
+    draw(source, fit) {
+      const rect = fit || { x: 0, y: 0, width: width, height: height };
+      gl.viewport(0, 0, width, height);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.viewport(rect.x, height - rect.y - rect.height, rect.width, rect.height);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },
