@@ -3,6 +3,7 @@ import { checkSourceFile, fitPlanToDuration, portraitStage, sampleTimes } from '
 import { createAnimeFilter } from './anime-filter.js';
 import { canCopyAudio, demuxAac, muxWithCopiedAudio, muxWebmWithCopiedOpus, sniffContainer } from './audio-copy.js';
 import { demuxOpusFromWebm } from './webm-opus.js';
+import { parseYouTubeLink, describeLink, oembedUrl, thumbnailUrl, AUTHORIZED_STEPS } from './youtube-link.js';
 
 const FPS = 30;
 const STAGE = portraitStage(1280); // 720 x 1280, 9:16
@@ -303,3 +304,55 @@ downloadButton.addEventListener('click', () => {
   link.download = outputName;
   link.click();
 });
+
+
+// ---- YouTube link: identify the video, then use the authorised file route ----
+const ytLink = document.getElementById('ytLink');
+const ytContinue = document.getElementById('ytContinue');
+const ytResult = document.getElementById('ytResult');
+const ytMeta = document.getElementById('ytMeta');
+const ytThumb = document.getElementById('ytThumb');
+const ytTitle = document.getElementById('ytTitle');
+const ytSteps = document.getElementById('ytSteps');
+const ytPick = document.getElementById('ytPick');
+
+function showSteps() {
+  ytSteps.innerHTML = '';
+  for (const step of AUTHORIZED_STEPS) {
+    const item = document.createElement('li');
+    item.textContent = step;
+    ytSteps.appendChild(item);
+  }
+  ytSteps.hidden = false;
+  ytPick.hidden = false;
+}
+
+ytContinue.addEventListener('click', async () => {
+  const parsed = parseYouTubeLink(ytLink.value);
+  const described = describeLink(parsed);
+  ytResult.classList.toggle('error', !described.ok);
+  ytResult.textContent = described.text;
+  ytMeta.hidden = true;
+  ytTitle.textContent = '';
+  if (!described.ok) { ytSteps.hidden = true; ytPick.hidden = true; return; }
+  showSteps();
+  // YouTube's public oEmbed endpoint gives the title and channel. No key, no login.
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    const response = await fetch(oembedUrl(parsed.videoId), { signal: controller.signal });
+    clearTimeout(timer);
+    if (!response.ok) throw new Error('oEmbed said ' + response.status);
+    const info = await response.json();
+    ytTitle.textContent = (info.title || '') + (info.author_name ? ' - ' + info.author_name : '');
+    ytThumb.src = thumbnailUrl(parsed.videoId);
+    ytThumb.alt = info.title || 'Video thumbnail';
+    ytMeta.hidden = false;
+  } catch (error) {
+    ytTitle.textContent = 'Video details could not be loaded. You can still select your downloaded video.';
+    ytMeta.hidden = false;
+    ytThumb.removeAttribute('src');
+  }
+});
+
+ytPick.addEventListener('click', () => fileInput.click());

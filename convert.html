@@ -25,10 +25,33 @@
   #plan { width: 100%; box-sizing: border-box; background: #16161c; color: #eee; border: 1px solid #33333d; border-radius: 10px; padding: 10px; font-size: 13px; }
   #frames { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
   #frames img { width: 64px; border-radius: 6px; border: 1px solid #33333d; }
+  #ytBox { border: 1px solid #33333d; border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+  #ytBox h2 { font-size: 15px; margin: 0 0 10px; }
+  #ytLink { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; border: 1px solid #33333d; background: #16161c; color: #eee; font-size: 15px; margin-bottom: 10px; }
+  #ytContinue { background: #1d1d24; color: #f2f2f5; border: 1px solid #3a3a45; }
+  #ytResult { font-size: 13px; color: #b9b9c4; margin-bottom: 8px; }
+  #ytResult.error { color: #ff9a9a; }
+  #ytMeta { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+  #ytMeta img { width: 84px; border-radius: 8px; border: 1px solid #33333d; }
+  #ytTitle { font-size: 13px; color: #e6e6ee; }
+  [hidden] { display: none !important; }
+  #ytSteps { font-size: 12px; color: #9a9aa6; margin: 6px 0 8px; padding-left: 18px; }
 </style>
 </head>
 <body>
 <h1>Anime Studio</h1>
+<section id="ytBox">
+  <h2>Convert YouTube Video to Anime</h2>
+  <input id="ytLink" type="url" inputmode="url" autocomplete="off" placeholder="Paste YouTube video or Shorts link here" />
+  <button id="ytContinue">Continue</button>
+  <div id="ytResult"></div>
+  <div id="ytMeta" hidden>
+    <img id="ytThumb" alt="Video thumbnail" />
+    <div id="ytTitle"></div>
+  </div>
+  <ol id="ytSteps" hidden></ol>
+  <button id="ytPick" hidden>Select Downloaded Video</button>
+</section>
 <label class="pick" for="file">Upload Original Video</label>
 <input id="file" type="file" accept="video/mp4,video/webm,video/*" />
 <div id="meta"></div>
