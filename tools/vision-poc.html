@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>Vision POC (experimental)</title></head>
+<body>
+<h1>Vision POC — SmolVLM-256M (experimental)</h1>
+<p id="cap"></p>
+<pre id="out"></pre>
+<script type="module">
+  import { AutoProcessor, AutoModelForVision2Seq, RawImage, env } from '/shorts-editor/vendor/transformers.js';
+  env.allowRemoteModels = false;
+  env.backends.onnx.wasm.numThreads = 1;
+  env.allowLocalModels = true;
+  env.localModelPath = '/model/';
+  const MODEL = 'SmolVLM-256M-Instruct';
+  window.__poc = { ready: false, error: null, model: MODEL };
+
+  (async () => {
+    try {
+      window.__poc.stage = 'loading processor';
+      const processor = await AutoProcessor.from_pretrained(MODEL);
+      window.__poc.stage = 'loading model';
+      const model = await AutoModelForVision2Seq.from_pretrained(MODEL, { dtype: 'uint8', device: 'wasm' });
+      window.__poc.processor = processor;
+      window.__poc.model = model;
+      window.__poc.ready = true;
+      window.__poc.stage = 'ready';
+    } catch (error) {
+      window.__poc.error = String(error && error.message || error);
+    }
+  })();
+
+  window.__poc.describe = async (dataUrl, prompt) => {
+    const { processor, model } = window.__poc;
+    const started = performance.now();
+    const image = await RawImage.read(dataUrl);
+    const messages = [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: prompt || 'Describe what you see in one short sentence.' }] }];
+    const text = processor.apply_chat_template(messages, { add_generation_prompt: true });
+    const inputs = await processor(text, [image]);
+    const output = await model.generate({ ...inputs, max_new_tokens: 40 });
+    const decoded = processor.batch_decode(output, { skip_special_tokens: true });
+    return { text: decoded[0], ms: Math.round(performance.now() - started) };
+  };
+</script>
+</body>
+</html>

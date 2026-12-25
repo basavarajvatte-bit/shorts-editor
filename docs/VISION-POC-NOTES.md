@@ -1,0 +1,42 @@
+# Vision POC notes (A3.62, 25 Dec 2026)
+
+## What was tried
+
+A real browser inference proof with **SmolVLM-256M-Instruct**
+(https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct, license **apache-2.0**,
+revision `d039ab0d4b9311b617e8ffec1d06c8464364aeb3`).
+
+- Weights were downloaded from the official repo (onnx, uint8 set, ~260 MB):
+  `decoder_model_merged_uint8.onnx` (137 MB), `vision_encoder_uint8.onnx` (94 MB),
+  `embed_tokens_uint8.onnx` (28 MB), plus the config/tokenizer JSON files.
+- `tools/vision-poc.html` loads them with the vendored `vendor/transformers.js`
+  (`AutoProcessor` + `AutoModelForVision2Seq`, dtype `uint8`, device `wasm`) from a
+  local folder (`env.localModelPath = '/model/'`), so no frame or video ever leaves
+  the machine.
+- The weights are NOT committed to git. To run the page, put the files in
+  `/model/SmolVLM-256M-Instruct/` next to the repo and serve the parent folder.
+
+## Result: BLOCKED
+
+Loading the model in headless Chrome was killed by the sandbox memory limit
+(1607 MiB) twice, with 1 thread and a reduced JS heap as well:
+
+    killed: out of memory (limit 1607 MiB)
+
+So no inference output exists. Nothing in this repository claims that the app
+understands a video: the only provider that runs is the clearly named test
+fixture (`createTestProvider`, kind `test`).
+
+## What is still needed
+
+- A device or machine with more RAM than this sandbox (a phone with WebGPU, or a
+  laptop), or
+- a small self-hosted server running a vision model (Qwen2.5-VL-3B is Apache-2.0
+  but needs several GB of memory).
+
+## Providers and plan schema
+
+- `js/anime/vision-provider.js` - `createProvider`, `analyseFrames`, `createTestProvider`
+- `js/anime/vision-plan.js` - `validateVisionPlan`, `buildVisionPlan`, `groupReadings`
+- `tests/anime-vision-plan.test.mjs` - 15 tests for the contract, timeouts and the
+  no-demo-fallback rule.
