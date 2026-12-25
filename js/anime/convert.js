@@ -1,8 +1,6 @@
 // convert.js - uploaded video -> anime render, with the original audio kept.
 import { checkSourceFile, fitPlanToDuration, portraitStage, sampleTimes } from './source-video.js';
-import { validateProduction } from './production-format.js';
-import { demoPlan } from './production-bridge.js';
-import { renderPlanFrame } from './main.js';
+import { createAnimeFilter } from './anime-filter.js';
 
 const FPS = 30;
 const STAGE = portraitStage(1280); // 720 x 1280, 9:16
@@ -13,7 +11,6 @@ const downloadButton = document.getElementById('download');
 const statusLine = document.getElementById('status');
 const metaLine = document.getElementById('meta');
 const player = document.getElementById('player');
-const planField = document.getElementById('plan');
 const framesLine = document.getElementById('frames');
 const canvas = document.createElement('canvas');
 canvas.width = STAGE.width;
@@ -134,15 +131,10 @@ convertButton.addEventListener('click', async () => {
   downloadButton.disabled = true;
   if (outputUrl) { URL.revokeObjectURL(outputUrl); outputUrl = ''; }
   try {
-    // A pasted plan is used as given; an empty box means the built-in demo.
-    const typed = (planField.value || '').trim();
-    let raw = demoPlan();
-    if (typed) {
-      try { raw = JSON.parse(typed); } catch (error) { throw new Error('The anime plan is not valid JSON: ' + error.message); }
-    }
-    const checked = validateProduction(raw);
-    if (!checked.ok) throw new Error(checked.errors[0]);
-    const plan = fitPlanToDuration(checked.plan, source.duration);
+    // The uploaded video's own frames are the input: a WebGL anime filter turns
+    // each one into a flat, outlined cartoon frame.
+    const filter = createAnimeFilter(540, 960);
+    if (!filter) throw new Error('This browser cannot draw the anime filter (WebGL is missing).');
 
     // The original sound: the uploaded video plays into a media stream.
     const audio = new AudioContext();
@@ -177,11 +169,13 @@ convertButton.addEventListener('click', async () => {
       const step = () => {
         const t = (performance.now() - started) / 1000;
         if (t >= source.duration) { resolve(); return; }
-        renderPlanFrame(plan, t, ctx, { width: STAGE.width, height: STAGE.height });
+        filter.draw(source.video);
+        ctx.drawImage(filter.canvas, 0, 0, STAGE.width, STAGE.height);
         setTimeout(step, 1000 / FPS);
       };
       step();
     });
+    filter.dispose();
     source.video.pause();
     recorder.stop();
     await stopped;
@@ -194,7 +188,7 @@ convertButton.addEventListener('click', async () => {
     player.src = outputUrl;
     downloadButton.disabled = false;
     say('Ready. ' + Math.round(blob.size / 1024) + ' KB, ' + source.duration.toFixed(1) + ' s.'
-      + (typed ? '' : ' (built-in demo anime plan - not a recreation of your video)'));
+      + ' (cartoon filter, original audio)');
   } catch (error) {
     say(error.message || 'The conversion failed.', true);
   } finally {
