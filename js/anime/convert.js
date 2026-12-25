@@ -1,7 +1,8 @@
 // convert.js - uploaded video -> anime render, with the original audio kept.
 import { checkSourceFile, fitPlanToDuration, portraitStage, sampleTimes } from './source-video.js';
 import { createAnimeFilter } from './anime-filter.js';
-import { canCopyAudio, demuxAac, muxWithCopiedAudio } from './audio-copy.js';
+import { canCopyAudio, demuxAac, muxWithCopiedAudio, muxWebmWithCopiedOpus, sniffContainer } from './audio-copy.js';
+import { demuxOpusFromWebm } from './webm-opus.js';
 
 const FPS = 30;
 const STAGE = portraitStage(1280); // 720 x 1280, 9:16
@@ -140,7 +141,48 @@ convertButton.addEventListener('click', async () => {
 
     // Best case: keep the source's own AAC audio packets and only re-encode the
     // picture (MP4 output). If that is not possible, the normal WebM path runs.
-    if (source.file && await canCopyAudio()) {
+    const container = source.file ? await sniffContainer(source.file) : '';
+
+    // WebM with Opus: copy the Opus packets into a new WebM.
+    if (source.file && await canCopyAudio() && container === 'webm') {
+      try {
+        say('Reading the original audio...');
+        const opus = demuxOpusFromWebm(new Uint8Array(await source.file.arrayBuffer()));
+        if (!opus.packets.length) throw new Error('This WebM has no Opus audio to copy.');
+        const FW0 = filter.canvas.width;
+        const FH0 = filter.canvas.height;
+        const scale0 = Math.min(FW0 / (source.width || FW0), FH0 / (source.height || FH0));
+        const fit0 = {
+          x: Math.round((FW0 - (source.width || FW0) * scale0) / 2),
+          y: Math.round((FH0 - (source.height || FH0) * scale0) / 2),
+          width: Math.round((source.width || FW0) * scale0),
+          height: Math.round((source.height || FH0) * scale0),
+        };
+        say('Encoding the anime video...');
+        const webm = await muxWebmWithCopiedOpus({
+          opus,
+          canvas,
+          duration: source.duration,
+          fps: FPS,
+          drawFrame: async (time) => {
+            await seekTo(source.video, time);
+            filter.draw(source.video, fit0);
+            ctx.drawImage(filter.canvas, 0, 0, STAGE.width, STAGE.height);
+          },
+        });
+        filter.dispose();
+        outputName = 'anime.webm';
+        outputUrl = URL.createObjectURL(webm);
+        player.src = outputUrl;
+        downloadButton.disabled = false;
+        say('Ready. ' + Math.round(webm.size / 1024) + ' KB, ' + source.duration.toFixed(1) + ' s. (WebM, original audio copied)');
+        return;
+      } catch (error) {
+        say('The audio could not be copied (' + (error.message || error) + '). Using the normal export...');
+      }
+    }
+
+    if (source.file && await canCopyAudio() && container === 'mp4') {
       try {
         say('Reading the original audio...');
         const audioInfo = await demuxAac(await source.file.arrayBuffer());
@@ -245,7 +287,7 @@ convertButton.addEventListener('click', async () => {
     player.src = outputUrl;
     downloadButton.disabled = false;
     say('Ready. ' + Math.round(blob.size / 1024) + ' KB, ' + source.duration.toFixed(1) + ' s.'
-      + ' (cartoon filter, original audio)');
+      + ' (cartoon filter, audio re-encoded)');
   } catch (error) {
     say(error.message || 'The conversion failed.', true);
   } finally {
