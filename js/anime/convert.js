@@ -1,6 +1,7 @@
 // convert.js - uploaded video -> anime render, with the original audio kept.
 import { checkSourceFile, fitPlanToDuration, portraitStage, sampleTimes } from './source-video.js';
 import { createAnimeFilter } from './anime-filter.js';
+import { canCopyAudio, demuxAac, muxWithCopiedAudio } from './audio-copy.js';
 
 const FPS = 30;
 const STAGE = portraitStage(1280); // 720 x 1280, 9:16
@@ -19,6 +20,7 @@ const ctx = canvas.getContext('2d');
 
 let source = null;        // { url, video, duration, width, height, hasAudio }
 let outputUrl = '';
+let outputName = 'anime.webm';
 let busy = false;
 
 function say(text, isError) {
@@ -102,7 +104,7 @@ fileInput.addEventListener('change', async () => {
     convertButton.disabled = true;
     return;
   }
-  source = { url, video, duration: video.duration, width: video.videoWidth, height: video.videoHeight, hasAudio: true };
+  source = { url, video, file, duration: video.duration, width: video.videoWidth, height: video.videoHeight, hasAudio: true };
   metaLine.textContent = file.name + ' - ' + (file.size / 1048576).toFixed(1) + ' MB - '
     + video.duration.toFixed(1) + ' s - ' + video.videoWidth + 'x' + video.videoHeight;
   say('Reading the video...');
@@ -135,6 +137,45 @@ convertButton.addEventListener('click', async () => {
     // each one into a flat, outlined cartoon frame.
     const filter = createAnimeFilter(360, 640);
     if (!filter) throw new Error('This browser cannot draw the anime filter (WebGL is missing).');
+
+    // Best case: keep the source's own AAC audio packets and only re-encode the
+    // picture (MP4 output). If that is not possible, the normal WebM path runs.
+    if (source.file && await canCopyAudio()) {
+      try {
+        say('Reading the original audio...');
+        const audioInfo = await demuxAac(await source.file.arrayBuffer());
+        const FW = filter.canvas.width;
+        const FH = filter.canvas.height;
+        const fitScale = Math.min(FW / (source.width || FW), FH / (source.height || FH));
+        const fit = {
+          x: Math.round((FW - (source.width || FW) * fitScale) / 2),
+          y: Math.round((FH - (source.height || FH) * fitScale) / 2),
+          width: Math.round((source.width || FW) * fitScale),
+          height: Math.round((source.height || FH) * fitScale),
+        };
+        say('Encoding the anime video...');
+        const mp4 = await muxWithCopiedAudio({
+          audio: audioInfo,
+          canvas,
+          duration: source.duration,
+          fps: FPS,
+          drawFrame: async (time) => {
+            await seekTo(source.video, time);
+            filter.draw(source.video, fit);
+            ctx.drawImage(filter.canvas, 0, 0, STAGE.width, STAGE.height);
+          },
+        });
+        filter.dispose();
+        outputName = 'anime.mp4';
+        outputUrl = URL.createObjectURL(mp4);
+        player.src = outputUrl;
+        downloadButton.disabled = false;
+        say('Ready. ' + Math.round(mp4.size / 1024) + ' KB, ' + source.duration.toFixed(1) + ' s. (MP4, original audio copied)');
+        return;
+      } catch (error) {
+        say('The audio could not be copied (' + (error.message || error) + '). Using the normal export...');
+      }
+    }
 
     // The original sound: the uploaded video plays into a media stream.
     const audio = new AudioContext();
@@ -217,6 +258,6 @@ downloadButton.addEventListener('click', () => {
   if (!outputUrl) return;
   const link = document.createElement('a');
   link.href = outputUrl;
-  link.download = 'anime.webm';
+  link.download = outputName;
   link.click();
 });
