@@ -13,10 +13,15 @@ export function demuxAac(arrayBuffer) {
     let track = null;
     const samples = [];
     let done = false;
-    file.onError = (error) => { if (!done) { done = true; reject(new Error('This file could not be read as MP4: ' + error)); } };
+    // A file that is not MP4 never calls onReady or onError, so give up and let
+    // the caller fall back instead of hanging on "Reading the original audio".
+    const timer = setTimeout(() => {
+      if (!done) { done = true; reject(new Error('This file is not an MP4 with AAC audio.')); }
+    }, 4000);
+    file.onError = (error) => { if (!done) { done = true; clearTimeout(timer); reject(new Error('This file could not be read as MP4: ' + error)); } };
     file.onReady = (info) => {
       track = info.tracks.find((t) => t.type === 'audio' && String(t.codec).startsWith('mp4a'));
-      if (!track) { done = true; reject(new Error('This video has no AAC audio track to copy.')); return; }
+      if (!track) { done = true; clearTimeout(timer); reject(new Error('This video has no AAC audio track to copy.')); return; }
       file.setExtractionOptions(track.id, null, { nbSamples: 4000 });
       file.start();
     };
@@ -26,6 +31,7 @@ export function demuxAac(arrayBuffer) {
       }
       if (track && samples.length >= track.nb_samples && !done) {
         done = true;
+        clearTimeout(timer);
         file.stop();
         resolve({ track, samples });
       }
