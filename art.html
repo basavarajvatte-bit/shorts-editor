@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Anime Art Engine — test scene</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 14px; font-family: system-ui, sans-serif; background: #101014; color: #f2f2f5; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  a { color: #8ab4ff; font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  button { flex: 1 1 30%; min-height: 48px; padding: 12px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 600; background: #1d1d24; color: #f2f2f5; }
+  canvas { width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: #000; display: block; }
+  #artStatus { font-size: 13px; color: #b9b9c4; margin: 8px 0; }
+  #artStatus.error { color: #ff9a9a; }
+  #artProviders { font-size: 12px; color: #9a9aa6; padding-left: 18px; }
+</style>
+</head>
+<body>
+<h1>Anime Art Engine — test scene</h1>
+<p><a href="index.html">Back to Anime Studio</a></p>
+<div class="row">
+  <button data-scene="closeup">Close-up</button>
+  <button data-scene="fullbody">Full body</button>
+  <button data-scene="landscape">Landscape</button>
+  <button data-scene="night">Night</button>
+  <button data-scene="rainy">Rainy</button>
+  <button data-scene="face">Faces</button>
+</div>
+<div id="artStatus">Drawing...</div>
+<canvas id="art" width="1280" height="720"></canvas>
+<h2 style="font-size:15px;margin:14px 0 6px">Image providers</h2>
+<ul id="artProviders"></ul>
+<script type="module" src="js/anime/art/gallery.js"></script>
+</body>
+</html>
