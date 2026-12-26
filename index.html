@@ -24,6 +24,14 @@
 <body>
 <h1>Anime Studio</h1>
 <p style="margin:0 0 10px;font-size:13px"><a href="art.html" style="color:#8ab4ff">Art test scene</a> · <a href="identity.html" style="color:#8ab4ff">Identity gallery</a> · <a href="design.html" style="color:#8ab4ff">Design studio</a> · <a href="quality.html" style="color:#8ab4ff">Quality gallery</a> · <a href="rig.html" style="color:#8ab4ff">Rig studio</a> · <a href="rig-gallery.html" style="color:#8ab4ff">Rig gallery</a> · <a href="environment.html" style="color:#8ab4ff">Environment studio</a> · <a href="cinematic.html" style="color:#8ab4ff">Cinematic gallery</a> · <a href="director.html" style="color:#8ab4ff">AI Story Director</a></p>
+<div style="border:1px solid #3a3550;border-radius:10px;padding:10px;margin-bottom:12px">
+  <b>AI se Anime banao (Gemini free)</b>
+  <input id="aiKey" type="password" autocomplete="off" placeholder="Gemini key yahan daalo (ek baar)" style="width:100%;padding:10px;margin-bottom:8px;border-radius:10px;border:1px solid #3a3550;background:#1d1a26;color:#eee;font-size:16px" />
+  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:#8ab4ff;font-size:13px">Free key yahan se lo</a>
+  <textarea id="aiStory" placeholder="Kahani ya script likho (Hindi, Hinglish, English)" style="min-height:90px;margin:8px 0"></textarea>
+  <button id="aiMake" style="width:100%;background:#d97a2b;color:#fff">AI SE ANIME BANAO</button>
+  <div id="aiStatus" style="font-size:13px;color:#b9b3d0;margin-top:6px"></div>
+</div>
 <textarea id="code" spellcheck="false" placeholder="Paste your anime code here (function createAnime(api) ...) or a JSON production plan"></textarea>
 <button id="sample" style="width:100%;background:#3a3550;color:#fff;margin-bottom:10px">LOAD HANUMAN SAMPLE</button>
 <div style="display:flex;gap:8px;margin-bottom:8px">
@@ -58,5 +66,6 @@
 </script>
 <script type="module" src="js/anime/executor.js"></script>
 <script type="module" src="js/anime/saved-characters.js"></script>
+<script type="module" src="js/anime/gemini.js"></script>
 </body>
 </html>
