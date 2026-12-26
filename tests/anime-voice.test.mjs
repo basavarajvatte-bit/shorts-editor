@@ -81,3 +81,17 @@ test('the registry now lists the offline voice provider', () => {
   // in Node nothing is available yet, so nothing is picked
   assert.equal(registry.pick(), null);
 });
+
+
+test('the Mithi provider is listed and reports the real blocker, not a fake success', async () => {
+  const registry = createVoiceRegistry(null);
+  const mithi = registry.status().find((s) => s.id === 'mithi');
+  assert.ok(mithi, 'mithi provider missing');
+  assert.equal(mithi.kind, 'offline-tts');
+  assert.equal(mithi.available, false);
+  assert.match(mithi.note, /OOM|memory/i);
+  const provider = registry.get('mithi');
+  const result = await provider.generateSpeech({ text: 'नमस्ते' }, {});
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /not available/i);
+});

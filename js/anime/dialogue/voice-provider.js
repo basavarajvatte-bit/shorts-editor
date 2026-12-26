@@ -63,6 +63,8 @@ export const PIPER_PROVIDER = unavailableProvider('piper', 'Piper TTS (offline)'
   'No Piper model is bundled: the Hindi voices are tens of MB and no WASM runtime is shipped in this app.');
 export const KOKORO_PROVIDER = unavailableProvider('kokoro', 'Kokoro TTS (offline)', 'offline-tts',
   'Not bundled: no model weights or runtime are included in this app.');
+export const MITHI_PROVIDER = unavailableProvider('mithi', 'Mithi v1 Edge (offline, 11 Indian languages)', 'offline-tts',
+  'Not enabled here: the official browser stack (pyodide + onnxruntime-web + 40.8 MB onnx model) was tested and OOM-killed this sandbox at its 1607 MiB memory limit. See docs/MITHI-INTEGRATION-NOTES.md.');
 export const REMOTE_TTS_PROVIDER = unavailableProvider('remote-tts', 'External TTS service', 'remote-tts',
   'Not connected. The app does not send your dialogue to any server.');
 
@@ -72,6 +74,7 @@ export function createVoiceRegistry(synth) {
   add(createBrowserSpeechProvider(synth));
   add(createMeSpeakProvider());
   add(PIPER_PROVIDER);
+  add(MITHI_PROVIDER);
   add(KOKORO_PROVIDER);
   add(REMOTE_TTS_PROVIDER);
   return {
