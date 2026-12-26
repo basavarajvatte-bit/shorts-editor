@@ -49,7 +49,7 @@ function faceShape(ctx, look, turn) {
 function faceShading(ctx, look, turn) {
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = rgba(shade(look.skinTone, -34), 0.55);
+  ctx.fillStyle = rgba(shade(look.skinTone, -34), 0.32);
   ctx.beginPath();
   ctx.moveTo(-70 + turn * 26, -190);
   ctx.bezierCurveTo(-40 + turn * 26, -150, -34 + turn * 26, -70, -20 + turn * 26, -6);
@@ -58,11 +58,11 @@ function faceShading(ctx, look, turn) {
   ctx.closePath();
   ctx.fill();
 
-  // Sunken cheeks: a soft band under each cheekbone.
-  ctx.fillStyle = rgba(shade(look.skinTone, -18), 0.4);
+  // Cheek shading: a faint warm band, not a dark patch on the face.
+  ctx.fillStyle = rgba(shade(look.skinTone, -18), 0.16);
   for (const side of [-1, 1]) {
     ctx.beginPath();
-    ctx.ellipse(side * 40 * (side > 0 ? 1 - Math.abs(turn) * 0.2 : 1), -62, 14, 20, side * 0.3, 0, Math.PI * 2);
+    ctx.ellipse(side * 44 * (side > 0 ? 1 - Math.abs(turn) * 0.2 : 1), -58, 10, 14, side * 0.3, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
