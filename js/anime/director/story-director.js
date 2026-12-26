@@ -183,7 +183,7 @@ export function validateStoryPlan(plan) {
       if (!names.has(name)) errors.push('Scene ' + scene.id + ' mentions an unknown character: ' + name);
     }
     for (const line of scene.dialogue || []) {
-      if (!names.has(line.speaker)) errors.push('Dialogue in ' + scene.id + ' has an unknown speaker: ' + line.speaker);
+      if (line.speaker && !names.has(line.speaker)) errors.push('Dialogue in ' + scene.id + ' has an unknown speaker: ' + line.speaker);
     }
     if (!(scene.duration > 0)) errors.push('Scene ' + scene.id + ' has an invalid duration.');
     if (Math.abs((scene.start ?? lastEnd) - lastEnd) > 0.01) errors.push('Scene ' + scene.id + ' does not start where the last one ended.');

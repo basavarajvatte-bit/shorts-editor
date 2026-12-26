@@ -71,7 +71,10 @@ const STOP_NAMES = new Set(['the', 'a', 'an', 'he', 'she', 'they', 'it', 'we', '
   'ek', 'woh', 'wo', 'usne', 'uska', 'uski', 'achanak', 'baad', 'mein', 'me', 'aur', 'phir', 'fir', 'lekin',
   'jab', 'ki', 'ka', 'ke', 'ko', 'se', 'ne', 'tha', 'thi', 'the', 'raha', 'rahi', 'gaya', 'gayi', 'din',
   'use', 'usko', 'unhe', 'unhone', 'apne', 'apni', 'apna', 'mera', 'tera', 'sher', 'aaya', 'aayi', 'gaye', 'kuch', 'kabhi', 'phir', 'baad',
-  'tum', 'main', 'mai', 'aap', 'hum', 'mujhe', 'mujhko', 'tumhe', 'tumko', 'humein', 'sabko', 'kisko', 'jisko', 'usko', 'isko', 'haan', 'nahi', 'nahin', 'kya', 'kahan', 'kaise', 'kab', 'kyun', 'achha', 'acha', 'hello', 'hi', 'wait', 'okay', 'ok', 'yes', 'no', 'please', 'thanks', 'sorry', 'look', 'come', 'let', 'well', 'oh', 'ah', 'bhai', 'yaar']);
+  'tum', 'main', 'mai', 'aap', 'hum', 'mujhe', 'mujhko', 'tumhe', 'tumko', 'humein', 'sabko', 'kisko', 'jisko', 'usko', 'isko', 'haan', 'nahi', 'nahin', 'kya', 'kahan', 'kaise', 'kab', 'kyun', 'achha', 'acha', 'hello', 'hi', 'wait', 'okay', 'ok', 'yes', 'no', 'please', 'thanks', 'sorry', 'look', 'come', 'let', 'well', 'oh', 'ah', 'bhai', 'yaar',
+  'aaj', 'kal', 'parso', 'bahar', 'andar', 'ghar', 'park', 'jungle', 'school', 'classroom', 'bazaar', 'sadak',
+  'kamra', 'garden', 'market', 'city', 'village', 'rain', 'morning', 'evening', 'night', 'sky', 'sun', 'moon',
+  'baarish', 'barish', 'subah', 'raat', 'shaam', 'dhoop', 'hawa', 'aasman', 'mausam', 'paani', 'phool', 'ped']);
 
 export function splitSentences(text) {
   return String(text || '')
@@ -178,7 +181,7 @@ export function findDialogue(sentence, names) {
     if (text) return { speaker: script[1].trim(), text };
   }
   const low = sentence.toLowerCase();
-  const speechWords = ['bola', 'boli', 'kaha', 'kahi', 'said', 'says', 'asked', 'pucha', 'puchha', 'replied', 'jawab'];
+  const speechWords = ['bola', 'boli', 'kaha', 'kahi', 'kehta', 'kehti', 'kehte', 'bolta', 'bolti', 'bolte', 'said', 'says', 'asked', 'pucha', 'puchha', 'replied', 'replies', 'jawab'];
   const hasSpeech = speechWords.some((w) => low.includes(w));
   const quote = sentence.match(/["“](.+?)["”]/);
   if (!hasSpeech && !quote) return null;
@@ -191,7 +194,13 @@ export function findDialogue(sentence, names) {
   let text = '';
   if (quote) text = quote[1].trim();
   else {
-    const after = sentence.slice(speechAt).replace(/^[^,:]*[,:]?\s*/, '');
+    const tail = sentence.slice(speechAt);
+    let after = tail.replace(/^[^,:]*[,:]\s*/, '');
+    if (after === tail) {
+      // "bolta hai ki main kal aaunga" - the quote starts after "ki"/"that"
+      const ki = tail.match(/^.*?\b(?:ki|that)\s+(.+)$/i);
+      if (ki) after = ki[1];
+    }
     text = after.replace(/^["“]?|["”]?$/g, '').trim();
   }
   if (!text) return null;
@@ -200,12 +209,14 @@ export function findDialogue(sentence, names) {
   let best = -1;
   for (const name of names) {
     const at = sentence.indexOf(name);
-    if (at >= 0 && at < (speechAt === Infinity ? sentence.length : speechAt) && at > best) {
-      best = at;
-      speaker = name;
-    }
+    if (at < 0 || at >= (speechAt === Infinity ? sentence.length : speechAt) || at <= best) continue;
+    // "Rahul Mohan se kehta hai" - the name before "se"/"ko" is the listener.
+    const afterName = sentence.slice(at + name.length);
+    if (/^\s*(se|ko)\b/i.test(afterName)) continue;
+    best = at;
+    speaker = name;
   }
-  if (!speaker && names.length) speaker = names[0];
+  // No guessed speaker: a neutral subtitle is better than a wrong name.
   return { speaker, text };
 }
 

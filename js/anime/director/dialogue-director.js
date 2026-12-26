@@ -7,7 +7,8 @@ export function directDialogue(scene) {
   let previousSpeaker = null;
   for (const line of scene.dialogue) {
     const speaker = line.speaker || cast[0] || null;
-    if (!speaker) continue;
+    // No named character at all: keep the line so it shows as a neutral subtitle.
+    if (!speaker && !line.text) continue;
     // never let the same speaker talk twice in a row without the other replying
     const listener = cast.find((name) => name !== speaker) || null;
     turns.push({
