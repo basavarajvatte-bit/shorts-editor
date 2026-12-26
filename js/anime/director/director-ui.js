@@ -1,0 +1,162 @@
+// director-ui.js - the Phase 7 page: write a story, get the plan, preview it
+// and export it as an MP4. Rule-based parsing, no language model.
+import { createStoryPlan } from './story-director.js';
+import { drawStoryFrame } from './story-render.js';
+import { exportMp4 } from '../art/scene-export.js';
+import { createCharacterStore, CAST } from '../art/character-store.js';
+
+const storyEl = document.getElementById('story');
+const createBtn = document.getElementById('create');
+const statusEl = document.getElementById('dirStatus');
+const stagesEl = document.getElementById('stages');
+const charsEl = document.getElementById('charSummary');
+const scenesEl = document.getElementById('sceneList');
+const dialogueEl = document.getElementById('dialogueSummary');
+const canvas = document.getElementById('dirCanvas');
+const ctx = canvas.getContext('2d');
+const previewBtn = document.getElementById('preview');
+const exportBtn = document.getElementById('export');
+const outVideo = document.getElementById('dirOut');
+const downloadLink = document.getElementById('dirDownload');
+
+const store = createCharacterStore();
+const savedFromStore = store.load();
+const saved = savedFromStore.length ? savedFromStore : CAST;
+const profiles = {};
+for (const p of saved) profiles[p.name] = p;
+
+let plan = null;
+let time = 0;
+let playing = false;
+let raf = 0;
+let last = 0;
+let blobUrl = '';
+
+const STAGES = ['Story analysis', 'Character extraction', 'Scene segmentation', 'Action mapping',
+  'Camera selection', 'Environment selection', 'Timeline generation', 'Validation', 'Ready to preview'];
+
+function say(text, isError) {
+  statusEl.textContent = text;
+  statusEl.classList.toggle('error', !!isError);
+}
+
+function renderStages(done) {
+  stagesEl.innerHTML = '';
+  STAGES.forEach((name, i) => {
+    const li = document.createElement('li');
+    li.textContent = (i < done ? '✓ ' : i === done ? '▸ ' : '· ') + name;
+    if (i < done) li.className = 'done';
+    if (i === done) li.className = 'current';
+    stagesEl.appendChild(li);
+  });
+}
+
+function drawFrame(t) {
+  if (!plan) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawStoryFrame(ctx, plan, t, { width: canvas.width, height: canvas.height, profiles });
+}
+
+function loop(now) {
+  if (!playing || !plan) return;
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  time += dt;
+  if (time >= plan.duration) time = 0;
+  drawFrame(time);
+  raf = requestAnimationFrame(loop);
+}
+
+function summarise() {
+  charsEl.innerHTML = '';
+  for (const c of plan.characters) {
+    const li = document.createElement('li');
+    li.textContent = c.name + ' — ' + (c.source === 'saved' ? 'saved design' : 'default design (you can change it)');
+    charsEl.appendChild(li);
+  }
+  scenesEl.innerHTML = '';
+  for (const s of plan.scenes) {
+    const li = document.createElement('li');
+    li.textContent = s.id + ' · ' + s.start.toFixed(1) + '–' + s.end.toFixed(1) + ' s · ' + s.environment + ' · '
+      + s.camera + ' shot · ' + s.actions.join(', ') + ' · ' + s.expression
+      + (s.characters.length ? ' · ' + s.characters.join(', ') : '');
+    scenesEl.appendChild(li);
+  }
+  dialogueEl.innerHTML = '';
+  for (const s of plan.scenes) {
+    for (const line of s.dialogue) {
+      const li = document.createElement('li');
+      li.textContent = s.id + ' · ' + (line.speaker || '?') + ': ' + line.text;
+      dialogueEl.appendChild(li);
+    }
+  }
+  if (!dialogueEl.children.length) {
+    const li = document.createElement('li');
+    li.textContent = 'No dialogue in this story.';
+    dialogueEl.appendChild(li);
+  }
+}
+
+createBtn.addEventListener('click', async () => {
+  const text = storyEl.value.trim();
+  if (!text) { say('Write a story first.', true); return; }
+  renderStages(0);
+  await new Promise((r) => setTimeout(r, 60));
+  renderStages(1);
+  await new Promise((r) => setTimeout(r, 60));
+  const result = createStoryPlan(text, { savedCharacters: saved });
+  if (!result.ok) { say(result.error, true); return; }
+  plan = result;
+  for (const c of plan.characters) {
+    if (c.source === 'proposed-default' && !profiles[c.name]) profiles[c.name] = { id: c.id, name: c.name, face: {}, hair: {}, body: {}, clothing: {}, style: {} };
+  }
+  for (const c of plan.characters) {
+    if (!profiles[c.name] && saved.length) profiles[c.name] = saved[plan.characters.indexOf(c) % saved.length];
+  }
+  renderStages(STAGES.length - 1);
+  summarise();
+  time = 0;
+  drawFrame(0);
+  say('Plan ready (rule-based parsing, no AI model): ' + plan.scenes.length + ' scenes, '
+    + plan.duration.toFixed(1) + ' s, ' + plan.characters.length + ' characters.'
+    + (plan.validation.ok ? '' : ' ' + plan.validation.errors[0]));
+});
+
+previewBtn.addEventListener('click', () => {
+  if (!plan) { say('Create the plan first.', true); return; }
+  playing = !playing;
+  previewBtn.textContent = playing ? 'PAUSE' : 'PREVIEW ANIME';
+  if (playing) { last = performance.now(); raf = requestAnimationFrame(loop); }
+  else cancelAnimationFrame(raf);
+});
+
+exportBtn.addEventListener('click', async () => {
+  if (!plan) { say('Create the plan first.', true); return; }
+  exportBtn.disabled = true;
+  say('Encoding the MP4...');
+  try {
+    const blob = await exportMp4({
+      canvas,
+      duration: Math.min(12, plan.duration),
+      fps: 24,
+      drawFrame: (t) => drawFrame(t),
+      onProgress: (f) => say('Encoding the MP4... ' + Math.round(f * 100) + '%'),
+    });
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+    blobUrl = URL.createObjectURL(blob);
+    outVideo.src = blobUrl;
+    outVideo.hidden = false;
+    downloadLink.href = blobUrl;
+    downloadLink.download = 'story.mp4';
+    downloadLink.hidden = false;
+    say('MP4 ready: ' + Math.round(blob.size / 1024) + ' KB, ' + Math.min(12, plan.duration).toFixed(1) + ' s.');
+  } catch (error) {
+    say('Export failed: ' + (error.message || error), true);
+  }
+  exportBtn.disabled = false;
+});
+
+storyEl.value = 'Arjun jungle mein chal raha tha. Achanak ek sher saamne aaya. Arjun dar kar bhaagne laga.';
+renderStages(0);
+say('Write a story and tap CREATE ANIME.');
+window.directorUi = { getPlan: () => plan, drawFrame, setTime: (t) => { time = t; drawFrame(t); } };
