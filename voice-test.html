@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hindi Voice Test</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 14px; font-family: system-ui, sans-serif; background: #101014; color: #f2f2f5; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  h2 { font-size: 14px; margin: 16px 0 8px; }
+  a { color: #8ab4ff; font-size: 13px; }
+  button { display: block; width: 100%; min-height: 48px; box-sizing: border-box; padding: 12px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 600; margin-bottom: 10px; background: #1d1d24; color: #f2f2f5; }
+  button.play { background: #2f8f4e; color: #fff; }
+  #vtStatus { font-size: 14px; color: #b9b9c4; margin: 8px 0; min-height: 20px; }
+  #vtStatus.error { color: #ff9a9a; }
+  #vtInfo { font-size: 12px; color: #9a9aa6; margin-bottom: 10px; word-break: break-word; }
+  p.note { font-size: 12px; color: #8a8a96; }
+</style>
+</head>
+<body>
+<h1>Hindi Voice Test</h1>
+<p><a href="director.html">AI Story Director</a> · <a href="index.html">Anime Studio</a></p>
+<div id="vtStatus">Loading...</div>
+<div id="vtInfo"></div>
+<button id="vtHindi">HINDI SAMPLE</button>
+<button id="vtHinglish">HINGLISH SAMPLE</button>
+<h2>Two character voices (same sentence)</h2>
+<button id="vtVoiceA">VOICE A — Rahul</button>
+<button id="vtVoiceB">VOICE B — Priya (happy)</button>
+<h2>Emotion</h2>
+<button id="vtEmotion">SAD EMOTION</button>
+<div id="vtOut"></div>
+<p class="note">Offline espeak-ng voice (GPL-3.0). Robotic formant voice — real Hindi speech, not a neural voice. No internet needed after the page loads.</p>
+<script type="module" src="js/anime/dialogue/voice-test.js"></script>
+</body>
+</html>

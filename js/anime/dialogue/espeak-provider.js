@@ -3,8 +3,40 @@
 // It speaks Hindi (Devanagari), English and 100+ other languages.
 
 import { buildEnvelope } from './mespeak-provider.js';
+import { speechTextFor } from './hinglish.js';
 
 export const ESPEAK_FILES = { script: 'vendor/espeak/espeak-ng.js', data: 'vendor/espeak/espeak-ng.data' };
+
+// espeak-ng ke real parameters: pitch 0-99, rate (words/min), range 0-99, volume 0-200.
+// Ye APPROXIMATION hai, emotion-aware TTS nahi.
+export const EMOTION_VOICE = {
+  normal: { pitch: 50, rate: 175, range: 50, volume: 150 },
+  happy: { pitch: 62, rate: 190, range: 62, volume: 165 },
+  sad: { pitch: 40, rate: 140, range: 35, volume: 130 },
+  angry: { pitch: 56, rate: 200, range: 72, volume: 185 },
+  surprised: { pitch: 70, rate: 195, range: 65, volume: 170 },
+  whisper: { pitch: 50, rate: 150, range: 20, volume: 55 },
+};
+
+export function clampVoice(v) {
+  return {
+    pitch: Math.max(0, Math.min(99, Math.round(v.pitch))),
+    rate: Math.max(80, Math.min(320, Math.round(v.rate))),
+    range: Math.max(0, Math.min(99, Math.round(v.range))),
+    volume: Math.max(20, Math.min(200, Math.round(v.volume))),
+  };
+}
+
+// base emotion profile × character profile (pitch/rate multipliers)
+export function voiceSettingsFor(expression, profile = {}) {
+  const base = EMOTION_VOICE[expression] || EMOTION_VOICE.normal;
+  return clampVoice({
+    pitch: base.pitch * (Number(profile.pitch) || 1),
+    rate: base.rate * (Number(profile.rate) || 1),
+    range: base.range,
+    volume: base.volume,
+  });
+}
 
 // Voice names follow espeak-ng: 'hi' Hindi, 'en' English, 'mr' Marathi...
 export function espeakVoiceFor(text, fallback = 'hi') {
@@ -62,12 +94,20 @@ export function createEspeakProvider(options = {}) {
       const text = String(line && line.text ? line.text : '').trim();
       if (!text) return { ok: false, reason: 'Nothing to speak.' };
       try {
-        const voice = profile.voiceName || espeakVoiceFor(text, profile.language && profile.language.startsWith('hi') ? 'hi' : 'hi');
+        // Roman Hinglish -> Devanagari for the voice only (subtitle text untouched)
+        const speech = speechTextFor(text);
+        const spoken = speech.text;
+        const voice = profile.voiceName || (speech.language === 'en' ? 'en' : espeakVoiceFor(spoken, 'hi'));
         worker.set_voice(voice);
+        const settings = voiceSettingsFor(profile.expression || 'normal', profile);
+        if (worker.set_pitch) worker.set_pitch(settings.pitch);
+        if (worker.set_rate) worker.set_rate(settings.rate);
+        if (worker.set_range) worker.set_range(settings.range);
+        if (worker.set_volume) worker.set_volume(settings.volume);
         const chunks = [];
         let total = 0;
         // espeak keeps sending buffers while the callback returns 0
-        worker.synthesize(text, (audioData) => {
+        worker.synthesize(spoken, (audioData) => {
           if (audioData && audioData.length) { chunks.push(audioData); total += audioData.length; }
           return 0;
         });
@@ -76,7 +116,7 @@ export function createEspeakProvider(options = {}) {
         let at = 0;
         for (const c of chunks) { for (let i = 0; i < c.length; i += 1) pcm[at + i] = c[i] / 32768; at += c.length; }
         const sampleRate = 22050;
-        return { ok: true, pcm, sampleRate, duration: total / sampleRate, envelope: buildEnvelope(pcm, sampleRate, 20), mode: 'offline-tts', voice };
+        return { ok: true, pcm, sampleRate, duration: total / sampleRate, envelope: buildEnvelope(pcm, sampleRate, 20), mode: 'offline-tts', voice, speechText: spoken, converted: speech.converted, settings };
       } catch (e) {
         return { ok: false, reason: e.message || String(e) };
       }
