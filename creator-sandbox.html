@@ -325,7 +325,10 @@
         if (!hooks.createAnime) throw new Error('The code must define function createAnime(api).');
         if (!hooks.renderAnime) throw new Error('The code must define function renderAnime(ctx, time, api).');
         hooks.createAnime(api);
-        event.source.postMessage({ type: 'ready', characters: characters.length, scenes: scenes.length }, '*');
+        var totalSeconds = 0;
+        for (var s = 0; s < scenes.length; s += 1) totalSeconds = Math.max(totalSeconds, scenes[s].end || 0);
+        if (!totalSeconds) totalSeconds = 10;
+        event.source.postMessage({ type: 'ready', characters: characters.length, scenes: scenes.length, duration: totalSeconds }, '*');
         return;
       }
       if (data.type === 'frame') {

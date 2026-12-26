@@ -36,8 +36,8 @@ test('every sample only calls real api functions', () => {
   }
 });
 
-test('there are three samples', () => {
-  assert.equal(sampleNames().length, 3);
+test('there are four samples (three story samples plus the flying one)', () => {
+  assert.equal(sampleNames().length, 4);
 });
 
 test('empty code is refused', () => {

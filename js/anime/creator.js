@@ -212,6 +212,7 @@ document.getElementById('copyPrompt').addEventListener('click', async () => {
 document.getElementById('sample1').addEventListener('click', () => { codeEl.value = SAMPLE_CODE.talking; say('Sample 1 loaded. Tap RUN ANIME.'); });
 document.getElementById('sample2').addEventListener('click', () => { codeEl.value = SAMPLE_CODE.conversation; say('Sample 2 loaded. Tap RUN ANIME.'); });
 document.getElementById('sample3').addEventListener('click', () => { codeEl.value = SAMPLE_CODE.monster; say('Sample 3 loaded. Tap RUN ANIME.'); });
+document.getElementById('sample4').addEventListener('click', () => { codeEl.value = SAMPLE_CODE.flying; say('Sample 4 loaded. Tap RUN ANIME.'); });
 document.getElementById('clearCode').addEventListener('click', () => { codeEl.value = ''; say('Code cleared.'); });
 
 document.getElementById('validate').addEventListener('click', () => {

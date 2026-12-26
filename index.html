@@ -23,12 +23,13 @@
 </head>
 <body>
 <h1>Anime Studio</h1>
-<textarea id="code" spellcheck="false" placeholder="Paste the production code from ChatGPT here"></textarea>
+<textarea id="code" spellcheck="false" placeholder="Paste your anime code here (function createAnime(api) ...) or a JSON production plan"></textarea>
 <button id="run">RUN</button>
-<div id="status">Paste production code, then tap RUN.</div>
+<div id="status">Paste your anime code, then tap RUN.</div>
 <canvas id="stage" width="1280" height="720" style="display:none"></canvas>
 <div id="blank" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;display:grid;place-items:center;color:#6b6580;font-size:14px">Nothing rendered yet</div>
 <video id="player" controls playsinline></video>
+<iframe id="sandbox" src="creator-sandbox.html" sandbox="allow-scripts" hidden></iframe>
 <button id="download" disabled>DOWNLOAD VIDEO</button>
 <script>
   // Without this the executor cannot load offline at all.

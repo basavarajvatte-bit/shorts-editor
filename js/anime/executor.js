@@ -4,6 +4,7 @@
 import { validateProduction } from './production-format.js';
 import { planToScene, demoPlan } from './production-bridge.js';
 import { renderPlanFrame } from './main.js';
+import { validateCode, unknownApiCalls } from './anime-script.js';
 
 const code = document.getElementById('code');
 const runButton = document.getElementById('run');
@@ -22,16 +23,131 @@ function say(text, isError = false) {
   statusLine.className = isError ? 'error' : '';
 }
 
+// The textarea takes two kinds of code:
+//   1. AnimeScript JavaScript (function createAnime(api) { ... }) - runs in the sandbox
+//   2. the older JSON production plan - kept so old plans still work
+function looksLikeJavaScript(text) {
+  return /function\s+createAnime\s*\(/.test(text) || /function\s+renderAnime\s*\(/.test(text);
+}
+
 function parse(text) {
   const trimmed = String(text || '').trim();
-  if (!trimmed) return { ok: false, errors: ['Paste production code first.'] };
+  if (!trimmed) return { ok: false, errors: ['Paste your anime code first.'] };
+
+  if (looksLikeJavaScript(trimmed)) {
+    const check = validateCode(trimmed);
+    if (!check.ok) return { ok: false, errors: check.errors };
+    try {
+      // Compiles only - it does not run. The sandbox is where it actually runs.
+      new Function('api', trimmed);
+    } catch (error) {
+      return { ok: false, errors: ['JavaScript syntax error: ' + error.message] };
+    }
+    const unknown = unknownApiCalls(trimmed);
+    if (unknown.length) {
+      return { ok: false, errors: ['This code calls api.' + unknown[0] + ' which does not exist. Check the API list in the prompt.'] };
+    }
+    return { ok: true, js: true, duration: 10 };
+  }
+
   let plan;
   try {
     plan = JSON.parse(trimmed);
   } catch (error) {
-    return { ok: false, errors: ['This is not valid JSON: ' + error.message] };
+    return { ok: false, errors: ['That is not JSON, and it does not look like anime code either. Paste JavaScript that defines function createAnime(api) and function renderAnime(ctx, time, api).'] };
   }
-  return validateProduction(plan);
+  const checked = validateProduction(plan);
+  return checked.ok ? { ok: true, plan: checked.plan, duration: checked.duration } : checked;
+}
+
+// ---- AnimeScript JavaScript path: runs inside the sandboxed iframe ----
+const sandboxFrame = document.getElementById('sandbox');
+let sandboxReady = false;
+let jsReady = false;
+let jsDuration = 10;
+let jsError = '';
+let frameSeq = 0;
+const frameWaiters = new Map();
+
+window.addEventListener('message', (event) => {
+  const data = event.data || {};
+  if (data.type === 'sandbox-ready') { sandboxReady = true; return; }
+  if (data.type === 'ready') { jsReady = true; jsDuration = Number(data.duration) || 10; return; }
+  if (data.type === 'frame') {
+    const waiter = frameWaiters.get(data.id);
+    if (waiter) { frameWaiters.delete(data.id); waiter(data.bitmap); }
+    return;
+  }
+  if (data.type === 'error') { jsError = String(data.message || 'unknown error'); jsReady = false; }
+});
+
+function requestJsFrame(time) {
+  return new Promise((resolve) => {
+    const id = ++frameSeq;
+    const timer = setTimeout(() => { frameWaiters.delete(id); resolve(null); }, 4000);
+    frameWaiters.set(id, (bitmap) => { clearTimeout(timer); resolve(bitmap); });
+    sandboxFrame.contentWindow.postMessage({ type: 'frame', id, time }, '*');
+  });
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function runJavaScript() {
+  if (!sandboxFrame || !sandboxFrame.contentWindow) {
+    say('The animation sandbox did not load.', true);
+    return;
+  }
+  if (!sandboxReady) {
+    sandboxFrame.contentWindow.postMessage({ type: 'ping' }, '*');
+    await sleep(400);
+    if (!sandboxReady) { say('The animation sandbox is still loading. Tap RUN again in a second.', true); return; }
+  }
+  jsReady = false;
+  jsError = '';
+  runButton.disabled = true;
+  downloadButton.disabled = true;
+  say('Starting the animation runtime...');
+  sandboxFrame.contentWindow.postMessage({ type: 'init', code: code.value, width: canvas.width, height: canvas.height }, '*');
+  for (let i = 0; i < 100 && !jsReady && !jsError; i += 1) await sleep(50);
+  if (jsError) { say('Code error: ' + jsError, true); runButton.disabled = false; return; }
+  if (!jsReady) { say('The animation did not start. Check the code.', true); runButton.disabled = false; return; }
+
+  const blankBox = document.getElementById('blank');
+  if (blankBox) blankBox.style.display = 'none';
+  canvas.style.display = 'block';
+  player.style.display = 'none';
+  downloadButton.disabled = true;
+
+  const total = jsDuration;
+  const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+  if (!type) { say('This browser has no supported video format.', true); runButton.disabled = false; return; }
+  const stream = canvas.captureStream(0);
+  const track = stream.getVideoTracks()[0];
+  const recorder = new MediaRecorder(stream, { mimeType: type });
+  const chunks = [];
+  recorder.ondataavailable = (event) => { if (event.data && event.data.size) chunks.push(event.data); };
+  const done = new Promise((resolve) => { recorder.onstop = () => resolve(new Blob(chunks, { type })); });
+  recorder.start();
+
+  const started = performance.now();
+  while (true) {
+    const elapsed = (performance.now() - started) / 1000;
+    if (elapsed >= total) break;
+    say('Rendering ' + elapsed.toFixed(1) + ' s of ' + total.toFixed(1) + ' s ...');
+    const bitmap = await requestJsFrame(elapsed);
+    if (bitmap) { ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close(); }
+    if (track && track.requestFrame) track.requestFrame();
+  }
+  recorder.stop();
+  const blob = await done;
+  if (videoUrl) URL.revokeObjectURL(videoUrl);
+  videoUrl = URL.createObjectURL(blob);
+  player.src = videoUrl;
+  player.style.display = 'block';
+  canvas.style.display = 'none';
+  downloadButton.disabled = false;
+  runButton.disabled = false;
+  say('Ready. ' + (blob.size / 1024).toFixed(0) + ' KB, ' + total.toFixed(1) + ' s.');
 }
 
 // One shared path: the same function the preview uses, so recording cannot
@@ -86,6 +202,7 @@ async function record(plan) {
 runButton.addEventListener('click', async () => {
   const check = parse(code.value);
   if (!check.ok) { say(check.errors.join('\n'), true); return; }
+  if (check.js) { await runJavaScript(); return; }
   if (playing) { cancelAnimationFrame(playing); playing = null; }
   runButton.disabled = true;
   downloadButton.disabled = true;
