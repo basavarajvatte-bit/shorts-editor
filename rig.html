@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Rig Animation Studio</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 14px; font-family: system-ui, sans-serif; background: #101014; color: #f2f2f5; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  a { color: #8ab4ff; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  label { font-size: 12px; color: #9a9aa6; display: block; }
+  select, button, input[type=range] { width: 100%; box-sizing: border-box; min-height: 44px; padding: 8px; border-radius: 10px; border: 1px solid #33333d; background: #16161c; color: #eee; font-size: 15px; }
+  button { border: 0; background: #1d1d24; font-weight: 600; }
+  #rigPlay { background: #3f6df0; color: #fff; margin-bottom: 10px; }
+  .checks { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; margin-bottom: 10px; }
+  .checks label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #e6e6ee; }
+  .checks input { width: 22px; height: 22px; }
+  canvas { width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: #000; display: block; }
+  #rigStatus { font-size: 13px; color: #b9b9c4; margin: 8px 0; }
+  #rigStatus.error { color: #ff9a9a; }
+</style>
+</head>
+<body>
+<h1>Rig Animation Studio</h1>
+<p><a href="design.html">Design studio</a> · <a href="quality.html">Quality gallery</a> · <a href="index.html">Anime Studio</a></p>
+<div class="grid">
+  <div><label for="rigCharacter">Character</label><select id="rigCharacter"></select></div>
+  <div><label for="rigPose">Pose</label><select id="rigPose"></select></div>
+  <div><label for="rigView">View</label><select id="rigView">
+    <option value="front">front</option><option value="three-quarter">three-quarter</option>
+    <option value="side">side</option><option value="back">back</option></select></div>
+  <div><label for="rigSpeed">Speed</label><select id="rigSpeed">
+    <option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></div>
+</div>
+<label for="rigTime">Timeline</label>
+<input id="rigTime" type="range" min="0" max="4" step="0.01" value="0" />
+<button id="rigPlay">PLAY</button>
+<div class="checks">
+  <label><input id="rigDebug" type="checkbox" /> Joint overlay</label>
+  <label><input id="rigGround" type="checkbox" checked /> Ground / contact</label>
+  <label><input id="rigCompare" type="checkbox" /> Rest-pose compare</label>
+</div>
+<div id="rigStatus">Loading...</div>
+<canvas id="rigCanvas" width="1280" height="720"></canvas>
+<script type="module" src="js/anime/art/rig-studio.js"></script>
+</body>
+</html>
