@@ -19,5 +19,11 @@
 <div id="cinematicStatus">Drawing...</div>
 <canvas id="cinematic" width="1600" height="1000"></canvas>
 <script type="module" src="js/anime/art/cinematic-gallery.js"></script>
+<script>
+  // Without this the page cannot load offline at all.
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
+</script>
 </body>
 </html>

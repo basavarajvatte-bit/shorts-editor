@@ -73,3 +73,13 @@ test('a named story does not use the common noun fallback', () => {
   assert.ok(names.includes('Rahul'));
   assert.ok(!names.includes('Ladke'));
 });
+
+test('"bahar baarish" makes an outdoor rainy scene', async () => {
+  const { createStoryPlan } = await import('../js/anime/director/story-director.js');
+  const plan = createStoryPlan('Rahul subah ghar se nikalta hai. Bahar baarish ho rahi hai. Woh udaas hokar apne dost Mohan ko phone karta hai.', {});
+  const outside = plan.scenes.find((sc) => sc.location === 'outdoor');
+  assert.ok(outside, 'an outdoor scene exists');
+  assert.equal(outside.environment, 'countryside');
+  assert.equal(outside.weather, 'rain');
+  assert.deepEqual(plan.characters.map((c) => c.name).sort(), ['Mohan', 'Rahul']);
+});

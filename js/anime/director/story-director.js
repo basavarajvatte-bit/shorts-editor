@@ -23,6 +23,7 @@ const EXPRESSION_SET = new Set(FACE_EXPRESSIONS);
 const LOCATION_ENV = {
   forest: { environment: 'forest', lighting: 'day' },
   home: { environment: 'livingRoom', lighting: 'warmIndoor' },
+  outdoor: { environment: 'countryside', lighting: 'day' },
   market: { environment: 'indianCity', lighting: 'day' },
   school: { environment: 'school', lighting: 'day' },
   classroom: { environment: 'classroom', lighting: 'warmIndoor' },

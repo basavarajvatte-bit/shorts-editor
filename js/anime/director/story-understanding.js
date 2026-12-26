@@ -5,6 +5,7 @@
 export const LOCATION_WORDS = [
   { id: 'forest', words: ['jungle', 'forest', 'jangal', 'van', 'ban'], env: 'forest', light: 'day' },
   { id: 'home', words: ['ghar', 'home', 'house', 'kamra', 'room', 'makaan'], env: 'livingRoom', light: 'warmIndoor' },
+  { id: 'outdoor', words: ['bahar', 'bahar', 'outside', 'street', 'sadak', 'road', 'bahar ki'], env: 'countryside', light: 'day' },
   { id: 'market', words: ['bazaar', 'bazar', 'market', 'dukaan', 'shop'], env: 'indianCity', light: 'day' },
   { id: 'school', words: ['school', 'vidyalaya', 'pathshala'], env: 'school', light: 'day' },
   { id: 'classroom', words: ['classroom', 'class'], env: 'classroom', light: 'warmIndoor' },

@@ -38,5 +38,11 @@
 <button id="vtCopy">COPY DIAGNOSTIC</button>
 <p class="note">Offline espeak-ng voice (GPL-3.0). Robotic formant voice — real Hindi speech, not a neural voice. No internet needed after the page loads.</p>
 <script type="module" src="js/anime/dialogue/voice-test.js"></script>
+<script>
+  // Without this the page cannot load offline at all.
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
+</script>
 </body>
 </html>

@@ -60,5 +60,11 @@
 <video id="dirOut" playsinline controls hidden></video>
 <a id="dirDownload" hidden style="display:block;text-align:center;color:#8ab4ff;font-size:14px;margin-top:8px">Download MP4</a>
 <script type="module" src="js/anime/director/director-ui.js"></script>
+<script>
+  // Without this the page cannot load offline at all.
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
+</script>
 </body>
 </html>

@@ -85,5 +85,11 @@
 
 <iframe id="sandbox" src="creator-sandbox.html" sandbox="allow-scripts" hidden></iframe>
 <script type="module" src="js/anime/creator.js"></script>
+<script>
+  // Without this the page cannot load offline at all.
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
+</script>
 </body>
 </html>
