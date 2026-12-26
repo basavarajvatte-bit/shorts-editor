@@ -52,13 +52,21 @@ function setup() {
     refresh(name);
     say('Saved: ' + name);
   });
-  $('loadChar').addEventListener('click', () => {
+  // Choosing a saved character loads it and plays it straight away.
+  const play = () => {
     const item = store.get($('savedList').value);
     if (!item) return;
     $('code').value = item.code;
     $('charName').value = item.name;
-    say('Loaded: ' + item.name + '. Tap RUN.');
-  });
+    say('Loaded: ' + item.name);
+    $('stop').click();
+    const isScript = /function\s+createAnime\s*\(/.test(item.code);
+    $(isScript ? 'preview' : 'run').click();
+    $('stage').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  $('loadChar').textContent = '▶ PLAY';
+  $('loadChar').addEventListener('click', play);
+  $('savedList').addEventListener('change', play);
   $('deleteChar').addEventListener('click', () => {
     const name = $('savedList').value;
     if (!name || !window.confirm('Delete "' + name + '"?')) return;

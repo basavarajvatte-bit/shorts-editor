@@ -94,10 +94,12 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let stopRequested = false;
 let jsRecorder = null;
+let runNumber = 0; // a newer run makes an older loop quit
 
 async function runJavaScript(options) {
   const record = !options || options.record !== false;
   const loop = !!(options && options.loop);
+  const myRun = ++runNumber;
   stopRequested = false;
   if (!sandboxFrame || !sandboxFrame.contentWindow) {
     say('The animation sandbox did not load.', true);
@@ -143,7 +145,7 @@ async function runJavaScript(options) {
 
   let started = performance.now();
   while (true) {
-    if (stopRequested) break;
+    if (stopRequested || myRun !== runNumber) break;
     let elapsed = (performance.now() - started) / 1000;
     if (elapsed >= total) {
       if (loop && !stopRequested) { started = performance.now(); continue; }
@@ -154,6 +156,7 @@ async function runJavaScript(options) {
     if (bitmap) { ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close(); }
     if (track && track.requestFrame) track.requestFrame();
   }
+  if (myRun !== runNumber) { if (recorder && recorder.state !== 'inactive') recorder.stop(); return; }
   if (!record) {
     runButton.disabled = false;
     say(stopRequested ? 'Stopped.' : 'Preview finished. Tap RUN to record it.');
