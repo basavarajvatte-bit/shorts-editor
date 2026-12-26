@@ -72,7 +72,7 @@ export function drawRigCharacter(ctx, profile, options = {}) {
   const speed = Number(options.speed) || 1;
   const view = options.view || 'front';
   const skel = createSkeleton(profile, height);
-  const angles = options.angles || poseAngles(pose, time, speed);
+  const angles = options.angles || poseAngles(pose, time, speed, view);
   const joints = solveSkeleton(skel, angles);
   const sec = secondaryMotion(angles, time, 1);
   const face = profile.face || {};
@@ -96,6 +96,20 @@ export function drawRigCharacter(ctx, profile, options = {}) {
   const shirtDark = clothing.shirtDark || '#2a4bb5';
   const skirt = clothing.skirt || '#2c3e50';
   const shoes = clothing.shoes || '#2b2b33';
+
+  // ---- chair (when sitting on one) ----
+  if (options.chair || pose === 'sitChair' || pose === 'standUp') {
+    const seatY = joints.pelvis.y + height * 0.03;
+    const seatW = skel.shoulderW * 2.3;
+    ctx.fillStyle = '#7a5230';
+    // seat
+    ctx.fillRect(joints.pelvis.x - seatW * 0.55, seatY, seatW, height * 0.022);
+    // backrest
+    ctx.fillRect(joints.pelvis.x - seatW * 0.55, seatY - height * 0.19, height * 0.022, height * 0.19);
+    // legs
+    ctx.fillRect(joints.pelvis.x - seatW * 0.5, seatY, height * 0.018, -seatY - height * 0.02);
+    ctx.fillRect(joints.pelvis.x + seatW * 0.5 - height * 0.018, seatY, height * 0.018, -seatY - height * 0.02);
+  }
 
   // ---- back arm first (behind the torso) ----
   limb(ctx, joints.shoulderR, joints.elbowR, height * 0.055, shirtDark);
@@ -194,8 +208,8 @@ export function drawRigCharacter(ctx, profile, options = {}) {
     ctx.beginPath();
     ctx.moveTo(head.x - r * 1.0, head.y + r * 0.9);
     ctx.quadraticCurveTo(head.x - r * 1.3, head.y - r * 1.2, head.x + r * 0.1, head.y - r * 1.28);
-    ctx.quadraticCurveTo(head.x + r * 0.75, head.y - r * 1.1, head.x + r * 0.6, head.y - r * 0.62);
-    ctx.quadraticCurveTo(head.x - r * 0.1, head.y - r * 0.85, head.x - r * 0.5, head.y + r * 0.4);
+    ctx.quadraticCurveTo(head.x + r * 0.62, head.y - r * 1.15, head.x + r * 0.34, head.y - r * 0.72);
+    ctx.quadraticCurveTo(head.x - r * 0.12, head.y - r * 0.9, head.x - r * 0.5, head.y + r * 0.4);
     ctx.closePath();
     ctx.fill();
   } else {
@@ -213,11 +227,12 @@ export function drawRigCharacter(ctx, profile, options = {}) {
     drawHairFront(ctx, profile, head, r, sec.hairSway);
   }
   if (view === 'side' && (profile.hair.style === 'long' || profile.hair.style === 'ponytail' || profile.hair.style === 'twintails')) {
+    // the long hair hangs behind the head only, so the face stays visible
     ctx.fillStyle = profile.hair.dark || '#241713';
     ctx.beginPath();
-    ctx.moveTo(head.x - r * 0.7, head.y - r * 0.4);
-    ctx.quadraticCurveTo(head.x - r * 1.6 + sec.hairSway * r * 4, head.y + r * 1.2, head.x - r * 0.9 + sec.hairSway * r * 5, head.y + r * 2.3);
-    ctx.quadraticCurveTo(head.x - r * 0.5, head.y + r * 1.2, head.x - r * 0.35, head.y + r * 0.2);
+    ctx.moveTo(head.x - r * 0.95, head.y - r * 0.5);
+    ctx.quadraticCurveTo(head.x - r * 1.55 + sec.hairSway * r * 4, head.y + r * 1.0, head.x - r * 1.05 + sec.hairSway * r * 5, head.y + r * 2.2);
+    ctx.quadraticCurveTo(head.x - r * 0.75, head.y + r * 1.2, head.x - r * 0.72, head.y + r * 0.1);
     ctx.closePath();
     ctx.fill();
   }

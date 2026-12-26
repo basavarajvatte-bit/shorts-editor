@@ -17,7 +17,7 @@ export const POSE_NAMES = [
   'idle', 'relaxed', 'attention', 'handsOnHips', 'armsCrossed',
   'walk', 'run', 'jump', 'land', 'turnLeft', 'turnRight', 'lookUp', 'lookDown', 'lookLeft', 'lookRight',
   'sitChair', 'sitFloor', 'kneel', 'bow', 'wave', 'point', 'talk', 'listen',
-  'reach', 'pickUp', 'push', 'pull', 'defend',
+  'reach', 'pickUp', 'push', 'pull', 'defend', 'standUp', 'think', 'surprised', 'fear', 'angry', 'sad', 'laugh',
 ];
 
 // Bone lengths for a character of height h, scaled by the profile's body.
@@ -133,9 +133,37 @@ function idleBreath(t) {
   return { spine: b, chest: b * 0.6, head: sin(t * 0.9) * 0.03, shoulderL: 0.12 + b, shoulderR: -0.12 - b, lift: sin(t * 1.6) * 0.004 };
 }
 
-export function poseAngles(name, t = 0, speed = 1) {
+// Front-view gait: legs lift and land one after the other instead of swinging
+// sideways, so the legs never cross. Used for front and three-quarter views.
+function frontGait(kind, p) {
+  const strong = kind === 'run';
+  const s = sin(TAU * p);
+  const liftL = Math.max(0, s);
+  const liftR = Math.max(0, -s);
+  const kneeAmt = strong ? 1.25 : 0.72;
+  const armAmt = strong ? 0.75 : 0.34;
+  const bob = Math.abs(sin(TAU * p * 2)) * (strong ? 0.05 : 0.012);
+  return {
+    ...REST,
+    hipL: 0.06 + liftL * (strong ? 0.30 : 0.16),
+    hipR: -0.06 - liftR * (strong ? 0.30 : 0.16),
+    kneeL: liftL * kneeAmt + 0.06,
+    kneeR: liftR * kneeAmt + 0.06,
+    shoulderL: -armAmt * s,
+    shoulderR: -armAmt * s,
+    elbowL: strong ? 1.1 : 0.3,
+    elbowR: strong ? -1.1 : -0.3,
+    spine: strong ? 0.12 : 0.02,
+    lift: bob + (strong ? 0.02 : 0),
+  };
+}
+
+export function poseAngles(name, t = 0, speed = 1, view = 'side') {
   const time = Number(t) || 0;
   const p = (time * speed) % 1;
+  if (name === 'walk' || name === 'run') {
+    if (view === 'front' || view === 'three-quarter' || view === 'back') return frontGait(name, p);
+  }
   switch (name) {
     case 'idle':
       return { ...REST, ...idleBreath(time) };
@@ -144,7 +172,7 @@ export function poseAngles(name, t = 0, speed = 1) {
     case 'attention':
       return { ...REST, spine: -0.03, shoulderL: 0.05, shoulderR: -0.05, elbowL: 0.05, elbowR: -0.05, hipL: 0.02, hipR: -0.02 };
     case 'handsOnHips':
-      return { ...REST, shoulderL: 0.62, elbowL: 1.35, shoulderR: -0.62, elbowR: -1.35, hipL: 0.12, hipR: -0.12 };
+      return { ...REST, shoulderL: -0.5, elbowL: 1.25, shoulderR: 0.5, elbowR: -1.25, hipL: 0.12, hipR: -0.12 };
     case 'armsCrossed':
       return { ...REST, shoulderL: 0.85, elbowL: 1.75, shoulderR: -0.85, elbowR: -1.75 };
     case 'walk': {
@@ -173,12 +201,31 @@ export function poseAngles(name, t = 0, speed = 1) {
       };
     }
     case 'jump': {
-      const up = Math.max(0, sin(Math.PI * Math.min(1, p * 2)));
-      return { ...REST, lift: up * 0.16, hipL: 0.35, hipR: 0.35, kneeL: 0.6, kneeR: 0.6, shoulderL: 0.9, shoulderR: -0.9, elbowL: 0.4, elbowR: -0.4 };
+      // full sequence over one cycle: crouch -> push -> airborne -> descend -> land -> recover
+      const crouch = p < 0.2 ? p / 0.2 : p < 0.35 ? 1 - (p - 0.2) / 0.15 : 0;
+      const air = p >= 0.35 && p < 0.7 ? Math.sin(Math.PI * (p - 0.35) / 0.35) : 0;
+      const fall = p >= 0.7 && p < 0.88 ? (p - 0.7) / 0.18 : 0;
+      const land = p >= 0.88 ? Math.max(0, 1 - (p - 0.88) / 0.12) : 0;
+      const bend = crouch * 1.0 + land * 1.0;
+      return {
+        ...REST,
+        hipL: 0.1 + bend * 0.5, hipR: 0.1 + bend * 0.5,
+        kneeL: 0.1 + bend * 0.95 + air * 0.5, kneeR: 0.1 + bend * 0.95 + air * 0.5,
+        spine: 0.05 + crouch * 0.16 + air * 0.05,
+        shoulderL: -0.2 - crouch * 0.9 - air * 1.6 - fall * 1.2,
+        shoulderR: 0.2 + crouch * 0.9 + air * 1.6 + fall * 1.2,
+        elbowL: -0.2 - air * 0.3, elbowR: 0.2 + air * 0.3,
+        lift: air * 0.22 + (p >= 0.35 && p < 0.88 ? 0.01 : 0),
+      };
     }
     case 'land': {
       const crouch = Math.max(0, 1 - p * 2.2);
-      return { ...REST, hipL: 0.55 * crouch, hipR: 0.55 * crouch, kneeL: 1.0 * crouch + 0.08, kneeR: 1.0 * crouch + 0.08, spine: 0.18 * crouch, shoulderL: 0.5, shoulderR: -0.5 };
+      return { ...REST, hipL: 0.55 * crouch, hipR: 0.55 * crouch, kneeL: 1.0 * crouch + 0.08, kneeR: 1.0 * crouch + 0.08, spine: 0.18 * crouch, shoulderL: -0.5 * crouch, shoulderR: 0.5 * crouch };
+    }
+    case 'standUp': {
+      // rising from a chair: crouch in the middle, straight at the end
+      const rise = Math.sin(Math.PI * Math.min(1, p));
+      return { ...REST, rootY: 0.20 * (1 - p) + rise * 0.05, hipL: 1.45 * (1 - p) + rise * 0.4, hipR: 1.45 * (1 - p) + rise * 0.4, kneeL: 1.45 * (1 - p) + rise * 0.6, kneeR: 1.45 * (1 - p) + rise * 0.6, spine: 0.18 * rise };
     }
     case 'turnLeft':
       return { ...REST, spine: -0.06, head: -0.25, shoulderL: 0.3, shoulderR: -0.3 };
@@ -199,31 +246,43 @@ export function poseAngles(name, t = 0, speed = 1) {
     case 'sitFloor':
       return { ...REST, rootY: 0.31, hipL: 1.5, hipR: 1.5, kneeL: 1.2, kneeR: 1.2, spine: 0.1, shoulderL: 0.55, elbowL: 0.6, shoulderR: -0.55, elbowR: -0.6 };
     case 'kneel':
-      return { ...REST, rootY: 0.17, hipL: 0.35, hipR: 0.35, kneeL: 1.55, kneeR: 1.55, spine: 0.12, shoulderL: 0.3, elbowL: 0.4, shoulderR: -0.3, elbowR: -0.4 };
+      return { ...REST, rootY: 0.19, hipL: 0.35, hipR: 0.35, kneeL: 1.55, kneeR: 1.55, spine: 0.12, shoulderL: 0.3, elbowL: 0.4, shoulderR: -0.3, elbowR: -0.4 };
     case 'bow':
       return { ...REST, spine: 0.55, chest: 0.2, neck: 0.15, head: 0.1, shoulderL: 0.25, shoulderR: -0.25 };
     case 'wave': {
       const w = sin(TAU * p * 2) * 0.35;
-      return { ...REST, shoulderL: 2.3, elbowL: 0.5 + w, shoulderR: -0.15, head: -0.06 };
+      return { ...REST, shoulderL: -2.3, elbowL: -0.5 + w, shoulderR: 0.15, head: -0.06 };
     }
     case 'point':
-      return { ...REST, shoulderL: 1.45, elbowL: 0.05, shoulderR: -0.15 };
+      return { ...REST, shoulderL: -1.45, elbowL: -0.05, shoulderR: 0.15 };
     case 'talk': {
       const g = sin(TAU * p * 2) * 0.25;
-      return { ...REST, shoulderL: 0.55 + g, elbowL: 0.9 + g, shoulderR: -0.25, head: sin(TAU * p) * 0.05 };
+      return { ...REST, shoulderL: -0.5 - g, elbowL: 0.85 + g, shoulderR: 0.25, head: sin(TAU * p) * 0.05 };
     }
     case 'listen':
       return { ...REST, head: 0.08, neck: 0.05, spine: 0.04, shoulderL: 0.2, shoulderR: -0.2 };
     case 'reach':
-      return { ...REST, shoulderL: 1.9, elbowL: 0.1, spine: 0.12, shoulderR: -0.3 };
+      return { ...REST, shoulderL: -1.75, elbowL: -0.1, spine: 0.12, shoulderR: 0.3 };
     case 'pickUp':
-      return { ...REST, spine: 0.55, hipL: 0.5, hipR: 0.5, kneeL: 0.8, kneeR: 0.8, shoulderL: 1.5, elbowL: 0.2, shoulderR: -0.4 };
+      return { ...REST, spine: 0.55, hipL: 0.5, hipR: 0.5, kneeL: 0.8, kneeR: 0.8, shoulderL: -1.2, elbowL: -0.2, shoulderR: 0.4 };
     case 'push':
-      return { ...REST, spine: 0.2, shoulderL: 1.5, elbowL: 0.25, shoulderR: -1.5, elbowR: -0.25, hipL: 0.35, hipR: -0.25, kneeL: 0.4, kneeR: 0.2 };
+      return { ...REST, spine: 0.2, shoulderL: -1.35, elbowL: -0.25, shoulderR: 1.35, elbowR: 0.25, hipL: 0.35, hipR: -0.25, kneeL: 0.4, kneeR: 0.2 };
     case 'pull':
-      return { ...REST, spine: -0.15, shoulderL: 1.2, elbowL: 1.3, shoulderR: -1.2, elbowR: -1.3, hipL: -0.2, hipR: 0.3 };
+      return { ...REST, spine: -0.15, shoulderL: -1.1, elbowL: -1.2, shoulderR: 1.1, elbowR: 1.2, hipL: -0.2, hipR: 0.3 };
     case 'defend':
-      return { ...REST, spine: 0.1, shoulderL: 1.7, elbowL: 1.5, shoulderR: -1.7, elbowR: -1.5, hipL: 0.25, hipR: -0.25, kneeL: 0.5, kneeR: 0.3 };
+      return { ...REST, spine: 0.1, shoulderL: -1.4, elbowL: -1.4, shoulderR: 1.4, elbowR: 1.4, hipL: 0.25, hipR: -0.25, kneeL: 0.5, kneeR: 0.3 };
+    case 'think':
+      return { ...REST, shoulderL: 0.55, elbowL: 1.9, shoulderR: 0.15, head: 0.1, spine: 0.03 };
+    case 'surprised':
+      return { ...REST, shoulderL: -0.7, elbowL: -1.4, shoulderR: 0.7, elbowR: 1.4, spine: -0.08, head: -0.12, lift: 0.02 };
+    case 'fear':
+      return { ...REST, shoulderL: 0.45, elbowL: 1.7, shoulderR: -0.45, elbowR: -1.7, spine: -0.06, head: 0.12, hipL: 0.12, hipR: -0.12, kneeL: 0.25, kneeR: 0.25 };
+    case 'angry':
+      return { ...REST, shoulderL: -0.4, elbowL: 1.4, shoulderR: 0.4, elbowR: -1.4, spine: 0.1, head: 0.05, hipL: 0.15, hipR: -0.15, kneeL: 0.2, kneeR: 0.2 };
+    case 'sad':
+      return { ...REST, spine: 0.12, head: 0.2, shoulderL: 0.25, elbowL: 0.5, shoulderR: -0.25, elbowR: -0.5 };
+    case 'laugh':
+      return { ...REST, spine: -0.06 + sin(TAU * p * 3) * 0.04, head: -0.08, shoulderL: -0.35, elbowL: 1.1, shoulderR: 0.35, elbowR: -1.1, lift: Math.abs(sin(TAU * p * 3)) * 0.01 };
     default:
       return { ...REST };
   }
@@ -288,4 +347,46 @@ export function footContacts(joints) {
     L: Math.max(joints.footL.y, joints.ankleL.y),
     R: Math.max(joints.footR.y, joints.ankleR.y),
   };
+}
+
+
+// Reusable action sequences (Phase 5). Each step: { at, pose, blend }.
+export const SEQUENCES = {
+  walkWave: [
+    { at: 0, pose: 'idle', blend: 0.3 },
+    { at: 0.6, pose: 'walk', blend: 0.3 },
+    { at: 2.6, pose: 'idle', blend: 0.3 },
+    { at: 3.0, pose: 'wave', blend: 0.3 },
+    { at: 4.4, pose: 'idle', blend: 0.3 },
+  ],
+  runJump: [
+    { at: 0, pose: 'idle', blend: 0.3 },
+    { at: 0.4, pose: 'run', blend: 0.3 },
+    { at: 1.6, pose: 'jump', blend: 0.25 },
+    { at: 2.6, pose: 'land', blend: 0.2 },
+    { at: 3.0, pose: 'idle', blend: 0.3 },
+  ],
+  sitStandWalk: [
+    { at: 0, pose: 'sitChair', blend: 0.3 },
+    { at: 1.2, pose: 'standUp', blend: 0.4 },
+    { at: 2.2, pose: 'walk', blend: 0.3 },
+    { at: 3.6, pose: 'turnRight', blend: 0.3 },
+    { at: 4.2, pose: 'idle', blend: 0.3 },
+  ],
+  greet: [
+    { at: 0, pose: 'idle', blend: 0.3 },
+    { at: 0.4, pose: 'wave', blend: 0.3 },
+    { at: 1.8, pose: 'talk', blend: 0.3 },
+    { at: 3.2, pose: 'listen', blend: 0.3 },
+  ],
+};
+
+export function createSequence(name) {
+  const steps = SEQUENCES[name];
+  if (!steps) return null;
+  return createTimeline(steps);
+}
+
+export function sequenceNames() {
+  return Object.keys(SEQUENCES);
 }

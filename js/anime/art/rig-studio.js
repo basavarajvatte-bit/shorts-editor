@@ -2,7 +2,7 @@
 // pose, play or scrub, and see the rigged animation with an optional skeleton
 // overlay and ground line.
 import { CAST, createCharacterStore } from './character-store.js';
-import { POSE_NAMES } from './rig.js';
+import { POSE_NAMES, createSequence, sequenceNames } from './rig.js';
 import { drawRigCharacter } from './rig-draw.js';
 import { drawAnimeBackground } from './background.js';
 
@@ -18,6 +18,7 @@ const debugEl = document.getElementById('rigDebug');
 const groundEl = document.getElementById('rigGround');
 const playEl = document.getElementById('rigPlay');
 const compareEl = document.getElementById('rigCompare');
+const seqEl = document.getElementById('rigSequence');
 const store = createCharacterStore();
 
 let characters = [];
@@ -68,7 +69,13 @@ function draw() {
     pose: poseEl.value, time, speed: Number(speedEl.value) || 1,
     view: viewEl.value, debug: debugEl.checked, showGround: groundEl.checked,
     expression: 'neutral',
+    chair: poseEl.value === 'sitChair' || poseEl.value === 'standUp',
   };
+  // an action sequence overrides the single pose
+  if (seqEl && seqEl.value) {
+    const sequence = createSequence(seqEl.value);
+    if (sequence) options.angles = sequence.anglesAt(time, 1);
+  }
   drawRigCharacter(ctx, profile, options);
   if (compareEl.checked) {
     // before/after: the same character in the rest pose next to the current one
@@ -82,7 +89,7 @@ function draw() {
     ctx.fillText('rest pose', W * 0.2, H * 0.96);
     ctx.fillText(poseEl.value + ' @ ' + time.toFixed(2) + ' s', W * 0.5, H * 0.96);
   }
-  timeEl.value = String(Math.min(4, time));
+  timeEl.value = String(Math.min(4.5, time));
 }
 
 function frame(now) {
@@ -90,7 +97,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   time += dt * (Number(speedEl.value) || 1);
-  if (time > 4) time = 0;
+  if (time > 4.5) time = 0;
   draw();
   raf = requestAnimationFrame(frame);
 }
@@ -111,7 +118,7 @@ function stop() {
 
 playEl.addEventListener('click', () => { if (playing) stop(); else start(); });
 timeEl.addEventListener('input', () => { stop(); time = Number(timeEl.value) || 0; draw(); });
-for (const el of [charEl, poseEl, viewEl, speedEl, debugEl, groundEl, compareEl]) {
+for (const el of [charEl, poseEl, viewEl, speedEl, debugEl, groundEl, compareEl, seqEl]) {
   el.addEventListener('change', () => { draw(); });
 }
 

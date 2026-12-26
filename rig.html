@@ -34,6 +34,14 @@
   <div><label for="rigSpeed">Speed</label><select id="rigSpeed">
     <option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></div>
 </div>
+<label for="rigSequence">Action sequence</label>
+<select id="rigSequence" style="margin-bottom:8px">
+  <option value="">(single pose)</option>
+  <option value="walkWave">idle → walk → stop → wave → idle</option>
+  <option value="runJump">idle → run → jump → land → idle</option>
+  <option value="sitStandWalk">sit → stand → walk → turn → idle</option>
+  <option value="greet">idle → wave → talk → listen</option>
+</select>
 <label for="rigTime">Timeline</label>
 <input id="rigTime" type="range" min="0" max="4" step="0.01" value="0" />
 <button id="rigPlay">PLAY</button>
