@@ -4,6 +4,7 @@ import { ENVIRONMENTS, WEATHERS, LIGHTINGS, drawEnvironment } from './environmen
 import { CAMERA_PRESETS, SHOT_ZOOM, frameCharacters } from './camera.js';
 import { CAST } from './character-store.js';
 import { drawRigCharacter } from './rig-draw.js';
+import { drawCinematicFrame, exportMp4, demoCharacters } from './scene-export.js';
 
 const canvas = document.getElementById('envCanvas');
 const ctx = canvas.getContext('2d');
@@ -16,6 +17,12 @@ const panEl = document.getElementById('envPan');
 const charsEl = document.getElementById('envChars');
 const statusEl = document.getElementById('envStatus');
 const layerBoxes = Array.from(document.querySelectorAll('[data-layer]'));
+const transitionEl = document.getElementById('envTransition');
+const modeEl = document.getElementById('envCinematic');
+const exportBtn = document.getElementById('envExport');
+const outVideo = document.getElementById('envOut');
+const downloadLink = document.getElementById('envDownload');
+let lastBlobUrl = '';
 
 let time = 0;
 let playing = false;
@@ -52,6 +59,17 @@ function say(text, isError) {
 function draw() {
   const W = canvas.width;
   const H = canvas.height;
+  if (modeEl.value === 'cinematic') {
+    drawCinematicFrame(ctx, {
+      width: W, height: H, time: time % 6, duration: 6, camSpeed: 120,
+      envA: envEl.value, lightA: lightEl.value, weatherA: weatherEl.value,
+      envB: 'skyline', lightB: 'night', weatherB: 'none',
+      transition: transitionEl.value, transitionAt: 3.4, transitionSpan: 1.4,
+      characters: demoCharacters().map((c) => ({ ...c, x: c.x * W })),
+    });
+    say('Cinematic timeline · ' + envEl.value + ' → skyline/night · transition ' + transitionEl.value + ' @ 3.4 s');
+    return;
+  }
   const hiddenLayers = layerBoxes.filter((b) => !b.checked).map((b) => b.getAttribute('data-layer'));
   const pan = Number(panEl.value) || 0;
   const preset = camEl.value;
@@ -107,10 +125,47 @@ document.getElementById('envPlay').addEventListener('click', (e) => {
   else cancelAnimationFrame(raf);
 });
 
-for (const el of [envEl, lightEl, weatherEl, intensityEl, camEl, panEl, charsEl, ...layerBoxes]) {
+for (const el of [envEl, lightEl, weatherEl, intensityEl, camEl, panEl, charsEl, transitionEl, modeEl, ...layerBoxes]) {
   el.addEventListener('input', draw);
   el.addEventListener('change', draw);
 }
 
 draw();
 window.envStudio = { draw, getTime: () => time, setTime: (t) => { time = t; draw(); } };
+
+
+// ---- MP4 export of the cinematic scene ----
+exportBtn.addEventListener('click', async () => {
+  exportBtn.disabled = true;
+  say('Encoding the MP4...');
+  try {
+    const blob = await exportMp4({
+      canvas,
+      duration: 6,
+      fps: 30,
+      drawFrame: (t) => {
+        time = t;
+        drawCinematicFrame(ctx, {
+          width: canvas.width, height: canvas.height, time: t, duration: 6, camSpeed: 120,
+          envA: envEl.value, lightA: lightEl.value, weatherA: weatherEl.value,
+          envB: 'skyline', lightB: 'night', weatherB: 'none',
+          transition: transitionEl.value === 'none' ? 'fade' : transitionEl.value,
+          transitionAt: 3.4, transitionSpan: 1.4,
+          characters: demoCharacters().map((c) => ({ ...c, x: c.x * canvas.width })),
+        });
+      },
+      onProgress: (f) => say('Encoding the MP4... ' + Math.round(f * 100) + '%'),
+    });
+    if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+    lastBlobUrl = URL.createObjectURL(blob);
+    outVideo.src = lastBlobUrl;
+    outVideo.hidden = false;
+    downloadLink.href = lastBlobUrl;
+    downloadLink.download = 'cinematic.mp4';
+    downloadLink.hidden = false;
+    say('MP4 ready: ' + Math.round(blob.size / 1024) + ' KB, 6 s, ' + canvas.width + 'x' + canvas.height);
+  } catch (error) {
+    say('Export failed: ' + (error.message || error), true);
+  }
+  exportBtn.disabled = false;
+});

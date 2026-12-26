@@ -43,7 +43,19 @@
   <label><input type="checkbox" data-layer="foreground" checked /> foreground</label>
   <label><input type="checkbox" data-layer="particles" checked /> particles</label>
 </div>
+<div class="grid">
+  <div><label for="envTransition">Transition (cinematic mode)</label><select id="envTransition">
+    <option value="none">none</option><option value="fade">fade</option><option value="crossfade">crossfade</option>
+    <option value="wipe">directional wipe</option><option value="zoom">zoom</option><option value="pan">camera pan</option>
+  </select></div>
+  <div><label for="envCinematic">Mode</label><select id="envCinematic">
+    <option value="single">single scene</option><option value="cinematic">cinematic timeline (pan + transition)</option>
+  </select></div>
+</div>
 <button id="envPlay">PLAY</button>
+<button id="envExport">EXPORT MP4 (6 s, 1280x720)</button>
+<video id="envOut" playsinline controls hidden style="width:100%;border-radius:12px;margin-bottom:10px"></video>
+<a id="envDownload" hidden style="display:block;text-align:center;color:#8ab4ff;font-size:14px;margin-bottom:10px">Download MP4</a>
 <div id="envStatus">Loading...</div>
 <canvas id="envCanvas" width="1280" height="720"></canvas>
 <script type="module" src="js/anime/art/environment-studio.js"></script>

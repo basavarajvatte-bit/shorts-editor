@@ -233,10 +233,17 @@ function classroom(ctx, W, H) {
   ctx.lineWidth = 6;
   ctx.strokeRect(W * 0.62, H * 0.14, W * 0.26, H * 0.30);
   ctx.beginPath(); ctx.moveTo(W * 0.75, H * 0.14); ctx.lineTo(W * 0.75, H * 0.44); ctx.stroke();
+}
+
+function classroomDesks(ctx, W, H) {
   for (let i = 0; i < 3; i += 1) {
+    const dx = W * 0.12 + i * W * 0.28;
     ctx.fillStyle = '#c8a070';
-    ctx.fillRect(W * 0.12 + i * W * 0.28, H * 0.70, W * 0.2, 14);
-    ctx.fillRect(W * 0.13 + i * W * 0.28, H * 0.72, 10, H * 0.1);
+    ctx.fillRect(dx, H * 0.78, W * 0.2, 14);
+    ctx.fillRect(dx + 8, H * 0.80, 10, H * 0.10);
+    ctx.fillRect(dx + W * 0.2 - 18, H * 0.80, 10, H * 0.10);
+    ctx.fillStyle = '#8a6a4a';
+    ctx.fillRect(dx + 10, H * 0.73, 26, 40);
   }
 }
 
@@ -305,7 +312,35 @@ function station(ctx, W, H) {
   ctx.fillRect(W * 0.55, H * 0.76, W * 0.34, 8);
 }
 
-function particles(ctx, W, H, kind, time, intensity) {
+function inside(rects, x, y) {
+  if (!Array.isArray(rects)) return false;
+  for (const r of rects) {
+    if (!r) continue;
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return true;
+  }
+  return false;
+}
+
+// Snow flakes for one frame: two depth bands (far small, near big). Any flake
+// that would land on a protected rect (a face) is left out. Pure + deterministic.
+export function snowPoints(time, width, height, intensity, protect) {
+  const amount = Math.round(30 + intensity * 70);
+  const out = [];
+  for (let band = 0; band < 2; band += 1) {
+    const far = band === 0;
+    const count = far ? amount : Math.round(amount * 0.45);
+    const speed = far ? 60 : 120;
+    for (let i = 0; i < count; i += 1) {
+      const x = (i * 71 + Math.sin(time * (far ? 1 : 1.6) + i) * 30) % width;
+      const y = (i * 113 + time * speed) % height;
+      if (inside(protect, x, y)) continue;
+      out.push({ x, y, r: far ? 1.6 : 3 + (i % 2), far });
+    }
+  }
+  return out;
+}
+
+function particles(ctx, W, H, kind, time, intensity, protect) {
   const amount = Math.round(30 + intensity * 70);
   if (kind === 'rain' || kind === 'heavyRain') {
     const count = kind === 'heavyRain' ? amount * 2 : amount;
@@ -317,11 +352,9 @@ function particles(ctx, W, H, kind, time, intensity) {
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 6, y + 24); ctx.stroke();
     }
   } else if (kind === 'snow') {
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    for (let i = 0; i < amount; i += 1) {
-      const x = (i * 71 + Math.sin(time + i) * 30) % W;
-      const y = (i * 113 + time * 90) % H;
-      ctx.beginPath(); ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2); ctx.fill();
+    for (const flake of snowPoints(time, W, H, intensity, protect)) {
+      ctx.fillStyle = flake.far ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.9)';
+      ctx.beginPath(); ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2); ctx.fill();
     }
   } else if (kind === 'leaves' || kind === 'petals') {
     ctx.fillStyle = kind === 'petals' ? 'rgba(255,190,220,0.9)' : 'rgba(220,150,60,0.9)';
@@ -452,6 +485,31 @@ export function drawEnvironment(ctx, options = {}) {
 
   // ---- ground / water ----
   if (!hidden.includes('ground')) {
+    if (env.indoor) {
+      // floor with a clear edge, perspective lines and a baseboard
+      const floorY = H * 0.70;
+      const floor = ctx.createLinearGradient(0, floorY, 0, H);
+      floor.addColorStop(0, env.floor);
+      floor.addColorStop(1, 'rgba(60,40,25,0.55)');
+      ctx.fillStyle = floor;
+      ctx.fillRect(-W, floorY, W * 3, H * 0.30 + H);
+      // perspective lines running to a vanishing point
+      ctx.strokeStyle = 'rgba(0,0,0,0.10)';
+      ctx.lineWidth = 2;
+      for (let i = -5; i <= 5; i += 1) {
+        const bx = W / 2 + i * (W * 0.16);
+        ctx.beginPath();
+        ctx.moveTo(W / 2 + i * (W * 0.02), floorY);
+        ctx.lineTo(bx, H * 1.3);
+        ctx.stroke();
+      }
+      // baseboard: the wall/floor separation
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(-W, floorY - 10, W * 3, 10);
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(-W, floorY, W * 3, 4);
+      if (env.features.includes('classroom')) classroomDesks(ctx, W, H);
+    }
     if (env.features.includes('river')) riverOrLake(ctx, W, H, 'river', time);
     else if (env.features.includes('lake')) riverOrLake(ctx, W, H, 'lake', time);
     else if (env.features.includes('street')) street(ctx, W, H, time, lighting === 'night');
@@ -486,7 +544,7 @@ export function drawEnvironment(ctx, options = {}) {
 
   // ---- weather ----
   if (!hidden.includes('particles') && weather !== 'none') {
-    particles(ctx, W, H, weather, time, intensity);
+    particles(ctx, W, H, weather, time, intensity, options.protect);
   }
 
   ctx.restore();

@@ -74,7 +74,10 @@ export function frameCharacters(characters, options = {}) {
   // zoom must fit both the width of the group and the tallest character
   const zoomX = usableW / spanX;
   const zoomY = tallest > 0 ? usableH / (tallest * 1.15) : zoomX;
-  const zoom = Math.max(0.6, Math.min(3.5, Math.min(zoomX, zoomY)));
+  // do not leave the characters tiny in a wide empty frame: the tallest one
+  // should fill at least ~half the frame height, but never wider than the group
+  const fillZoom = tallest > 0 ? usableH / (tallest * 2.0) : zoomX;
+  const zoom = Math.max(0.6, Math.min(3.5, Math.min(zoomX, Math.max(Math.min(zoomX, zoomY), Math.min(fillZoom, zoomX)))));
   const centreX = (minX + maxX) / 2;
   // keep the head inside: the camera centre sits a little above the feet
   const centreY = -(tallest * 0.55) * (zoom / 1) / zoom;
