@@ -26,6 +26,17 @@
 <p style="margin:0 0 10px;font-size:13px"><a href="art.html" style="color:#8ab4ff">Art test scene</a> · <a href="identity.html" style="color:#8ab4ff">Identity gallery</a> · <a href="design.html" style="color:#8ab4ff">Design studio</a> · <a href="quality.html" style="color:#8ab4ff">Quality gallery</a> · <a href="rig.html" style="color:#8ab4ff">Rig studio</a> · <a href="rig-gallery.html" style="color:#8ab4ff">Rig gallery</a> · <a href="environment.html" style="color:#8ab4ff">Environment studio</a> · <a href="cinematic.html" style="color:#8ab4ff">Cinematic gallery</a> · <a href="director.html" style="color:#8ab4ff">AI Story Director</a></p>
 <textarea id="code" spellcheck="false" placeholder="Paste your anime code here (function createAnime(api) ...) or a JSON production plan"></textarea>
 <button id="sample" style="width:100%;background:#3a3550;color:#fff;margin-bottom:10px">LOAD HANUMAN SAMPLE</button>
+<div style="display:flex;gap:8px;margin-bottom:8px">
+  <input id="charName" placeholder="Character name" maxlength="40" style="flex:1;min-width:0;padding:10px;border-radius:10px;border:1px solid #3a3550;background:#1d1a26;color:#eee;font-size:16px" />
+  <button id="saveChar" style="background:#8a5fd0;color:#fff">SAVE THIS CHARACTER</button>
+</div>
+<div id="savedBox" hidden style="margin-bottom:10px">
+  <div style="display:flex;gap:8px">
+    <select id="savedList" aria-label="Saved characters" style="flex:1;min-width:0;min-height:48px;border-radius:10px;background:#1d1a26;color:#eee;font-size:16px"></select>
+    <button id="loadChar" style="background:#3a3550;color:#fff">LOAD</button>
+    <button id="deleteChar" style="background:#5a2a36;color:#fff">DELETE</button>
+  </div>
+</div>
 <button id="run">RUN</button>
 <div style="display:flex;gap:8px;margin-bottom:10px">
   <button id="preview" style="flex:1;background:#3a3550;color:#fff">PREVIEW</button>
@@ -46,5 +57,6 @@
   }
 </script>
 <script type="module" src="js/anime/executor.js"></script>
+<script type="module" src="js/anime/saved-characters.js"></script>
 </body>
 </html>

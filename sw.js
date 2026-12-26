@@ -12,7 +12,7 @@
 
 // The meSpeak voice engine (vendor/mespeak, ~3 MB) is NOT precached: it loads on
 // first use only, so installs stay small.
-const CACHE_VERSION = 'v112';
+const CACHE_VERSION = 'v113';
 const APP_CACHE = 'shorts-editor-app-' + CACHE_VERSION;
 const VENDOR_CACHE = 'shorts-editor-vendor-v1'; // do NOT bump with the app version
 
@@ -128,6 +128,7 @@ const APP_FILES = [
   './js/anime/production-format.js',
   './js/anime/production-bridge.js',
   './js/anime/executor.js',
+  './js/anime/saved-characters.js',
   './executor.html',
   './js/anime/test-hooks.js',
   './anime.html',
