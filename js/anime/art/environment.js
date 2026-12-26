@@ -115,13 +115,53 @@ function trees(ctx, W, H, scroll, count, groundY) {
   for (let i = 0; i < count; i += 1) {
     const tx = ((i * 170 - scroll * 0.45) % (W + 200) + (W + 200)) % (W + 200) - 100;
     const s = 0.8 + (i % 3) * 0.25;
+
+    // A soft shadow on the grass under the tree.
+    ctx.fillStyle = 'rgba(22, 48, 26, 0.20)';
+    ctx.beginPath();
+    ctx.ellipse(tx, groundY + 3 * s, 44 * s, 9 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Trunk: a tapered shape with a shaded right side.
     ctx.fillStyle = '#5a3a22';
-    ctx.fillRect(tx - 5 * s, groundY - 60 * s, 10 * s, 60 * s);
+    ctx.beginPath();
+    ctx.moveTo(tx - 7 * s, groundY);
+    ctx.lineTo(tx - 4 * s, groundY - 62 * s);
+    ctx.lineTo(tx + 4 * s, groundY - 62 * s);
+    ctx.lineTo(tx + 7 * s, groundY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(30, 16, 8, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(tx + 1 * s, groundY);
+    ctx.lineTo(tx + 1 * s, groundY - 62 * s);
+    ctx.lineTo(tx + 4 * s, groundY - 62 * s);
+    ctx.lineTo(tx + 7 * s, groundY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Foliage in three tones: dark base, mid clumps, light top.
+    ctx.fillStyle = '#1f5c3a';
+    ctx.beginPath();
+    ctx.arc(tx, groundY - 74 * s, 38 * s, 0, Math.PI * 2);
+    ctx.arc(tx - 28 * s, groundY - 56 * s, 26 * s, 0, Math.PI * 2);
+    ctx.arc(tx + 28 * s, groundY - 58 * s, 28 * s, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#2f7a4a';
     ctx.beginPath();
-    ctx.arc(tx, groundY - 78 * s, 34 * s, 0, Math.PI * 2);
-    ctx.arc(tx - 26 * s, groundY - 60 * s, 24 * s, 0, Math.PI * 2);
-    ctx.arc(tx + 26 * s, groundY - 62 * s, 26 * s, 0, Math.PI * 2);
+    ctx.arc(tx - 4 * s, groundY - 84 * s, 30 * s, 0, Math.PI * 2);
+    ctx.arc(tx - 26 * s, groundY - 64 * s, 20 * s, 0, Math.PI * 2);
+    ctx.arc(tx + 22 * s, groundY - 68 * s, 22 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#4aa25e';
+    ctx.beginPath();
+    ctx.arc(tx - 10 * s, groundY - 96 * s, 18 * s, 0, Math.PI * 2);
+    ctx.arc(tx + 12 * s, groundY - 90 * s, 13 * s, 0, Math.PI * 2);
+    ctx.fill();
+    // A small sunlit highlight on the top-left of the crown.
+    ctx.fillStyle = 'rgba(190, 240, 170, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(tx - 14 * s, groundY - 104 * s, 12 * s, 6 * s, -0.5, 0, Math.PI * 2);
     ctx.fill();
   }
 }
