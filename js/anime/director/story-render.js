@@ -1,13 +1,64 @@
 // story-render.js - draws a story plan: the scene's environment, its
 // characters in their poses, the camera shot and the dialogue text.
 import { drawEnvironment } from '../art/environment.js';
-import { drawRigCharacter } from '../art/rig-draw.js';
+import { drawDetailedCharacter } from '../character-art.js';
 import { SHOT_ZOOM } from '../art/camera.js';
 import { sceneAt } from './story-director.js';
 import { activeLineAt, mouthOpenAt, visemeAt } from '../dialogue/dialogue-engine.js';
 import { mouthFromEnvelope } from '../dialogue/mespeak-provider.js';
 
 // One frame of the plan at `time`.
+// The story poses use short names; the detailed anime rig has its own list.
+const STORY_POSE = {
+  run: 'running', walk: 'walking', sitChair: 'sitting', sit: 'sitting', jump: 'leaning_forward',
+  bow: 'leaning_forward', wave: 'waving', point: 'pointing', talk: 'standing_neutral',
+  listen: 'standing_relaxed', think: 'hands_on_hips', fear: 'leaning_backward',
+  laugh: 'laughing_posture', cry: 'crying_posture', surprised: 'surprised_reaction',
+  turn: 'turning', gesture: 'waving', idle: 'standing_neutral',
+};
+
+// The detailed character is drawn around (180, 400) with the feet near 570 and
+// the top of the head near 82; this places it so the feet land on the ground.
+const ART_HEIGHT = 488;
+const ART_CENTRE_X = 180;
+const ART_FEET_Y = 570;
+
+function lookFromProfile(profile) {
+  const hair = profile.hair || {};
+  const face = profile.face || {};
+  const clothing = profile.clothing || {};
+  return {
+    hairStyle: hair.style || 'long',
+    hairColour: hair.color || '#2b2320',
+    skinTone: face.skin || '#f7d9c4',
+    eyeColour: face.iris || '#3fb8c8',
+    clothing: clothing.shirt || '#6b5540',
+    clothingTrim: clothing.shirtDark || '#3a2a1c',
+    collar: 'open',
+  };
+}
+
+// A story character drawn by the layered anime art, not a flat vector figure.
+export function drawStoryCharacter(ctx, profile, options = {}) {
+  const height = Number(options.height) || 320;
+  const scale = height / ART_HEIGHT;
+  const poseId = STORY_POSE[options.pose] || 'standing_neutral';
+  ctx.save();
+  ctx.translate(options.x - ART_CENTRE_X * scale, options.y - ART_FEET_Y * scale);
+  ctx.scale(scale, scale);
+  drawDetailedCharacter(ctx, {
+    poseId,
+    expression: options.expression || 'neutral',
+    time: options.time || 0,
+    mouth: options.mouth || 0,
+  }, {
+    look: lookFromProfile(profile),
+    poseId,
+    time: options.time || 0,
+  });
+  ctx.restore();
+}
+
 export function drawStoryFrame(ctx, plan, time, options = {}) {
   const W = Number(options.width) || ctx.canvas.width;
   const H = Number(options.height) || ctx.canvas.height;
@@ -43,12 +94,11 @@ export function drawStoryFrame(ctx, plan, time, options = {}) {
     if (!profile) return;
     const x = W * (count === 1 ? 0.5 : (i + 1) / (count + 1));
     const pose = (scene.actions && scene.actions[i % scene.actions.length]) || scene.actions[0] || 'idle';
-    drawRigCharacter(ctx, profile, {
+    drawStoryCharacter(ctx, profile, {
       x, y: H * 0.88, height,
-      pose, time: local, view: 'front',
+      pose, time: local,
       expression: scene.expression,
-      showGround: false,
-      mouthOpen: name === speaking ? mouth : 0,
+      mouth: name === speaking ? mouth : 0,
     });
   });
 
