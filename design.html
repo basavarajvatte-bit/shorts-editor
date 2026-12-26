@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Character Design Studio</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 14px; font-family: system-ui, sans-serif; background: #101014; color: #f2f2f5; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  a { color: #8ab4ff; font-size: 13px; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 84px; padding: 12px; border-radius: 10px; border: 1px solid #33333d; background: #16161c; color: #eee; font-size: 15px; margin: 10px 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  label { font-size: 12px; color: #9a9aa6; display: block; }
+  select, button { width: 100%; box-sizing: border-box; min-height: 48px; padding: 10px; border-radius: 10px; border: 1px solid #33333d; background: #16161c; color: #eee; font-size: 15px; }
+  button { border: 0; background: #1d1d24; font-weight: 600; margin-bottom: 8px; }
+  #generate { background: #3f6df0; color: #fff; }
+  .row { display: flex; gap: 8px; }
+  canvas { width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: #000; display: block; }
+  #designStatus { font-size: 13px; color: #b9b9c4; margin: 8px 0; min-height: 18px; }
+  #designStatus.error { color: #ff9a9a; }
+</style>
+</head>
+<body>
+<h1>Character Design Studio</h1>
+<p><a href="identity.html">Identity gallery</a> · <a href="art.html">Art test scene</a> · <a href="index.html">Anime Studio</a></p>
+<textarea id="desc" placeholder="Character description (Hindi, Hinglish or English)"></textarea>
+<button id="generate">GENERATE DESIGN</button>
+<div class="grid">
+  <div><label for="expression">Expression</label><select id="expression"></select></div>
+  <div><label for="intensity">Intensity</label><select id="intensity"></select></div>
+  <div><label for="hairStyle">Hair</label><select id="hairStyle">
+    <option value="long">long</option><option value="short">short</option><option value="ponytail">ponytail</option>
+    <option value="twintails">twintails</option><option value="spiky">spiky</option><option value="wavy">wavy</option>
+    <option value="curly">curly</option><option value="layered">layered</option></select></div>
+  <div><label for="eyeColour">Eye colour</label><select id="eyeColour">
+    <option value="#3b7dd8">blue</option><option value="#8b5a2b">brown</option><option value="#2f8f6a">green</option>
+    <option value="#1c1c22">black</option><option value="#7a4ad0">violet</option><option value="#c98b1e">amber</option></select></div>
+  <div><label for="clothColour">Clothing colour</label><select id="clothColour">
+    <option value="#3f6df0">blue</option><option value="#1f3f7a">dark blue</option><option value="#c0392b">red</option>
+    <option value="#2f8f6a">green</option><option value="#8e44ad">purple</option><option value="#e0a92b">yellow</option>
+    <option value="#eef1f6">white</option><option value="#22222a">black</option></select></div>
+</div>
+<div id="designStatus"></div>
+<canvas id="design" width="1280" height="720"></canvas>
+<div class="row" style="margin-top:10px">
+  <button id="save">SAVE</button>
+  <button id="dup">DUPLICATE</button>
+  <button id="reset">RESET</button>
+</div>
+<script type="module" src="js/anime/art/design-studio.js"></script>
+</body>
+</html>

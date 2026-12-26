@@ -4,7 +4,7 @@
 
 import { drawAnimeFace } from './face.js';
 
-export const HAIR_STYLES = ['long', 'short', 'ponytail', 'spiky'];
+export const HAIR_STYLES = ['long', 'short', 'ponytail', 'twintails', 'spiky', 'wavy', 'curly', 'layered'];
 export const CHARACTER_VIEWS = ['front', 'three-quarter', 'side', 'back'];
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -27,6 +27,32 @@ function hairBack(ctx, h, style, colors) {
     ctx.quadraticCurveTo(0, -h + r * 8.2, r * 1.05, -h + r * 7.4);
     ctx.quadraticCurveTo(r * 1.75, -h + r * 5.2, r * 1.35, -h + r * 1.6);
     ctx.quadraticCurveTo(0, -h + r * 0.9, -r * 1.35, -h + r * 1.6);
+    ctx.closePath();
+    ctx.fill();
+  } else if (style === 'twintails') {
+    // two tails, one on each side
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(side * r * 1.0, -h + r * 1.5);
+      ctx.quadraticCurveTo(side * r * 2.4, -h + r * 3.0, side * r * 1.9, -h + r * 6.0);
+      ctx.quadraticCurveTo(side * r * 1.2, -h + r * 4.0, side * r * 0.8, -h + r * 2.4);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (style === 'wavy' || style === 'curly') {
+    // soft waves behind the shoulders
+    const bumps = style === 'curly' ? 7 : 5;
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.3, -h + r * 1.6);
+    for (let i = 0; i <= bumps; i += 1) {
+      const f = i / bumps;
+      ctx.quadraticCurveTo(-r * (1.7 + 0.2 * Math.sin(i * 2)), -h + r * (1.9 + f * 4.6), -r * (1.25 - 0.1 * (i % 2)), -h + r * (2.3 + f * 4.4));
+    }
+    ctx.lineTo(r * 1.25, -h + r * 6.7);
+    for (let i = bumps; i >= 0; i -= 1) {
+      const f = i / bumps;
+      ctx.quadraticCurveTo(r * (1.7 + 0.2 * Math.sin(i * 2)), -h + r * (1.9 + f * 4.6), r * (1.25 - 0.1 * (i % 2)), -h + r * (2.3 + f * 4.4));
+    }
     ctx.closePath();
     ctx.fill();
   } else if (style === 'ponytail') {
@@ -88,6 +114,51 @@ function hairFront(ctx, h, style, colors) {
   ctx.moveTo(cx + r * 1.0, cy + r * 0.05);
   ctx.quadraticCurveTo(cx + r * 1.16, cy + r * 0.95, cx + r * 0.86, cy + r * 1.5);
   ctx.stroke();
+}
+
+function drawAccessory(ctx, h, r, accessory, colors) {
+  const headY = -h + r * 1.75;
+  if (accessory === 'glasses') {
+    ctx.strokeStyle = '#2b2b33';
+    ctx.lineWidth = r * 0.06;
+    ctx.beginPath();
+    ctx.arc(-r * 0.44, headY - r * 0.02, r * 0.34, 0, Math.PI * 2);
+    ctx.moveTo(r * 0.78, headY - r * 0.02);
+    ctx.arc(r * 0.44, headY - r * 0.02, r * 0.34, 0, Math.PI * 2);
+    ctx.moveTo(-r * 0.10, headY - r * 0.02);
+    ctx.lineTo(r * 0.10, headY - r * 0.02);
+    ctx.stroke();
+  } else if (accessory === 'beard') {
+    ctx.fillStyle = colors.hair || '#d8d8e0';
+    ctx.beginPath();
+    ctx.ellipse(0, headY + r * 0.72, r * 0.62, r * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (accessory === 'crown') {
+    ctx.fillStyle = '#ffd54a';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.8, headY - r * 0.9);
+    ctx.lineTo(-r * 0.55, headY - r * 1.45);
+    ctx.lineTo(-r * 0.22, headY - r * 1.05);
+    ctx.lineTo(0, headY - r * 1.62);
+    ctx.lineTo(r * 0.22, headY - r * 1.05);
+    ctx.lineTo(r * 0.55, headY - r * 1.45);
+    ctx.lineTo(r * 0.8, headY - r * 0.9);
+    ctx.closePath();
+    ctx.fill();
+  } else if (accessory === 'hat') {
+    ctx.fillStyle = colors.shirtDark || '#2a4bb5';
+    ctx.beginPath();
+    ctx.ellipse(0, headY - r * 0.95, r * 1.3, r * 0.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, headY - r * 1.35, r * 0.75, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (accessory === 'scarf') {
+    ctx.fillStyle = '#c0392b';
+    ctx.beginPath();
+    ctx.ellipse(0, headY + r * 0.95, r * 0.9, r * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 // Draws one full-body character. (x, y) is the floor point under the feet.
@@ -241,9 +312,12 @@ export function drawAnimeCharacter(ctx, spec = {}) {
       eyeShape: spec.eyeShape,
       browShape: spec.browShape,
       mouthShape: spec.mouthShape,
+      intensity: spec.intensity,
+      age: spec.age,
     });
     hairFront(ctx, h, hair, colors);
   }
+  if (spec.accessory) drawAccessory(ctx, h, r, spec.accessory, colors);
 
   ctx.restore();
   return { headY, r };
@@ -275,14 +349,14 @@ export function drawAnimePortrait(ctx, spec = {}) {
   roundRect(ctx, -r * 0.32, r * 0.85, r * 0.64, r * 0.9, r * 0.2);
   ctx.fill();
 
-  // hair behind the head
+  // hair behind the head: a soft shape that stops at the shoulders
   ctx.fillStyle = colors.hairDark;
   ctx.beginPath();
-  ctx.moveTo(-r * 1.35, r * 0.2);
-  ctx.quadraticCurveTo(-r * 1.7, r * 2.4, -r * 1.1, r * 3.2);
-  ctx.lineTo(r * 1.1, r * 3.2);
-  ctx.quadraticCurveTo(r * 1.7, r * 2.4, r * 1.35, r * 0.2);
-  ctx.quadraticCurveTo(0, -r * 1.5, -r * 1.35, r * 0.2);
+  ctx.moveTo(-r * 1.12, r * 0.1);
+  ctx.quadraticCurveTo(-r * 1.42, r * 1.1, -r * 0.95, r * 1.85);
+  ctx.quadraticCurveTo(0, r * 2.15, r * 0.95, r * 1.85);
+  ctx.quadraticCurveTo(r * 1.42, r * 1.1, r * 1.12, r * 0.1);
+  ctx.quadraticCurveTo(0, -r * 1.35, -r * 1.12, r * 0.1);
   ctx.closePath();
   ctx.fill();
 
@@ -362,5 +436,8 @@ export function drawProfileCharacter(ctx, profile, options = {}) {
     mouthShape: face.mouthShape,
     headRatio: body.headRatio,
     shoulderWidth: body.shoulderWidth,
+    accessory: clothing.accessory,
+    intensity: options.intensity,
+    age: face.age,
   });
 }

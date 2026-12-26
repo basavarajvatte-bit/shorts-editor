@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Character Art Quality Gallery</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 14px; font-family: system-ui, sans-serif; background: #101014; color: #f2f2f5; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  a { color: #8ab4ff; font-size: 13px; }
+  canvas { width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: #000; display: block; margin-top: 10px; }
+  #qualityStatus { font-size: 13px; color: #b9b9c4; margin: 8px 0; }
+</style>
+</head>
+<body>
+<h1>Character Art Quality Gallery</h1>
+<p><a href="design.html">Design studio</a> · <a href="identity.html">Identity gallery</a> · <a href="index.html">Anime Studio</a></p>
+<div id="qualityStatus">Drawing...</div>
+<canvas id="quality" width="1600" height="900"></canvas>
+<script type="module" src="js/anime/art/quality-gallery.js"></script>
+</body>
+</html>

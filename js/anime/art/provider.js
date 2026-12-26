@@ -70,3 +70,36 @@ export function defaultRegistry() {
   registry.add(REMOTE_API_PROVIDER);
   return registry;
 }
+
+
+// ---- character artwork adapter (Phase 3) ----
+// The adapter describes what a real image model would have to provide. The
+// procedural provider fills the artwork with Canvas code; the model providers
+// report honestly that they cannot.
+export const ARTWORK_TASKS = ['character', 'reference-view', 'expression-sheet', 'turnaround'];
+
+export function providerStatus(registry) {
+  return registry.list().map((provider) => ({
+    id: provider.id,
+    name: provider.name,
+    kind: provider.kind,
+    available: !!provider.available,
+    needsKey: !!provider.needsKey,
+    offline: !!provider.offline,
+    canGenerateArtwork: typeof provider.generate === 'function',
+    note: provider.note,
+  }));
+}
+
+// Asks a provider for character artwork. It never fakes a result: if the
+// provider cannot generate, it throws with the provider's own reason.
+export async function requestArtwork(registry, providerId, task, request) {
+  if (!ARTWORK_TASKS.includes(task)) throw new Error('Unknown artwork task: ' + task);
+  const provider = registry.get(providerId);
+  if (!provider) throw new Error('There is no image provider called "' + providerId + '".');
+  if (!provider.available) throw new Error(provider.name + ' is not available here: ' + provider.note);
+  if (typeof provider.generate !== 'function') {
+    throw new Error(provider.name + ' draws with code; it does not generate an image file.');
+  }
+  return provider.generate({ task, ...request });
+}
