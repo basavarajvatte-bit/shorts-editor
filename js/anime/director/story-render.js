@@ -4,6 +4,7 @@ import { drawEnvironment } from '../art/environment.js';
 import { drawRigCharacter } from '../art/rig-draw.js';
 import { SHOT_ZOOM } from '../art/camera.js';
 import { sceneAt } from './story-director.js';
+import { activeLineAt, mouthOpenAt, visemeAt } from '../dialogue/dialogue-engine.js';
 
 // One frame of the plan at `time`.
 export function drawStoryFrame(ctx, plan, time, options = {}) {
@@ -25,6 +26,11 @@ export function drawStoryFrame(ctx, plan, time, options = {}) {
     zoom: 1,
   });
 
+  // lip-sync: the line being spoken at this time sets the speaker's mouth
+  const active = activeLineAt(plan.scenes, time);
+  const mouth = active ? mouthOpenAt(active.line, time) : 0;
+  const speaking = active ? active.line.speaker : null;
+
   const count = scene.characters.length;
   // never let the head leave the frame, even in a close-up
   const height = Math.min(H * 0.46 * zoom, H * 0.80);
@@ -38,6 +44,7 @@ export function drawStoryFrame(ctx, plan, time, options = {}) {
       pose, time: local, view: 'front',
       expression: scene.expression,
       showGround: false,
+      mouthOpen: name === speaking ? mouth : 0,
     });
   });
 

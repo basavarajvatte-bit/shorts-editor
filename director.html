@@ -11,6 +11,7 @@
   h2 { font-size: 15px; margin: 14px 0 6px; }
   a { color: #8ab4ff; font-size: 13px; }
   textarea { width: 100%; box-sizing: border-box; min-height: 120px; padding: 12px; border-radius: 10px; border: 1px solid #33333d; background: #16161c; color: #eee; font-size: 15px; margin-bottom: 10px; }
+  select, input[type=range] { width: 100%; box-sizing: border-box; min-height: 42px; padding: 8px; border-radius: 10px; border: 1px solid #33333d; background: #16161c; color: #eee; font-size: 14px; }
   button { display: block; width: 100%; min-height: 48px; box-sizing: border-box; padding: 12px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 600; margin-bottom: 10px; background: #1d1d24; color: #f2f2f5; }
   #create { background: #3f6df0; color: #fff; }
   #export { background: #2f8f4e; color: #fff; }
@@ -38,6 +39,21 @@
 <ol id="sceneList"></ol>
 <h2>Dialogue</h2>
 <ul id="dialogueSummary"></ul>
+<h2>Dialogue &amp; Voice</h2>
+<div id="voiceBox">
+  <div class="grid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+    <div><label for="voicePick" style="font-size:12px;color:#9a9aa6">Voice provider</label><select id="voicePick"></select></div>
+    <div><label for="voiceChar" style="font-size:12px;color:#9a9aa6">Character</label><select id="voiceChar"></select></div>
+    <div><label for="dlgVol" style="font-size:12px;color:#9a9aa6">Dialogue volume</label><input id="dlgVol" type="range" min="0" max="1" step="0.05" value="1" /></div>
+    <div><label for="musVol" style="font-size:12px;color:#9a9aa6">Music volume</label><input id="musVol" type="range" min="0" max="1" step="0.05" value="0" /></div>
+  </div>
+  <button id="genVoice">GENERATE VOICE</button>
+  <div style="display:flex;gap:8px;margin-bottom:8px">
+    <button id="voicePlay" style="flex:1;margin-bottom:0">PLAY WITH VOICE</button>
+    <button id="voiceStop" style="flex:1;margin-bottom:0">STOP</button>
+  </div>
+  <div id="voiceStatus" style="font-size:13px;color:#b9b9c4;margin:6px 0">Voice: not generated yet.</div>
+</div>
 <button id="preview">PREVIEW ANIME</button>
 <button id="export">EXPORT VIDEO</button>
 <canvas id="dirCanvas" width="1280" height="720"></canvas>

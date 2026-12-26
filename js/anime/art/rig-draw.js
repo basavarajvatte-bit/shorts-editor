@@ -223,6 +223,7 @@ export function drawRigCharacter(ctx, profile, options = {}) {
       eyeSize: face.eyeSize, eyeSpacing: face.eyeSpacing, eyeShape: face.eyeShape,
       browShape: face.browShape, mouthShape: face.mouthShape,
       age: face.age,
+      mouthOpen: options.mouthOpen,
     });
     drawHairFront(ctx, profile, head, r, sec.hairSway);
   }

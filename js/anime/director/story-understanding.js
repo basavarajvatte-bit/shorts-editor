@@ -70,7 +70,8 @@ const STOP_NAMES = new Set(['the', 'a', 'an', 'he', 'she', 'they', 'it', 'we', '
   'later', 'once', 'one', 'two', 'in', 'on', 'at', 'when', 'while', 'but', 'and', 'so', 'his', 'her', 'their',
   'ek', 'woh', 'wo', 'usne', 'uska', 'uski', 'achanak', 'baad', 'mein', 'me', 'aur', 'phir', 'fir', 'lekin',
   'jab', 'ki', 'ka', 'ke', 'ko', 'se', 'ne', 'tha', 'thi', 'the', 'raha', 'rahi', 'gaya', 'gayi', 'din',
-  'use', 'usko', 'unhe', 'unhone', 'apne', 'apni', 'apna', 'mera', 'tera', 'sher', 'sher', 'aaya', 'aayi', 'gaye', 'kuch', 'kabhi', 'phir', 'baad']);
+  'use', 'usko', 'unhe', 'unhone', 'apne', 'apni', 'apna', 'mera', 'tera', 'sher', 'aaya', 'aayi', 'gaye', 'kuch', 'kabhi', 'phir', 'baad',
+  'tum', 'main', 'mai', 'aap', 'hum', 'mujhe', 'mujhko', 'tumhe', 'tumko', 'humein', 'sabko', 'kisko', 'jisko', 'usko', 'isko', 'haan', 'nahi', 'nahin', 'kya', 'kahan', 'kaise', 'kab', 'kyun', 'achha', 'acha', 'hello', 'hi', 'wait', 'okay', 'ok', 'yes', 'no', 'please', 'thanks', 'sorry', 'look', 'come', 'let', 'well', 'oh', 'ah', 'bhai', 'yaar']);
 
 export function splitSentences(text) {
   return String(text || '')
@@ -167,6 +168,12 @@ export function extractNames(text) {
 
 // Pulls one dialogue line out of a sentence, if there is one.
 export function findDialogue(sentence, names) {
+  // script style:  Rahul: "Tum yahan kaise aaye?"
+  const script = String(sentence).match(/^([A-Za-z\u0900-\u097f][A-Za-z\u0900-\u097f .'-]{0,30}?)\s*:\s*(.+)$/);
+  if (script) {
+    const text = script[2].trim().replace(/^["“']|["”']$/g, '').trim();
+    if (text) return { speaker: script[1].trim(), text };
+  }
   const low = sentence.toLowerCase();
   const speechWords = ['bola', 'boli', 'kaha', 'kahi', 'said', 'says', 'asked', 'pucha', 'puchha', 'replied', 'jawab'];
   const hasSpeech = speechWords.some((w) => low.includes(w));

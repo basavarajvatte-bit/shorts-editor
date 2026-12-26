@@ -4,6 +4,8 @@ import { createStoryPlan } from './story-director.js';
 import { drawStoryFrame } from './story-render.js';
 import { exportMp4 } from '../art/scene-export.js';
 import { createCharacterStore, CAST } from '../art/character-store.js';
+import { createVoiceRegistry, voiceProfilesFor, saveVoiceProfiles, loadVoiceProfiles, emotionTweak } from '../dialogue/voice-provider.js';
+import { createAudioTimeline } from '../dialogue/audio-timeline.js';
 
 const storyEl = document.getElementById('story');
 const createBtn = document.getElementById('create');
@@ -107,12 +109,12 @@ createBtn.addEventListener('click', async () => {
   const result = createStoryPlan(text, { savedCharacters: saved });
   if (!result.ok) { say(result.error, true); return; }
   plan = result;
-  for (const c of plan.characters) {
-    if (c.source === 'proposed-default' && !profiles[c.name]) profiles[c.name] = { id: c.id, name: c.name, face: {}, hair: {}, body: {}, clothing: {}, style: {} };
-  }
-  for (const c of plan.characters) {
-    if (!profiles[c.name] && saved.length) profiles[c.name] = saved[plan.characters.indexOf(c) % saved.length];
-  }
+  // every character gets its own design: a saved one by name, otherwise a
+  // different saved design per character (never the same one for all)
+  plan.characters.forEach((c, i) => {
+    if (profiles[c.name]) return;
+    profiles[c.name] = saved.length ? saved[i % saved.length] : { id: c.id, name: c.name, face: {}, hair: {}, body: {}, clothing: {}, style: {} };
+  });
   renderStages(STAGES.length - 1);
   summarise();
   time = 0;
@@ -160,3 +162,86 @@ storyEl.value = 'Arjun jungle mein chal raha tha. Achanak ek sher saamne aaya. A
 renderStages(0);
 say('Write a story and tap CREATE ANIME.');
 window.directorUi = { getPlan: () => plan, drawFrame, setTime: (t) => { time = t; drawFrame(t); } };
+
+
+// ---- Dialogue & Voice section ----
+const voicePickEl = document.getElementById('voicePick');
+const voiceCharEl = document.getElementById('voiceChar');
+const voiceStatusEl = document.getElementById('voiceStatus');
+const dlgVolEl = document.getElementById('dlgVol');
+const musVolEl = document.getElementById('musVol');
+const genVoiceBtn = document.getElementById('genVoice');
+const voicePlayBtn = document.getElementById('voicePlay');
+const voiceStopBtn = document.getElementById('voiceStop');
+
+const voiceRegistry = createVoiceRegistry();
+let voiceProfiles = loadVoiceProfiles();
+const timeline = createAudioTimeline({
+  registry: voiceRegistry,
+  getProfiles: () => voiceProfiles,
+  onStatus: (text) => { voiceStatusEl.textContent = text; },
+});
+
+function voiceSay(text, isError) {
+  voiceStatusEl.textContent = text;
+  voiceStatusEl.style.color = isError ? '#ff9a9a' : '#b9b9c4';
+}
+
+for (const p of voiceRegistry.list()) {
+  const option = document.createElement('option');
+  option.value = p.id;
+  option.textContent = p.name + (p.isAvailable() ? ' (available)' : ' (not available)');
+  voicePickEl.appendChild(option);
+}
+
+function refreshVoiceChars() {
+  voiceCharEl.innerHTML = '';
+  if (!plan) return;
+  for (const c of plan.characters) {
+    const option = document.createElement('option');
+    option.value = c.name;
+    const profile = voiceProfiles.find((p) => p.character === c.name);
+    option.textContent = c.name + (profile ? ' · ' + profile.style : '');
+    voiceCharEl.appendChild(option);
+  }
+}
+
+genVoiceBtn.addEventListener('click', () => {
+  if (!plan) { voiceSay('Create the plan first.', true); return; }
+  // one voice profile per character, kept across scenes
+  const existing = new Map(voiceProfiles.map((p) => [p.character, p]));
+  voiceProfiles = plan.characters.map((c, i) => existing.get(c.name) || voiceProfilesFor([c.name])[0] || voiceProfilesFor([c.name], i));
+  voiceProfiles = plan.characters.map((c, i) => existing.get(c.name) || { ...voiceProfilesFor(plan.characters.map((x) => x.name))[i] });
+  saveVoiceProfiles(voiceProfiles);
+  refreshVoiceChars();
+  const provider = voiceRegistry.pick();
+  if (!provider) {
+    voiceSay('Voice unavailable on this device — no speech voices installed. Dialogue text is still in the plan.', true);
+    return;
+  }
+  const voices = provider.getAvailableVoices();
+  voiceSay('Voice ready: ' + provider.name + ' — ' + voices.length + ' device voices. Speech cannot be captured into the MP4.');
+});
+
+voicePickEl.addEventListener('change', () => {
+  const provider = voiceRegistry.get(voicePickEl.value);
+  voiceSay(provider ? provider.name + ': ' + (provider.isAvailable() ? 'available' : 'not available — ' + provider.note) : '');
+});
+
+voicePlayBtn.addEventListener('click', async () => {
+  if (!plan) { voiceSay('Create the plan first.', true); return; }
+  const result = await timeline.start(plan, time);
+  if (!result.ok) { voiceSay('Voice unavailable on this device (' + result.reason + ').', true); return; }
+  playing = true;
+  previewBtn.textContent = 'PAUSE';
+  last = performance.now();
+  raf = requestAnimationFrame(loop);
+});
+
+voiceStopBtn.addEventListener('click', () => {
+  timeline.stop();
+  playing = false;
+  previewBtn.textContent = 'PREVIEW ANIME';
+  cancelAnimationFrame(raf);
+  voiceSay('Stopped.');
+});

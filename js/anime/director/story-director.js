@@ -10,6 +10,7 @@ import { POSE_NAMES } from '../art/rig.js';
 import { CAMERA_PRESETS } from '../art/camera.js';
 import { FACE_EXPRESSIONS } from '../art/face.js';
 import { createProfile } from '../art/identity.js';
+import { timeDialogue } from '../dialogue/dialogue-engine.js';
 
 export const PLAN_VERSION = 1;
 export const DEFAULT_ENVIRONMENT = 'countryside';
@@ -146,6 +147,8 @@ export function createStoryPlan(text, options = {}) {
     return { sceneId: s.id, start, end, duration: s.duration };
   });
   scenes = scenes.map((s, i) => ({ ...s, start: timeline[i].start, end: timeline[i].end }));
+  // every dialogue line gets a real start/end inside its scene (never overlapping)
+  scenes = timeDialogue(scenes);
 
   const plan = {
     ok: true,

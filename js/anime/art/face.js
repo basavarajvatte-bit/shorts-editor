@@ -203,6 +203,21 @@ export function drawAnimeFace(ctx, options = {}) {
   ctx.stroke();
 
   // ---- mouth ----
+  // lip-sync: when the mouth is speaking (0..1), draw an open mouth instead of
+  // the expression shape
+  const mouthOpen = Number(options.mouthOpen) || 0;
+  if (mouthOpen > 0.08) {
+    const openH = r * (0.06 + 0.14 * mouthOpen);
+    ctx.fillStyle = 'rgba(120,50,50,0.85)';
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.62, r * (0.10 + 0.10 * mouthOpen), openH, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = style.lip;
+    ctx.lineWidth = r * 0.045;
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   ctx.strokeStyle = style.lip;
   ctx.lineWidth = r * 0.045;
   ctx.beginPath();
