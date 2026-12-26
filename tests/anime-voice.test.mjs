@@ -95,3 +95,28 @@ test('the Mithi provider is listed and reports the real blocker, not a fake succ
   assert.equal(result.ok, false);
   assert.match(result.reason, /not available/i);
 });
+
+
+test('the espeak-ng provider picks Hindi for Devanagari and English for Latin text', async () => {
+  const { espeakVoiceFor, createEspeakProvider } = await import('../js/anime/dialogue/espeak-provider.js');
+  assert.equal(espeakVoiceFor('नमस्ते अमित'), 'hi');
+  assert.equal(espeakVoiceFor('Hello there'), 'en');
+  const provider = createEspeakProvider();
+  assert.equal(provider.id, 'espeak-ng');
+  assert.equal(provider.kind, 'offline-tts');
+  assert.equal(provider.offline, true);
+  assert.equal(provider.canExportBuffer, true);
+  assert.equal(provider.isAvailable(), false);
+  const started = await provider.init();
+  assert.equal(started.ok, false);
+  assert.match(started.reason, /browser/i);
+});
+
+test('the registry lists espeak-ng as an offline provider', () => {
+  const registry = createVoiceRegistry(null);
+  const espeak = registry.status().find((s) => s.id === 'espeak-ng');
+  assert.ok(espeak, 'espeak-ng provider missing');
+  assert.equal(espeak.kind, 'offline-tts');
+  assert.equal(espeak.offline, true);
+  assert.equal(espeak.canExportBuffer, true);
+});

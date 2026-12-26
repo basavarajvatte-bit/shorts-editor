@@ -233,10 +233,16 @@ function refreshVoiceChars() {
 
 genVoiceBtn.addEventListener('click', async () => {
   if (!plan) { voiceSay('Create the plan first.', true); return; }
-  // ---- real offline voice (meSpeak, English only) ----
+  // ---- real offline voice: espeak-ng (Hindi + English), meSpeak as fallback ----
+  const espeak = voiceRegistry.get('espeak-ng');
   const mespeak = voiceRegistry.get('mespeak');
   voiceSay('Loading the offline voice engine...');
-  const started = await mespeak.init((msg) => voiceSay(msg));
+  let provider = espeak;
+  let started = await espeak.init((msg) => voiceSay(msg));
+  if (!started.ok) {
+    provider = mespeak;
+    started = await mespeak.init((msg) => voiceSay(msg));
+  }
   if (!started.ok) { voiceSay('Voice unavailable: ' + started.reason, true); return; }
   const lines = plan.scenes.flatMap((sc) => sc.dialogue);
   let done = 0;
@@ -244,7 +250,8 @@ genVoiceBtn.addEventListener('click', async () => {
   for (const line of lines) {
     voiceSay('Generating voice... ' + done + ' of ' + lines.length);
     const profile = voiceProfiles.find((p) => p.character === line.speaker) || { pitch: 1, rate: 1 };
-    const result = await mespeak.generateSpeech(line, profile);
+    let result = await provider.generateSpeech(line, profile);
+    if (!result.ok && provider !== mespeak) result = await mespeak.generateSpeech(line, profile);
     if (result.ok) {
       line.pcm = result.pcm;
       line.envelope = result.envelope;
@@ -256,7 +263,7 @@ genVoiceBtn.addEventListener('click', async () => {
     }
     done += 1;
   }
-  if (done && !failed) voiceSay('Voice ready: ' + done + ' line(s) generated offline (English voice).');
+  if (done && !failed) voiceSay('Voice ready: ' + done + ' line(s) generated offline (' + provider.name + ').');
   else voiceSay('Voice: ' + (done - failed) + ' line(s) ready, ' + failed + ' failed' + (lines.length ? ' — ' + (lines.find((l) => l.voiceError) || {}).voiceError : '') + '.', failed > 0);
   return;
 });

@@ -2,6 +2,7 @@
 // engine: each provider says honestly whether it can speak on this device.
 
 import { createMeSpeakProvider } from './mespeak-provider.js';
+import { createEspeakProvider } from './espeak-provider.js';
 
 export const PROVIDER_KINDS = ['device-voice', 'offline-tts', 'remote-tts'];
 
@@ -72,6 +73,7 @@ export function createVoiceRegistry(synth) {
   const providers = new Map();
   const add = (p) => { providers.set(p.id, p); return p; };
   add(createBrowserSpeechProvider(synth));
+  add(createEspeakProvider());
   add(createMeSpeakProvider());
   add(PIPER_PROVIDER);
   add(MITHI_PROVIDER);
