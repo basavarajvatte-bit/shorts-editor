@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Character Identity Gallery</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 14px; font-family: system-ui, sans-serif; background: #101014; color: #f2f2f5; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  a { color: #8ab4ff; font-size: 13px; }
+  #pick, .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  button { flex: 1 1 28%; min-height: 48px; padding: 12px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 600; background: #1d1d24; color: #f2f2f5; }
+  button.on { background: #3f6df0; color: #fff; }
+  canvas { width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: #000; display: block; }
+  #idStatus { font-size: 13px; color: #b9b9c4; margin: 8px 0; }
+  #idStatus.error { color: #ff9a9a; }
+  h2 { font-size: 15px; margin: 14px 0 6px; }
+</style>
+</head>
+<body>
+<h1>Character Identity Gallery</h1>
+<p><a href="art.html">Art engine test scene</a> · <a href="index.html">Anime Studio</a></p>
+<div id="pick"></div>
+<div id="idStatus">Loading...</div>
+<canvas id="gallery" width="1600" height="900"></canvas>
+<div class="row">
+  <button id="crowd">All characters scene</button>
+  <button id="save">Save</button>
+  <button id="dup">Duplicate</button>
+  <button id="del">Delete</button>
+</div>
+<script type="module" src="js/anime/art/identity-gallery.js"></script>
+</body>
+</html>

@@ -5,7 +5,7 @@
 import { drawAnimeFace } from './face.js';
 
 export const HAIR_STYLES = ['long', 'short', 'ponytail', 'spiky'];
-export const CHARACTER_VIEWS = ['front', 'three-quarter', 'side'];
+export const CHARACTER_VIEWS = ['front', 'three-quarter', 'side', 'back'];
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -95,7 +95,8 @@ export function drawAnimeCharacter(ctx, spec = {}) {
   const h = Number(spec.height) || 520;
   const x = Number(spec.x) || 0;
   const y = Number(spec.y) || 0;
-  const r = h * 0.115;
+  const r = h * 0.115 * (Number(spec.headRatio) || 1);
+  const shoulder = Number(spec.shoulderWidth) || 1;
   const hair = HAIR_STYLES.includes(spec.hairStyle) ? spec.hairStyle : 'long';
   const view = CHARACTER_VIEWS.includes(spec.view) ? spec.view : 'front';
   const colors = {
@@ -164,6 +165,8 @@ export function drawAnimeCharacter(ctx, spec = {}) {
   ctx.stroke();
 
   // ---- torso (shirt) ----
+  ctx.save();
+  ctx.scale(shoulder, 1);
   const torso = ctx.createLinearGradient(-h * 0.12, shoulderY, h * 0.12, waistY);
   torso.addColorStop(0, colors.shirt);
   torso.addColorStop(1, colors.shirtDark);
@@ -189,6 +192,7 @@ export function drawAnimeCharacter(ctx, spec = {}) {
   ctx.lineTo(0, shoulderY + h * 0.05);
   ctx.lineTo(h * 0.05, shoulderY + h * 0.005);
   ctx.stroke();
+  ctx.restore();
 
   // ---- arms ----
   ctx.fillStyle = colors.shirt;
@@ -204,19 +208,42 @@ export function drawAnimeCharacter(ctx, spec = {}) {
   ctx.fillStyle = 'rgba(0,0,0,0.12)';
   roundRect(ctx, -h * 0.035, headY + r * 0.85, h * 0.07, h * 0.03, h * 0.01); ctx.fill();
 
-  // ---- head: hair back already drawn, now the face ----
-  drawAnimeFace(ctx, {
-    x: 0,
-    y: headY,
-    r,
-    expression: spec.expression || 'neutral',
-    blink: spec.blink === undefined ? 1 : spec.blink,
-    look: view === 'side' ? 1 : view === 'three-quarter' ? 0.5 : 0,
-    skin: colors.skin,
-    iris: colors.iris,
-  });
-
-  hairFront(ctx, h, hair, colors);
+  // ---- head ----
+  if (view === 'back') {
+    // Back view: hair covers the head, so no face is drawn.
+    ctx.fillStyle = colors.hair;
+    ctx.beginPath();
+    ctx.ellipse(0, headY, r * 1.08, r * 1.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = colors.hairDark;
+    ctx.beginPath();
+    ctx.ellipse(0, headY + r * 0.5, r * 0.85, r * 0.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = colors.hairLight;
+    ctx.lineWidth = r * 0.12;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.7, headY - r * 0.6);
+    ctx.quadraticCurveTo(0, headY - r * 0.9, r * 0.7, headY - r * 0.6);
+    ctx.stroke();
+  } else {
+    drawAnimeFace(ctx, {
+      x: 0,
+      y: headY,
+      r,
+      expression: spec.expression || 'neutral',
+      blink: spec.blink === undefined ? 1 : spec.blink,
+      look: view === 'side' ? 1 : view === 'three-quarter' ? 0.5 : 0,
+      skin: colors.skin,
+      iris: colors.iris,
+      eyeSize: spec.eyeSize,
+      eyeSpacing: spec.eyeSpacing,
+      eyeShape: spec.eyeShape,
+      browShape: spec.browShape,
+      mouthShape: spec.mouthShape,
+    });
+    hairFront(ctx, h, hair, colors);
+  }
 
   ctx.restore();
   return { headY, r };
@@ -301,4 +328,39 @@ export function drawAnimePortrait(ctx, spec = {}) {
   ctx.stroke();
 
   ctx.restore();
+}
+
+
+// Draws a character from its canonical identity profile. Expression, view and
+// pose are scene overrides: they never change the profile itself.
+export function drawProfileCharacter(ctx, profile, options = {}) {
+  const face = profile.face || {};
+  const hair = profile.hair || {};
+  const body = profile.body || {};
+  const clothing = profile.clothing || {};
+  return drawAnimeCharacter(ctx, {
+    x: options.x || 0,
+    y: options.y || 0,
+    height: options.height || body.height || 520,
+    hairStyle: hair.style,
+    hair: hair.color,
+    hairDark: hair.dark,
+    hairLight: hair.light,
+    skin: face.skin,
+    iris: face.iris,
+    shirt: clothing.shirt,
+    shirtDark: clothing.shirtDark,
+    skirt: clothing.skirt,
+    shoes: clothing.shoes,
+    expression: options.expression || 'neutral',
+    view: options.view || 'front',
+    blink: options.blink,
+    eyeSize: face.eyeSize,
+    eyeSpacing: face.eyeSpacing,
+    eyeShape: face.eyeShape,
+    browShape: face.browShape,
+    mouthShape: face.mouthShape,
+    headRatio: body.headRatio,
+    shoulderWidth: body.shoulderWidth,
+  });
 }

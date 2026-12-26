@@ -132,12 +132,16 @@ export function drawAnimeFace(ctx, options = {}) {
   ellipsePath(ctx, -r * 0.58, r * 0.30, r * 0.20, r * 0.10); ctx.fill();
   ellipsePath(ctx, r * 0.58, r * 0.30, r * 0.20, r * 0.10); ctx.fill();
 
-  // ---- eyes ----
-  const eyeW = r * 0.30;
-  const eyeH = r * 0.22;
+  // ---- eyes (size and spacing come from the identity profile) ----
+  const eyeSize = Number(options.eyeSize) || 1;
+  const eyeSpacing = Number(options.eyeSpacing) || 1;
+  const eyeShape = options.eyeShape || 'round';
+  const eyeW = r * 0.30 * eyeSize * (eyeShape === 'sharp' ? 1.08 : eyeShape === 'almond' ? 1.04 : 1);
+  const eyeH = r * 0.22 * eyeSize * (eyeShape === 'sharp' ? 0.88 : eyeShape === 'almond' ? 0.94 : 1);
   const eyeY = -r * 0.02;
-  drawEye(ctx, -r * 0.44, eyeY, eyeW, eyeH, look, blink, style);
-  drawEye(ctx, r * 0.44, eyeY, eyeW, eyeH, look, blink, style);
+  const eyeX = r * 0.44 * eyeSpacing;
+  drawEye(ctx, -eyeX, eyeY, eyeW, eyeH, look, blink, style);
+  drawEye(ctx, eyeX, eyeY, eyeW, eyeH, look, blink, style);
 
   // ---- eyebrows ----
   ctx.strokeStyle = style.hairLine;
@@ -149,13 +153,15 @@ export function drawAnimeFace(ctx, options = {}) {
   if (expression === 'sad' || expression === 'crying') tilt = -r * 0.09;
   if (expression === 'surprised' || expression === 'scared') lift = -r * 0.09;
   if (expression === 'happy' || expression === 'smile') lift = -r * 0.04;
+  const browShape = options.browShape || 'soft';
+  const arch = browShape === 'arched' ? 0.68 : browShape === 'straight' ? 0.44 : 0.52;
   ctx.beginPath();
   ctx.moveTo(-r * 0.72, -r * 0.40 + lift - tilt);
-  ctx.quadraticCurveTo(-r * 0.44, -r * 0.52 + lift, -r * 0.18, -r * 0.40 + lift + tilt);
+  ctx.quadraticCurveTo(-r * 0.44, -r * arch + lift, -r * 0.18, -r * 0.40 + lift + tilt);
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(r * 0.72, -r * 0.40 + lift - tilt);
-  ctx.quadraticCurveTo(r * 0.44, -r * 0.52 + lift, r * 0.18, -r * 0.40 + lift + tilt);
+  ctx.quadraticCurveTo(r * 0.44, -r * arch + lift, r * 0.18, -r * 0.40 + lift + tilt);
   ctx.stroke();
 
   // ---- nose: a small shadow, not a blob ----
@@ -171,12 +177,13 @@ export function drawAnimeFace(ctx, options = {}) {
   ctx.lineWidth = r * 0.045;
   ctx.beginPath();
   const my = r * 0.62;
+  const mouthW = (options.mouthShape === 'wide') ? 1.35 : 1;
   if (expression === 'happy') {
-    ctx.moveTo(-r * 0.22, my - r * 0.06);
-    ctx.quadraticCurveTo(0, my + r * 0.20, r * 0.22, my - r * 0.06);
+    ctx.moveTo(-r * 0.22 * mouthW, my - r * 0.06);
+    ctx.quadraticCurveTo(0, my + r * 0.20, r * 0.22 * mouthW, my - r * 0.06);
   } else if (expression === 'smile' || expression === 'calm') {
-    ctx.moveTo(-r * 0.16, my);
-    ctx.quadraticCurveTo(0, my + r * 0.10, r * 0.16, my);
+    ctx.moveTo(-r * 0.16 * mouthW, my);
+    ctx.quadraticCurveTo(0, my + r * 0.10, r * 0.16 * mouthW, my);
   } else if (expression === 'sad' || expression === 'crying') {
     ctx.moveTo(-r * 0.16, my + r * 0.10);
     ctx.quadraticCurveTo(0, my - r * 0.04, r * 0.16, my + r * 0.10);

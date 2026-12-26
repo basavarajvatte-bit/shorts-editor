@@ -10,7 +10,7 @@
 // Fetch: app files are network-first (new code arrives straight away), the
 // library files are cache-first (they never change for a given version).
 
-const CACHE_VERSION = 'v93';
+const CACHE_VERSION = 'v94';
 const APP_CACHE = 'shorts-editor-app-' + CACHE_VERSION;
 const VENDOR_CACHE = 'shorts-editor-vendor-v1'; // do NOT bump with the app version
 
@@ -64,6 +64,10 @@ const APP_FILES = [
   './js/anime/art/face.js',
   './js/anime/art/character.js',
   './js/anime/art/background.js',
+  './js/anime/art/identity.js',
+  './js/anime/art/character-store.js',
+  './js/anime/art/identity-gallery.js',
+  './identity.html',
   './js/anime/creator.js',
   './creator.html',
   './creator-sandbox.html',
