@@ -244,12 +244,15 @@ genVoiceBtn.addEventListener('click', async () => {
     started = await mespeak.init((msg) => voiceSay(msg));
   }
   if (!started.ok) { voiceSay('Voice unavailable: ' + started.reason, true); return; }
-  const lines = plan.scenes.flatMap((sc) => sc.dialogue);
+  const entries = plan.scenes.flatMap((sc) => sc.dialogue.map((l) => ({ line: l, expression: sc.expression })));
   let done = 0;
   let failed = 0;
-  for (const line of lines) {
-    voiceSay('Generating voice... ' + done + ' of ' + lines.length);
-    const profile = voiceProfiles.find((p) => p.character === line.speaker) || { pitch: 1, rate: 1 };
+  for (const entry of entries) {
+    const line = entry.line;
+    voiceSay('Generating voice... ' + done + ' of ' + entries.length);
+    const base = voiceProfiles.find((p) => p.character === line.speaker) || { pitch: 1, rate: 1 };
+    // the scene's expression drives the (approximate) emotion voice settings
+    const profile = { ...base, expression: entry.expression === 'crying' ? 'sad' : entry.expression };
     let result = await provider.generateSpeech(line, profile);
     if (!result.ok && provider !== mespeak) result = await mespeak.generateSpeech(line, profile);
     if (result.ok) {
@@ -264,7 +267,7 @@ genVoiceBtn.addEventListener('click', async () => {
     done += 1;
   }
   if (done && !failed) voiceSay('Voice ready: ' + done + ' line(s) generated offline (' + provider.name + ').');
-  else voiceSay('Voice: ' + (done - failed) + ' line(s) ready, ' + failed + ' failed' + (lines.length ? ' — ' + (lines.find((l) => l.voiceError) || {}).voiceError : '') + '.', failed > 0);
+  else voiceSay('Voice: ' + (done - failed) + ' line(s) ready, ' + failed + ' failed' + (entries.length ? ' — ' + ((entries.find((e) => e.line.voiceError) || { line: {} }).line.voiceError || '') : '') + '.', failed > 0);
   return;
 });
 

@@ -76,7 +76,7 @@ const STOP_NAMES = new Set(['the', 'a', 'an', 'he', 'she', 'they', 'it', 'we', '
 export function splitSentences(text) {
   return String(text || '')
     .replace(/\r/g, '')
-    .split(/(?<=[.!?।])\s+|\n+/)
+    .split(/(?<=[.!?।]["'”’]?)\s+|\n+/)
     .map((s) => s.trim())
     .filter((s) => s.length > 1);
 }
@@ -148,7 +148,10 @@ export function extractNames(text) {
   const sentences = splitSentences(text);
   const counts = new Map();
   for (const sentence of sentences) {
-    const tokens = sentence.split(/[\s,;:!?."'()]+/).filter(Boolean);
+    // in a script line ("Rahul: ...") only the part before the colon has names
+    const script = String(sentence).match(/^([^:]{1,30}):\s*(.+)$/);
+    const scan = script ? script[1] : sentence;
+    const tokens = scan.split(/[\s,;:!?."'()]+/).filter(Boolean);
     tokens.forEach((token, index) => {
       if (!/^[A-Z][a-zA-Z]{1,}$/.test(token) && !/^[\u0900-\u097f]{2,}$/.test(token)) return;
       const low = token.toLowerCase();
