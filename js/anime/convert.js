@@ -79,6 +79,7 @@ async function extractFrames(video, duration, count) {
 
 function releaseSource() {
   if (!source) return;
+  if (source.audio) { source.node.disconnect(); source.audio.close().catch(() => {}); source.audio = null; source.node = null; }
   URL.revokeObjectURL(source.url);
   source.video.pause();
   source.video.removeAttribute('src');
@@ -256,11 +257,15 @@ convertButton.addEventListener('click', async () => {
     }
 
     // The original sound: the uploaded video plays into a media stream.
-    const audio = new AudioContext();
-    await audio.resume();
-    const node = audio.createMediaElementSource(source.video);
-    const destination = audio.createMediaStreamDestination();
-    node.connect(destination);
+    // A media element can only be wrapped once, so the node is made once per
+    // source and reused, otherwise a second conversion of the same file fails.
+    if (!source.audio) {
+      source.audio = new AudioContext();
+      source.node = source.audio.createMediaElementSource(source.video);
+    }
+    await source.audio.resume();
+    const destination = source.audio.createMediaStreamDestination();
+    source.node.connect(destination);
 
     // Ask for frames only when we draw one. captureStream(30) let the browser
     // write a frame on every canvas change, which produced thousands of frames
@@ -316,8 +321,7 @@ convertButton.addEventListener('click', async () => {
     recorder.stop();
     await stopped;
     stream.getTracks().forEach((track) => track.stop());
-    node.disconnect();
-    await audio.close();
+    source.node.disconnect(destination);
 
     const blob = new Blob(chunks, { type: 'video/webm' });
     outputUrl = URL.createObjectURL(blob);
