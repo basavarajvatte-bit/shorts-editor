@@ -24,7 +24,12 @@
 <body>
 <h1>Anime Studio</h1>
 <textarea id="code" spellcheck="false" placeholder="Paste your anime code here (function createAnime(api) ...) or a JSON production plan"></textarea>
+<button id="sample" style="width:100%;background:#3a3550;color:#fff;margin-bottom:10px">LOAD HANUMAN SAMPLE</button>
 <button id="run">RUN</button>
+<div style="display:flex;gap:8px;margin-bottom:10px">
+  <button id="preview" style="flex:1;background:#3a3550;color:#fff">PREVIEW</button>
+  <button id="stop" style="flex:1;background:#3a3550;color:#fff">STOP</button>
+</div>
 <div id="status">Paste your anime code, then tap RUN.</div>
 <canvas id="stage" width="1280" height="720" style="display:none"></canvas>
 <div id="blank" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;display:grid;place-items:center;color:#6b6580;font-size:14px">Nothing rendered yet</div>

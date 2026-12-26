@@ -1,6 +1,8 @@
 // anime-script.js - AnimeScript API v1: the contract between the AI prompt,
 // the pasted code, the sandboxed runtime and the tests. Pure: no DOM here.
 
+import { HANUMAN_SAMPLE } from './hanuman-sample.js';
+
 export const API_VERSION = 'v1';
 
 export const EXPRESSIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'scared', 'crying'];
@@ -56,23 +58,7 @@ function renderAnime(ctx, time, api) {
   api.drawScene(ctx, time);
 }
 `,
-  flying: `// Sample 4 - Hanuman Ji flying over the sea
-function createAnime(api) {
-  api.createScene('S1', { start: 0, end: 6 });
-  api.createBackground({ sky: ['#ff9a3c', '#ffd89b'], ground: '#1b6ca8', hills: true });
-  api.createCharacter({ name: 'Hanuman Ji', skin: '#f2c9a0', hair: '#222222', shirt: '#ff7b00', pants: '#c0392b', x: 0.2, scale: 1.2 });
-  api.setPose('Hanuman Ji', 'jumping');
-  api.moveCharacter('Hanuman Ji', { fromX: 0.15, toX: 0.85, start: 0, end: 6 });
-  api.setExpression('Hanuman Ji', 'happy');
-  api.speakDialogue('Hanuman Ji', 'Jai Shri Ram!', 0.5, 3);
-  api.camera({ zoom: 1.15, start: 0, end: 6 });
-  api.drawText('Hanuman Ji ud rahe hain', 0.5, 0.93);
-}
-
-function renderAnime(ctx, time, api) {
-  api.drawScene(ctx, time);
-}
-`,
+  flying: HANUMAN_SAMPLE,
   monster: `// Sample 3 - a character walks, meets a monster and reacts
 function createAnime(api) {
   api.createScene('S1', { start: 0, end: 6 });

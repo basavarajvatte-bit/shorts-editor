@@ -4,7 +4,7 @@
 import { validateProduction } from './production-format.js';
 import { planToScene, demoPlan } from './production-bridge.js';
 import { renderPlanFrame } from './main.js';
-import { validateCode, unknownApiCalls } from './anime-script.js';
+import { validateCode, unknownApiCalls, SAMPLE_CODE } from './anime-script.js';
 
 const code = document.getElementById('code');
 const runButton = document.getElementById('run');
@@ -92,7 +92,13 @@ function requestJsFrame(time) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function runJavaScript() {
+let stopRequested = false;
+let jsRecorder = null;
+
+async function runJavaScript(options) {
+  const record = !options || options.record !== false;
+  const loop = !!(options && options.loop);
+  stopRequested = false;
   if (!sandboxFrame || !sandboxFrame.contentWindow) {
     say('The animation sandbox did not load.', true);
     return;
@@ -119,27 +125,43 @@ async function runJavaScript() {
   downloadButton.disabled = true;
 
   const total = jsDuration;
-  const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
-  if (!type) { say('This browser has no supported video format.', true); runButton.disabled = false; return; }
-  const stream = canvas.captureStream(0);
-  const track = stream.getVideoTracks()[0];
-  const recorder = new MediaRecorder(stream, { mimeType: type });
-  const chunks = [];
-  recorder.ondataavailable = (event) => { if (event.data && event.data.size) chunks.push(event.data); };
-  const done = new Promise((resolve) => { recorder.onstop = () => resolve(new Blob(chunks, { type })); });
-  recorder.start();
+  let recorder = null;
+  let track = null;
+  let chunks = [];
+  let done = null;
+  if (record) {
+    const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+    if (!type) { say('This browser has no supported video format.', true); runButton.disabled = false; return; }
+    const stream = canvas.captureStream(0);
+    track = stream.getVideoTracks()[0];
+    recorder = new MediaRecorder(stream, { mimeType: type });
+    jsRecorder = recorder;
+    recorder.ondataavailable = (event) => { if (event.data && event.data.size) chunks.push(event.data); };
+    done = new Promise((resolve) => { recorder.onstop = () => resolve(new Blob(chunks, { type })); });
+    recorder.start();
+  }
 
-  const started = performance.now();
+  let started = performance.now();
   while (true) {
-    const elapsed = (performance.now() - started) / 1000;
-    if (elapsed >= total) break;
-    say('Rendering ' + elapsed.toFixed(1) + ' s of ' + total.toFixed(1) + ' s ...');
+    if (stopRequested) break;
+    let elapsed = (performance.now() - started) / 1000;
+    if (elapsed >= total) {
+      if (loop && !stopRequested) { started = performance.now(); continue; }
+      break;
+    }
+    say((record ? 'Rendering ' : 'Previewing ') + elapsed.toFixed(1) + ' s of ' + total.toFixed(1) + ' s ...');
     const bitmap = await requestJsFrame(elapsed);
     if (bitmap) { ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close(); }
     if (track && track.requestFrame) track.requestFrame();
   }
+  if (!record) {
+    runButton.disabled = false;
+    say(stopRequested ? 'Stopped.' : 'Preview finished. Tap RUN to record it.');
+    return;
+  }
   recorder.stop();
   const blob = await done;
+  jsRecorder = null;
   if (videoUrl) URL.revokeObjectURL(videoUrl);
   videoUrl = URL.createObjectURL(blob);
   player.src = videoUrl;
@@ -202,7 +224,7 @@ async function record(plan) {
 runButton.addEventListener('click', async () => {
   const check = parse(code.value);
   if (!check.ok) { say(check.errors.join('\n'), true); return; }
-  if (check.js) { await runJavaScript(); return; }
+  if (check.js) { await runJavaScript({ record: true }); return; }
   if (playing) { cancelAnimationFrame(playing); playing = null; }
   runButton.disabled = true;
   downloadButton.disabled = true;
@@ -241,3 +263,33 @@ code.value = JSON.stringify(demoPlan(), null, 1);
 // The preview hook lets a test compare the same run's canvas against the
 // recorded video. It only draws; it decides nothing.
 window.executor = { parse, drawFrame, demoPlan, canvas };
+
+
+// ---- extra buttons: load the Hanuman sample, preview, stop ----
+const sampleButton = document.getElementById('sample');
+const previewButton = document.getElementById('preview');
+const stopButton = document.getElementById('stop');
+
+if (sampleButton) {
+  sampleButton.addEventListener('click', () => {
+    code.value = SAMPLE_CODE.flying;
+    say('Hanuman Ji sample loaded. Tap RUN to record it or PREVIEW to watch it.');
+  });
+}
+if (previewButton) {
+  previewButton.addEventListener('click', async () => {
+    const check = parse(code.value);
+    if (!check.ok) { say(check.errors.join('\n'), true); return; }
+    if (!check.js) { say('Preview is for anime code. For a JSON plan tap RUN.', true); return; }
+    await runJavaScript({ record: false, loop: true });
+  });
+}
+if (stopButton) {
+  stopButton.addEventListener('click', () => {
+    stopRequested = true;
+    if (jsRecorder && jsRecorder.state !== 'inactive') jsRecorder.stop();
+    if (playing) { cancelAnimationFrame(playing); playing = null; }
+    runButton.disabled = false;
+    say('Stopped.');
+  });
+}

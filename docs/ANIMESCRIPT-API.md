@@ -43,11 +43,12 @@ time value, so a frame is always the same for the same `time`.
 
 ## Sample code
 
-Three complete samples are built in (buttons **Sample 1/2/3**):
+Four complete samples are built in (buttons **Sample 1/2/3/4**; Sample 4 is also the **LOAD HANUMAN SAMPLE** button on the main page):
 
 1. One character talking.
 2. Two characters having a conversation.
 3. A hero who walks, meets a monster, jumps and runs away.
+4. **Hanuman Ji — Full Body Flying Animation** (10 s): crown, tilak, ears, necklace, dhoti, gada, waving tail, flowing scarf, clouds, sun, golden aura, camera drift — all drawn from `time` with plain `ctx` calls.
 
 They are also in `js/anime/anime-script.js` (`SAMPLE_CODE`) and the tests run them
 through `validateCode()`.
