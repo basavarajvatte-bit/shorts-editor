@@ -35,6 +35,17 @@
   #ytMeta img { width: 84px; border-radius: 8px; border: 1px solid #33333d; }
   #ytTitle { font-size: 13px; color: #e6e6ee; }
   [hidden] { display: none !important; }
+  #ytContinue { background: #3f6df0; color: #fff; }
+  #progPanel { border: 1px solid #33333d; border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+  #progPanel h2 { font-size: 15px; margin: 0 0 8px; }
+  #progPct { font-size: 44px; font-weight: 700; line-height: 1; margin-bottom: 8px; }
+  #progBar { height: 12px; border-radius: 8px; background: #1d1d24; overflow: hidden; margin-bottom: 8px; }
+  #progFill { height: 100%; width: 0%; background: #3f6df0; transition: width 0.15s linear; }
+  #progOp { font-size: 13px; color: #e6e6ee; margin-bottom: 8px; }
+  #progSteps { list-style: none; padding: 0; margin: 0; font-size: 12px; color: #9a9aa6; }
+  #progSteps li { margin-bottom: 2px; }
+  #progSteps li.done { color: #6fbf85; }
+  #progSteps li.current { color: #f2f2f5; font-weight: 600; }
   #ytSteps { font-size: 12px; color: #9a9aa6; margin: 6px 0 8px; padding-left: 18px; }
 </style>
 </head>
@@ -43,7 +54,7 @@
 <section id="ytBox">
   <h2>Convert YouTube Video to Anime</h2>
   <input id="ytLink" type="url" inputmode="url" autocomplete="off" placeholder="Paste YouTube video or Shorts link here" />
-  <button id="ytContinue">Continue</button>
+  <button id="ytContinue">CREATE ANIME VIDEO</button>
   <div id="ytResult"></div>
   <div id="ytMeta" hidden>
     <img id="ytThumb" alt="Video thumbnail" />
@@ -51,6 +62,13 @@
   </div>
   <ol id="ytSteps" hidden></ol>
   <button id="ytPick" hidden>Select Downloaded Video</button>
+</section>
+<section id="progPanel" hidden>
+  <h2>Creating Your Anime Video</h2>
+  <div id="progPct">0%</div>
+  <div id="progBar"><div id="progFill"></div></div>
+  <div id="progOp"></div>
+  <ol id="progSteps"></ol>
 </section>
 <label class="pick" for="file">Upload Original Video</label>
 <input id="file" type="file" accept="video/mp4,video/webm,video/*" />

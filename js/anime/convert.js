@@ -4,9 +4,31 @@ import { createAnimeFilter } from './anime-filter.js';
 import { canCopyAudio, demuxAac, muxWithCopiedAudio, muxWebmWithCopiedOpus, sniffContainer } from './audio-copy.js';
 import { demuxOpusFromWebm } from './webm-opus.js';
 import { parseYouTubeLink, describeLink, oembedUrl, thumbnailUrl, AUTHORIZED_STEPS } from './youtube-link.js';
+import { createProgress, stepList } from './progress.js';
 
 const FPS = 30;
 const STAGE = portraitStage(1280); // 720 x 1280, 9:16
+
+const progress = createProgress();
+const progPanel = document.getElementById('progPanel');
+const progPct = document.getElementById('progPct');
+const progFill = document.getElementById('progFill');
+const progOp = document.getElementById('progOp');
+const progSteps = document.getElementById('progSteps');
+
+function renderProgress() {
+  progPct.textContent = progress.percent + '%';
+  progFill.style.width = progress.percent + '%';
+  progOp.textContent = progress.label;
+  progSteps.innerHTML = '';
+  for (const step of stepList(progress.stage)) {
+    const item = document.createElement('li');
+    item.textContent = (step.done ? '✓ ' : step.current ? '▸ ' : '· ') + step.label;
+    if (step.done) item.className = 'done';
+    if (step.current) item.className = 'current';
+    progSteps.appendChild(item);
+  }
+}
 
 const fileInput = document.getElementById('file');
 const convertButton = document.getElementById('convert');
@@ -131,6 +153,8 @@ fileInput.addEventListener('change', async () => {
 convertButton.addEventListener('click', async () => {
   if (busy || !source) return;
   busy = true;
+  progress.enter('read');
+  renderProgress();
   convertButton.disabled = true;
   downloadButton.disabled = true;
   if (outputUrl) { URL.revokeObjectURL(outputUrl); outputUrl = ''; }
@@ -139,6 +163,9 @@ convertButton.addEventListener('click', async () => {
     // each one into a flat, outlined cartoon frame.
     const filter = createAnimeFilter(360, 640);
     if (!filter) throw new Error('This browser cannot draw the anime filter (WebGL is missing).');
+    progress.enter('filter');
+    renderProgress();
+    const onFrame = (fraction) => { progress.within(fraction); renderProgress(); };
 
     // Best case: keep the source's own AAC audio packets and only re-encode the
     // picture (MP4 output). If that is not possible, the normal WebM path runs.
@@ -165,18 +192,22 @@ convertButton.addEventListener('click', async () => {
           canvas,
           duration: source.duration,
           fps: FPS,
+          onProgress: onFrame,
           drawFrame: async (time) => {
             await seekTo(source.video, time);
             filter.draw(source.video, fit0);
             ctx.drawImage(filter.canvas, 0, 0, STAGE.width, STAGE.height);
           },
         });
+        progress.enter('mux'); progress.within(1); renderProgress();
+        progress.enter('verify'); progress.within(1);
         filter.dispose();
         outputName = 'anime.webm';
         outputUrl = URL.createObjectURL(webm);
         player.src = outputUrl;
         downloadButton.disabled = false;
-        say('Ready. ' + Math.round(webm.size / 1024) + ' KB, ' + source.duration.toFixed(1) + ' s. (WebM, original audio copied)');
+        progress.complete(); renderProgress();
+        say('Ready. ' + Math.round(webm.size / 1024) + ' KB, ' + source.duration.toFixed(1) + ' s. ' + STAGE.width + 'x' + STAGE.height + ', ' + FPS + ' fps. (WebM, original audio copied)');
         return;
       } catch (error) {
         say('The audio could not be copied (' + (error.message || error) + '). Using the normal export...');
@@ -202,18 +233,22 @@ convertButton.addEventListener('click', async () => {
           canvas,
           duration: source.duration,
           fps: FPS,
+          onProgress: onFrame,
           drawFrame: async (time) => {
             await seekTo(source.video, time);
             filter.draw(source.video, fit);
             ctx.drawImage(filter.canvas, 0, 0, STAGE.width, STAGE.height);
           },
         });
+        progress.enter('mux'); progress.within(1); renderProgress();
+        progress.enter('verify'); progress.within(1);
         filter.dispose();
         outputName = 'anime.mp4';
         outputUrl = URL.createObjectURL(mp4);
         player.src = outputUrl;
         downloadButton.disabled = false;
-        say('Ready. ' + Math.round(mp4.size / 1024) + ' KB, ' + source.duration.toFixed(1) + ' s. (MP4, original audio copied)');
+        progress.complete(); renderProgress();
+        say('Ready. ' + Math.round(mp4.size / 1024) + ' KB, ' + source.duration.toFixed(1) + ' s. ' + STAGE.width + 'x' + STAGE.height + ', ' + FPS + ' fps. (MP4, original audio copied)');
         return;
       } catch (error) {
         say('The audio could not be copied (' + (error.message || error) + '). Using the normal export...');
@@ -268,6 +303,7 @@ convertButton.addEventListener('click', async () => {
       const step = () => {
         const t = (performance.now() - started) / 1000;
         if (t >= source.duration) { resolve(); return; }
+        progress.enter('filter'); progress.within(t / source.duration); renderProgress();
         filter.draw(source.video, fitRect);
         ctx.drawImage(filter.canvas, 0, 0, STAGE.width, STAGE.height);
         if (videoTrack && typeof videoTrack.requestFrame === 'function') videoTrack.requestFrame();
@@ -287,6 +323,9 @@ convertButton.addEventListener('click', async () => {
     outputUrl = URL.createObjectURL(blob);
     player.src = outputUrl;
     downloadButton.disabled = false;
+    progress.enter('mux'); progress.within(1);
+    progress.enter('verify'); progress.within(1);
+    progress.complete(); renderProgress();
     say('Ready. ' + Math.round(blob.size / 1024) + ' KB, ' + source.duration.toFixed(1) + ' s.'
       + ' (cartoon filter, audio re-encoded)');
   } catch (error) {
@@ -334,9 +373,19 @@ ytContinue.addEventListener('click', async () => {
   ytResult.textContent = described.text;
   ytMeta.hidden = true;
   ytTitle.textContent = '';
-  if (!described.ok) { ytSteps.hidden = true; ytPick.hidden = true; return; }
-  showSteps();
-  // YouTube's public oEmbed endpoint gives the title and channel. No key, no login.
+  if (!described.ok) {
+    ytSteps.hidden = true;
+    ytPick.hidden = true;
+    progPanel.hidden = true;
+    return;
+  }
+  progress.reset();
+  progPanel.hidden = false;
+  progress.enter('validate');
+  renderProgress();
+
+  progress.enter('info');
+  renderProgress();
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
@@ -348,11 +397,29 @@ ytContinue.addEventListener('click', async () => {
     ytThumb.src = thumbnailUrl(parsed.videoId);
     ytThumb.alt = info.title || 'Video thumbnail';
     ytMeta.hidden = false;
+    progress.within(1);
   } catch (error) {
     ytTitle.textContent = 'Video details could not be loaded. You can still select your downloaded video.';
     ytMeta.hidden = false;
     ytThumb.removeAttribute('src');
+    progress.within(1);
   }
+  renderProgress();
+
+  progress.enter('source');
+  renderProgress();
+  if (source) {
+    // An authorised file is already selected: start the conversion now.
+    progress.within(1);
+    renderProgress();
+    showSteps();
+    convertButton.click();
+    return;
+  }
+  progress.within(0.5);
+  progress.waitForFile();
+  renderProgress();
+  showSteps();
 });
 
 ytPick.addEventListener('click', () => fileInput.click());

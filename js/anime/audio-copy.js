@@ -126,7 +126,7 @@ export async function sniffContainer(file) {
 }
 
 // WebM input with Opus: copy the Opus packets into a new WebM next to fresh VP9.
-export async function muxWebmWithCopiedOpus({ opus, canvas, duration, fps, drawFrame }) {
+export async function muxWebmWithCopiedOpus({ opus, canvas, duration, fps, drawFrame, onProgress }) {
   const target = new WebmTarget();
   const muxer = new WebmMuxer({
     target,
@@ -159,6 +159,7 @@ export async function muxWebmWithCopiedOpus({ opus, canvas, duration, fps, drawF
     const frame = new VideoFrame(canvas, { timestamp: Math.round((index / fps) * 1e6) });
     encoder.encode(frame, { keyFrame: index % Math.round(fps) === 0 });
     frame.close();
+    if (onProgress) onProgress((index + 1) / total);
     if (encoder.encodeQueueSize > 4) await new Promise((resolve) => setTimeout(resolve, 1000 / fps));
     else await new Promise((resolve) => setTimeout(resolve, 0));
   }
