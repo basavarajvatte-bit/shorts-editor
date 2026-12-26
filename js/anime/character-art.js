@@ -277,6 +277,27 @@ function beard(ctx, look, colour) {
 }
 
 // Short, uneven hair in clumps, with a hairline.
+// The hair behind the head: the long fall of the side/back hair. Drawn before
+// the face, so it frames the cheeks instead of lying on top of them.
+function hairBack(ctx, look, turn, colour) {
+  if (look.hairStyle === 'bald') return;
+  const short = look.hairStyle === 'short';
+  const drop = short ? -20 : 200;
+  ctx.save();
+  ctx.fillStyle = shade(colour, -12);
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 56, -132);
+    ctx.bezierCurveTo(side * 68, -96, side * 66, 10, side * 54, drop);
+    ctx.bezierCurveTo(side * 52, -40, side * 52, -100, side * 56, -132);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// The hair in front: the skull mass, the clumps and one thin strand per side
+// that sits on the face edge instead of across the cheek.
 function hair(ctx, look, turn, colour) {
   if (look.hairStyle === 'bald') return;
   const short = look.hairStyle === 'short';
@@ -304,13 +325,13 @@ function hair(ctx, look, turn, colour) {
     ctx.fill();
   }
 
-  // Side and back hair: short stops at the jaw, long falls to the shoulders.
-  const drop = short ? -20 : 200;
+  // A thin strand on each side, kept on the face edge (not over the cheek).
+  const strandDrop = short ? -70 : 60;
   for (const side of [-1, 1]) {
     ctx.beginPath();
-    ctx.moveTo(side * 56, -132);
-    ctx.bezierCurveTo(side * 66, -96, side * 62, 10, side * 50, drop);
-    ctx.bezierCurveTo(side * 46, -40, side * 46, -100, side * 56, -132);
+    ctx.moveTo(side * 58, -128);
+    ctx.bezierCurveTo(side * 62, -100, side * 62, -40, side * 58, strandDrop);
+    ctx.bezierCurveTo(side * 54, -60, side * 54, -104, side * 54, -128);
     ctx.closePath();
     ctx.fill();
   }
@@ -867,6 +888,7 @@ export function drawDetailedCharacter(ctx, pose, params) {
   ctx.rotate((headRoll * Math.PI) / 180);
   ctx.scale((1 - Math.abs(turn) * 0.06) * 1.1, 1.1);
 
+  hairBack(ctx, look, turn, hairColour);
   faceShape(ctx, look, faceTurn);
   ctx.fillStyle = look.skinTone;
   ctx.fill();

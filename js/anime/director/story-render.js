@@ -2,6 +2,7 @@
 // characters in their poses, the camera shot and the dialogue text.
 import { drawEnvironment } from '../art/environment.js';
 import { drawDetailedCharacter } from '../character-art.js';
+import { applyExpression } from '../expression-system.js';
 import { SHOT_ZOOM } from '../art/camera.js';
 import { sceneAt } from './story-director.js';
 import { activeLineAt, mouthOpenAt, visemeAt } from '../dialogue/dialogue-engine.js';
@@ -46,12 +47,12 @@ export function drawStoryCharacter(ctx, profile, options = {}) {
   ctx.save();
   ctx.translate(options.x - ART_CENTRE_X * scale, options.y - ART_FEET_Y * scale);
   ctx.scale(scale, scale);
-  drawDetailedCharacter(ctx, {
-    poseId,
-    expression: options.expression || 'neutral',
-    time: options.time || 0,
-    mouth: options.mouth || 0,
-  }, {
+  // The story's own word for a face ("scared", "laugh") is not the art
+  // system's word ("afraid", "laughing"), and the face numbers must be applied.
+  const EXPRESSION = { scared: 'afraid', fear: 'afraid', laugh: 'laughing', cry: 'crying', calm: 'neutral' };
+  const expression = EXPRESSION[options.expression] || options.expression || 'neutral';
+  const drawn = applyExpression({ poseId, time: options.time || 0, mouth: options.mouth || 0 }, expression);
+  drawDetailedCharacter(ctx, drawn, {
     look: lookFromProfile(profile),
     poseId,
     time: options.time || 0,
