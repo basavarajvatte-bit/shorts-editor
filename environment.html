@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Environment &amp; Camera Studio</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 14px; font-family: system-ui, sans-serif; background: #101014; color: #f2f2f5; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  a { color: #8ab4ff; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  label { font-size: 12px; color: #9a9aa6; display: block; }
+  select, button, input[type=range] { width: 100%; box-sizing: border-box; min-height: 44px; padding: 8px; border-radius: 10px; border: 1px solid #33333d; background: #16161c; color: #eee; font-size: 15px; }
+  button { border: 0; background: #1d1d24; font-weight: 600; margin-bottom: 8px; }
+  #envPlay { background: #3f6df0; color: #fff; }
+  .layers { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; margin-bottom: 8px; }
+  .layers label { display: flex; align-items: center; gap: 6px; color: #e6e6ee; font-size: 13px; }
+  .layers input { width: 20px; height: 20px; }
+  canvas { width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: #000; display: block; }
+  #envStatus { font-size: 13px; color: #b9b9c4; margin: 8px 0; }
+  #envStatus.error { color: #ff9a9a; }
+</style>
+</head>
+<body>
+<h1>Environment &amp; Camera Studio</h1>
+<p><a href="rig.html">Rig studio</a> · <a href="cinematic.html">Cinematic gallery</a> · <a href="index.html">Anime Studio</a></p>
+<div class="grid">
+  <div><label for="envPick">Environment</label><select id="envPick"></select></div>
+  <div><label for="envLight">Lighting</label><select id="envLight"></select></div>
+  <div><label for="envWeather">Weather</label><select id="envWeather"></select></div>
+  <div><label for="envCamera">Camera preset</label><select id="envCamera"></select></div>
+  <div><label for="envIntensity">Effect intensity</label><input id="envIntensity" type="range" min="0" max="1" step="0.05" value="0.5" /></div>
+  <div><label for="envPan">Parallax pan</label><input id="envPan" type="range" min="-6" max="6" step="0.1" value="0" /></div>
+  <div><label for="envChars">Characters</label><select id="envChars">
+    <option value="0">none</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div>
+</div>
+<div class="layers">
+  <label><input type="checkbox" data-layer="sky" checked /> sky</label>
+  <label><input type="checkbox" data-layer="far" checked /> far</label>
+  <label><input type="checkbox" data-layer="mid" checked /> mid</label>
+  <label><input type="checkbox" data-layer="ground" checked /> ground</label>
+  <label><input type="checkbox" data-layer="foreground" checked /> foreground</label>
+  <label><input type="checkbox" data-layer="particles" checked /> particles</label>
+</div>
+<button id="envPlay">PLAY</button>
+<div id="envStatus">Loading...</div>
+<canvas id="envCanvas" width="1280" height="720"></canvas>
+<script type="module" src="js/anime/art/environment-studio.js"></script>
+</body>
+</html>
