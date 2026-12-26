@@ -57,3 +57,19 @@ test('the first word of the dialogue is never used as the speaker', () => {
   const found = findDialogue('Woh kehti hai, Aaj mera din achha hai.', []);
   assert.equal(found.speaker, null);
 });
+
+test('single quoted speech is cleaned of its quotes', () => {
+  const lines = dlg("Woh kehti hai, 'Aaj mera din bahut achha hai.'");
+  assert.equal(lines[0].text, 'Aaj mera din bahut achha hai.');
+});
+
+test('a person described by a common noun becomes the character', () => {
+  const names = understandStory('Ek ladki park mein khushi se daudti hai.').names;
+  assert.deepEqual(names, ['Ladki']);
+});
+
+test('a named story does not use the common noun fallback', () => {
+  const names = understandStory('Rahul ghar se nikalta hai. Woh ek ladke ko dekhta hai.').names;
+  assert.ok(names.includes('Rahul'));
+  assert.ok(!names.includes('Ladke'));
+});

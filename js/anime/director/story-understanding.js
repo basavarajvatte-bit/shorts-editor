@@ -172,18 +172,35 @@ export function extractNames(text) {
   return names;
 }
 
+// A story can describe a person without naming them ("ek ladki daudti hai").
+// Those common nouns become the character name only when no real name exists.
+export const PERSON_WORDS = ['ladki', 'ladka', 'aadmi', 'aurat', 'baccha', 'bacchi', 'budha', 'budhi',
+  'girl', 'boy', 'man', 'woman', 'child', 'lady', 'guy', 'hero', 'heroine'];
+
+export function findPeople(text) {
+  const low = String(text || '').toLowerCase();
+  const out = [];
+  for (const word of PERSON_WORDS) {
+    if (new RegExp('\\b' + word + '\\b').test(low)) {
+      const cap = word.charAt(0).toUpperCase() + word.slice(1);
+      if (!out.includes(cap)) out.push(cap);
+    }
+  }
+  return out;
+}
+
 // Pulls one dialogue line out of a sentence, if there is one.
 export function findDialogue(sentence, names) {
   // script style:  Rahul: "Tum yahan kaise aaye?"
   const script = String(sentence).match(/^([A-Za-z\u0900-\u097f][A-Za-z\u0900-\u097f .'-]{0,30}?)\s*:\s*(.+)$/);
   if (script) {
-    const text = script[2].trim().replace(/^["“']|["”']$/g, '').trim();
+    const text = script[2].trim().replace(/^["“'‘]+|["”'’]+$/g, '').trim();
     if (text) return { speaker: script[1].trim(), text };
   }
   const low = sentence.toLowerCase();
   const speechWords = ['bola', 'boli', 'kaha', 'kahi', 'kehta', 'kehti', 'kehte', 'bolta', 'bolti', 'bolte', 'said', 'says', 'asked', 'pucha', 'puchha', 'replied', 'replies', 'jawab'];
   const hasSpeech = speechWords.some((w) => low.includes(w));
-  const quote = sentence.match(/["“](.+?)["”]/);
+  const quote = sentence.match(/["“'‘](.+?)["”'’]/);
   if (!hasSpeech && !quote) return null;
 
   // speaker: the name closest before the speech word (or before the quote)
@@ -201,7 +218,7 @@ export function findDialogue(sentence, names) {
       const ki = tail.match(/^.*?\b(?:ki|that)\s+(.+)$/i);
       if (ki) after = ki[1];
     }
-    text = after.replace(/^["“]?|["”]?$/g, '').trim();
+    text = after.replace(/^["“'‘]+|["”'’]+$/g, '').trim();
   }
   if (!text) return null;
 
@@ -224,12 +241,13 @@ export function findDialogue(sentence, names) {
 export function understandStory(text) {
   const source = String(text || '').trim();
   if (!source) return { ok: false, error: 'Write a story first.', events: [], names: [] };
-  const names = extractNames(source);
+  const found = extractNames(source);
+  const names = found.length ? found : findPeople(source);
   const sentences = splitSentences(source);
   const events = [];
   sentences.forEach((sentence, index) => {
     const dialogue = findDialogue(sentence, names);
-    const present = names.filter((name) => sentence.includes(name));
+    const present = names.filter((name) => new RegExp('\\b' + name + '\\b', 'i').test(sentence));
     const narration = sentence.replace(/["“][^"”]*["”]/g, ' ');
     const locs = findLocations(narration);
     const base = {
