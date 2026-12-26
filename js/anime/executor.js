@@ -259,7 +259,8 @@ downloadButton.addEventListener('click', () => {
   link.click();
 });
 
-code.value = JSON.stringify(demoPlan(), null, 1);
+// The code box starts empty, so the user never has to delete old code first.
+code.value = '';
 // The preview hook lets a test compare the same run's canvas against the
 // recorded video. It only draws; it decides nothing.
 window.executor = { parse, drawFrame, demoPlan, canvas };
