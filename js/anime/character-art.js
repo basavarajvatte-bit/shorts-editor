@@ -91,8 +91,9 @@ function ears(ctx, look, turn) {
 function eye(ctx, x, y, look, pose, side, turn) {
   const openness = Math.max(0.06, Math.min(1.2, (pose.blink === undefined ? 1 : pose.blink) * (pose.eyeOpen || 1)));
   const narrow = look.eyeShape === 'narrow' ? 0.52 : 1;
-  const width = 17 * (side > 0 ? 1 - Math.abs(turn) * 0.3 : 1);
-  const height = 12 * narrow * openness;
+  // Anime eyes are large for the face: a little wider and taller than before.
+  const width = 19 * (side > 0 ? 1 - Math.abs(turn) * 0.3 : 1);
+  const height = 15 * narrow * openness;
 
   ctx.save();
   ctx.translate(x, y);
@@ -128,9 +129,23 @@ function eye(ctx, x, y, look, pose, side, turn) {
   ctx.ellipse(irisX, 0, width * 0.3, height * 0.55, 0, 0, Math.PI * 2);
   ctx.fillStyle = '#1a1418';
   ctx.fill();
+  // A glow at the bottom of the iris, like anime eyes have.
+  const glow = ctx.createLinearGradient(0, 0, 0, height * 0.95);
+  glow.addColorStop(0, 'rgba(255,255,255,0)');
+  glow.addColorStop(1, 'rgba(255,255,255,0.45)');
   ctx.beginPath();
-  ctx.arc(irisX - width * 0.2, -height * 0.3, 2.4, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.ellipse(irisX, height * 0.2, width * 0.5, height * 0.7, 0, 0, Math.PI * 2);
+  ctx.fillStyle = glow;
+  ctx.fill();
+
+  // Two highlights: one big at the top-left, one small at the bottom-right.
+  ctx.beginPath();
+  ctx.arc(irisX - width * 0.2, -height * 0.3, 2.8, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(irisX + width * 0.25, height * 0.35, 1.5, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
   ctx.fill();
 
   // The heavy upper lid.
