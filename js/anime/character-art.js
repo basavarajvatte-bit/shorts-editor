@@ -331,15 +331,25 @@ function hair(ctx, look, turn, colour) {
   ctx.closePath();
   ctx.fill();
 
-  // Clumps, so the silhouette is uneven.
+  // Curved locks along the top instead of flat triangles: each lock leans a
+  // little and ends in a soft point.
   for (let index = 0; index < 7; index++) {
-    const x = -52 + index * 17;
+    const x = -54 + index * 16;
+    const lean = (index % 2 ? 1 : -1) * 5;
+    const top = -196 - (index % 3) * 5;
     ctx.beginPath();
-    ctx.moveTo(x, -170);
-    ctx.quadraticCurveTo(x + 6, -196 - (index % 2) * 6, x + 14, -172);
+    ctx.moveTo(x, -166);
+    ctx.bezierCurveTo(x - 4, -180, x + 2 + lean, top + 8, x + 10 + lean, top);
+    ctx.bezierCurveTo(x + 13 + lean, top + 14, x + 17, -178, x + 17, -166);
     ctx.closePath();
     ctx.fill();
   }
+
+  // The fringe casts a soft shadow on the forehead, so the hair has depth.
+  ctx.fillStyle = rgba(shade(colour, -45), 0.16);
+  ctx.beginPath();
+  ctx.ellipse(turn * 4, -152, 46, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
 
   // A thin strand on each side, kept on the face edge (not over the cheek).
   const strandDrop = short ? -70 : 60;
@@ -352,10 +362,14 @@ function hair(ctx, look, turn, colour) {
     ctx.fill();
   }
 
-  // A highlight band across the top.
+  // A highlight band across the top, plus a short shine on the side.
   ctx.beginPath();
   ctx.ellipse(-14 + turn * 6, -172, 26, 6, -0.25, 0, Math.PI * 2);
   ctx.fillStyle = rgba('#ffffff', 0.22);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(-40 + turn * 6, -150, 10, 3, 0.5, 0, Math.PI * 2);
+  ctx.fillStyle = rgba('#ffffff', 0.16);
   ctx.fill();
   ctx.restore();
 }
