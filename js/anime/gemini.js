@@ -70,6 +70,18 @@ export async function generateAnimeCode(story, key, fetcher = fetch) {
   return { ok: false, error };
 }
 
+// Gemini does not report progress, so the writing part (0-60%) is an estimate
+// from the time passed. The video part (60-100%) is real, read from the status.
+export function writingPercent(seconds) {
+  return Math.floor(59 * (1 - Math.exp(-Math.max(0, seconds) / 30)));
+}
+
+export function videoPercent(status) {
+  const found = /Rendering ([\d.]+) s of ([\d.]+) s/.exec(status || '');
+  if (found) return Math.min(99, 60 + Math.floor((39 * Number(found[1])) / Number(found[2])));
+  return /^Ready\./.test(status || '') ? 100 : null;
+}
+
 function setup() {
   const $ = (id) => document.getElementById(id);
   if (!$('aiMake')) return;
@@ -85,12 +97,35 @@ function setup() {
       if (value) localStorage.setItem(KEY_NAME, value); else localStorage.removeItem(KEY_NAME);
     } catch (e) { /* storage blocked: the key stays for this visit only */ }
   });
+  const show = (percent, label) => {
+    $('aiProgress').hidden = false;
+    $('aiBar').value = percent;
+    $('aiPercent').textContent = percent + '% ' + label;
+  };
+  let watcher = null;
+  const stopWatching = () => { if (watcher) watcher.disconnect(); watcher = null; };
+  const watchVideo = () => {
+    watcher = new MutationObserver(() => {
+      const text = $('status').textContent;
+      const percent = videoPercent(text);
+      if (percent !== null) show(percent, percent === 100 ? '- video tayyar!' : '- video ban raha hai');
+      if (percent === 100 || $('status').className === 'error' || text === 'Stopped.') stopWatching();
+    });
+    watcher.observe($('status'), { childList: true, characterData: true, subtree: true, attributes: true });
+  };
   $('aiMake').addEventListener('click', async () => {
+    stopWatching();
     $('aiMake').disabled = true;
+    const started = Date.now();
+    show(0, '- AI code likh raha hai (andaza)');
+    const timer = setInterval(() => show(writingPercent((Date.now() - started) / 1000), '- AI code likh raha hai (andaza)'), 500);
     say('AI code likh raha hai... 1-2 minute lag sakte hain.');
     const result = await generateAnimeCode($('aiStory').value, $('aiKey').value);
+    clearInterval(timer);
     $('aiMake').disabled = false;
-    if (!result.ok) { say(result.error, true); return; }
+    if (!result.ok) { $('aiProgress').hidden = true; say(result.error, true); return; }
+    show(60, '- code tayyar');
+    watchVideo();
     $('code').value = result.code;
     say('Code tayyar (' + result.model + '). Video ban raha hai...');
     $('run').click();

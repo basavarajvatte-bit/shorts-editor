@@ -29,3 +29,13 @@ test('a bad key stops at once and empty input is refused', async () => {
   assert.equal((await generateAnimeCode('', 'k')).ok, false);
   assert.equal((await generateAnimeCode('s', '')).ok, false);
 });
+
+test('progress percentages only go up to 59 while writing, then follow the video', async () => {
+  const { writingPercent, videoPercent } = await import('../js/anime/gemini.js');
+  assert.equal(writingPercent(0), 0);
+  assert.ok(writingPercent(30) > writingPercent(10));
+  assert.ok(writingPercent(100000) <= 59);
+  assert.equal(videoPercent('Rendering 5.0 s of 10.0 s ...'), 79);
+  assert.equal(videoPercent('Ready. 100 KB, 10.0 s.'), 100);
+  assert.equal(videoPercent('Code tayyar'), null);
+});
