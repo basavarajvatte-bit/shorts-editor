@@ -10,7 +10,9 @@
 // Fetch: app files are network-first (new code arrives straight away), the
 // library files are cache-first (they never change for a given version).
 
-const CACHE_VERSION = 'v101';
+// The meSpeak voice engine (vendor/mespeak, ~3 MB) is NOT precached: it loads on
+// first use only, so installs stay small.
+const CACHE_VERSION = 'v102';
 const APP_CACHE = 'shorts-editor-app-' + CACHE_VERSION;
 const VENDOR_CACHE = 'shorts-editor-vendor-v1'; // do NOT bump with the app version
 

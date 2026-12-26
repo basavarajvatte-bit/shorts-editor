@@ -86,7 +86,7 @@ test('the mouth curve is deterministic and the viseme follows it', () => {
 test('no voice provider is available in Node, and none is faked', async () => {
   const registry = createVoiceRegistry(null);
   const status = registry.status();
-  assert.equal(status.length, 4);
+  assert.equal(status.length, 5);   // browser speech, meSpeak offline, piper, kokoro, remote
   assert.ok(status.every((s) => s.available === false));
   assert.equal(registry.pick(), null);
   const provider = registry.get('browser-speech');

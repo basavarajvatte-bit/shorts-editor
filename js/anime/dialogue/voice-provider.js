@@ -1,6 +1,8 @@
 // voice-provider.js - the voice (TTS) seam. Nothing here pretends to be a TTS
 // engine: each provider says honestly whether it can speak on this device.
 
+import { createMeSpeakProvider } from './mespeak-provider.js';
+
 export const PROVIDER_KINDS = ['device-voice', 'offline-tts', 'remote-tts'];
 
 // ---- 1. the browser's own speech voices (device dependent) ----
@@ -68,6 +70,7 @@ export function createVoiceRegistry(synth) {
   const providers = new Map();
   const add = (p) => { providers.set(p.id, p); return p; };
   add(createBrowserSpeechProvider(synth));
+  add(createMeSpeakProvider());
   add(PIPER_PROVIDER);
   add(KOKORO_PROVIDER);
   add(REMOTE_TTS_PROVIDER);

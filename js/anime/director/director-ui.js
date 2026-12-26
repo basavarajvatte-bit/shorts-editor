@@ -2,7 +2,7 @@
 // and export it as an MP4. Rule-based parsing, no language model.
 import { createStoryPlan } from './story-director.js';
 import { drawStoryFrame } from './story-render.js';
-import { exportMp4 } from '../art/scene-export.js';
+import { exportMp4, exportMp4WithAudio } from '../art/scene-export.js';
 import { createCharacterStore, CAST } from '../art/character-store.js';
 import { createVoiceRegistry, voiceProfilesFor, saveVoiceProfiles, loadVoiceProfiles, emotionTweak } from '../dialogue/voice-provider.js';
 import { createAudioTimeline } from '../dialogue/audio-timeline.js';
@@ -137,13 +137,38 @@ exportBtn.addEventListener('click', async () => {
   exportBtn.disabled = true;
   say('Encoding the MP4...');
   try {
-    const blob = await exportMp4({
-      canvas,
-      duration: Math.min(12, plan.duration),
-      fps: 24,
-      drawFrame: (t) => drawFrame(t),
-      onProgress: (f) => say('Encoding the MP4... ' + Math.round(f * 100) + '%'),
-    });
+    const duration = Math.min(12, plan.duration);
+    // mix the generated voice lines onto one 48 kHz track at their start times
+    const voiced = plan.scenes.flatMap((sc) => sc.dialogue).filter((l) => l.pcm && l.pcm.length);
+    let blob;
+    if (voiced.length) {
+      const outRate = 48000;
+      const total = Math.ceil(duration * outRate);
+      const mix = new Float32Array(total);
+      for (const line of voiced) {
+        const ratio = (line.sampleRate || 22050) / outRate;
+        const offset = Math.floor(line.start * outRate);
+        for (let i = 0; i < line.pcm.length; i += 1) {
+          const at = offset + Math.floor(i / ratio);
+          if (at >= 0 && at < total) mix[at] += line.pcm[i] * 0.9;
+        }
+      }
+      say('Encoding the MP4 with ' + voiced.length + ' voice line(s)...');
+      blob = await exportMp4WithAudio({
+        canvas, duration, fps: 24,
+        drawFrame: (t) => drawFrame(t),
+        audio: { pcm: mix, sampleRate: outRate },
+        onProgress: (f) => say('Encoding the MP4 with voice... ' + Math.round(f * 100) + '%'),
+      });
+    } else {
+      blob = await exportMp4({
+        canvas,
+        duration,
+        fps: 24,
+        drawFrame: (t) => drawFrame(t),
+        onProgress: (f) => say('Encoding the MP4... ' + Math.round(f * 100) + '%'),
+      });
+    }
     if (blobUrl) URL.revokeObjectURL(blobUrl);
     blobUrl = URL.createObjectURL(blob);
     outVideo.src = blobUrl;
@@ -151,7 +176,7 @@ exportBtn.addEventListener('click', async () => {
     downloadLink.href = blobUrl;
     downloadLink.download = 'story.mp4';
     downloadLink.hidden = false;
-    say('MP4 ready: ' + Math.round(blob.size / 1024) + ' KB, ' + Math.min(12, plan.duration).toFixed(1) + ' s.');
+    say('MP4 ready: ' + Math.round(blob.size / 1024) + ' KB, ' + duration.toFixed(1) + ' s' + (voiced.length ? ' with voice audio.' : ' (no voice audio).'));
   } catch (error) {
     say('Export failed: ' + (error.message || error), true);
   }
@@ -205,6 +230,36 @@ function refreshVoiceChars() {
     voiceCharEl.appendChild(option);
   }
 }
+
+genVoiceBtn.addEventListener('click', async () => {
+  if (!plan) { voiceSay('Create the plan first.', true); return; }
+  // ---- real offline voice (meSpeak, English only) ----
+  const mespeak = voiceRegistry.get('mespeak');
+  voiceSay('Loading the offline voice engine...');
+  const started = await mespeak.init((msg) => voiceSay(msg));
+  if (!started.ok) { voiceSay('Voice unavailable: ' + started.reason, true); return; }
+  const lines = plan.scenes.flatMap((sc) => sc.dialogue);
+  let done = 0;
+  let failed = 0;
+  for (const line of lines) {
+    voiceSay('Generating voice... ' + done + ' of ' + lines.length);
+    const profile = voiceProfiles.find((p) => p.character === line.speaker) || { pitch: 1, rate: 1 };
+    const result = await mespeak.generateSpeech(line, profile);
+    if (result.ok) {
+      line.pcm = result.pcm;
+      line.envelope = result.envelope;
+      line.sampleRate = result.sampleRate;
+      line.audioDuration = result.duration;
+    } else {
+      failed += 1;
+      line.voiceError = result.reason;
+    }
+    done += 1;
+  }
+  if (done && !failed) voiceSay('Voice ready: ' + done + ' line(s) generated offline (English voice).');
+  else voiceSay('Voice: ' + (done - failed) + ' line(s) ready, ' + failed + ' failed' + (lines.length ? ' — ' + (lines.find((l) => l.voiceError) || {}).voiceError : '') + '.', failed > 0);
+  return;
+});
 
 genVoiceBtn.addEventListener('click', () => {
   if (!plan) { voiceSay('Create the plan first.', true); return; }

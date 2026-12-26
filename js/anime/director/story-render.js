@@ -5,6 +5,7 @@ import { drawRigCharacter } from '../art/rig-draw.js';
 import { SHOT_ZOOM } from '../art/camera.js';
 import { sceneAt } from './story-director.js';
 import { activeLineAt, mouthOpenAt, visemeAt } from '../dialogue/dialogue-engine.js';
+import { mouthFromEnvelope } from '../dialogue/mespeak-provider.js';
 
 // One frame of the plan at `time`.
 export function drawStoryFrame(ctx, plan, time, options = {}) {
@@ -28,7 +29,10 @@ export function drawStoryFrame(ctx, plan, time, options = {}) {
 
   // lip-sync: the line being spoken at this time sets the speaker's mouth
   const active = activeLineAt(plan.scenes, time);
-  const mouth = active ? mouthOpenAt(active.line, time) : 0;
+  // real audio envelope when the voice was generated, text-timing otherwise
+  const mouth = active
+    ? (active.line.envelope ? mouthFromEnvelope(active.line, time) : mouthOpenAt(active.line, time))
+    : 0;
   const speaking = active ? active.line.speaker : null;
 
   const count = scene.characters.length;
