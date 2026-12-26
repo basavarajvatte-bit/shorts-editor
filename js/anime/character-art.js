@@ -161,8 +161,9 @@ function eye(ctx, x, y, look, pose, side, turn) {
 
 function brows(ctx, look, pose, turn) {
   const weight = look.browStyle === 'thick' || look.browStyle === 'angry' ? 5 : 3;
-  const tilt = (pose.browTilt || 0) * 7;
-  const lift = pose.browLift || 0;
+  // A 7 px tilt and a 1x lift read as almost no change at video size.
+  const tilt = (pose.browTilt || 0) * 11;
+  const lift = (pose.browLift || 0) * 1.8;
   for (const side of [-1, 1]) {
     const near = side > 0 ? 1 - Math.abs(turn) * 0.3 : 1;
     ctx.beginPath();
@@ -352,7 +353,7 @@ function mouth(ctx, pose, look) {
   if (open < 0.12) {
     ctx.beginPath();
     ctx.moveTo(-11, 0);
-    ctx.quadraticCurveTo(0, 5 * curve + 1, 11, 0);
+    ctx.quadraticCurveTo(0, 9 * curve + 1, 11, 0);
     ctx.strokeStyle = '#7d3a42';
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
@@ -886,7 +887,9 @@ export function drawDetailedCharacter(ctx, pose, params) {
   // A head roll past about 18 degrees reads as a broken neck, so it is capped.
   const headRoll = Math.max(-18, Math.min(18, spine.head || 0));
   ctx.rotate((headRoll * Math.PI) / 180);
-  ctx.scale((1 - Math.abs(turn) * 0.06) * 1.1, 1.1);
+  // The head was 0.63 wide for its height (a long narrow face). Widening it a
+  // little and lowering it a little brings it to about 0.77, like anime art.
+  ctx.scale((1 - Math.abs(turn) * 0.06) * 1.24, 1.02);
 
   hairBack(ctx, look, turn, hairColour);
   faceShape(ctx, look, faceTurn);
