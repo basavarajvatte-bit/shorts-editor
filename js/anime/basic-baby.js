@@ -13,10 +13,34 @@ function renderAnime(ctx, time, api) {
   ctx.fillStyle = '#f3ecff'; ctx.fillRect(0, 0, W, H);
   dot(640, 640, 180, 24, 'rgba(60,30,80,0.18)');
   const b = Math.sin(time * 3) * 3; // breathing
-  // legs, arms, body
-  part(600, 590, 30, 50, LOOK.skin); part(680, 590, 30, 50, LOOK.skin);
-  part(542, 455 + b, 24, 62, LOOK.skin); part(738, 455 + b, 24, 62, LOOK.skin);
+  // thick soft limb that bends at the knee or elbow, with one outline round it
+  const limb = (x1, y1, cx, cy, x2, y2, w1) => {
+    ctx.lineCap = 'round';
+    for (const [c, w] of [[INK, w1 + 8], [LOOK.skin, w1]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx, cy, x2, y2); ctx.stroke(); }
+  };
+  const crease = (x, y, r, from, to) => { ctx.strokeStyle = '#d9977a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, r, from * PI, to * PI); ctx.stroke(); };
+  for (const s of [-1, 1]) {
+    // leg: chubby thigh, knee, small ankle
+    limb(640 + s * 40, 540 + b, 640 + s * 72, 578, 640 + s * 52, 618, 52);
+    crease(640 + s * 58, 566, 14, 0.2, 0.8);
+    // foot with five toes
+    part(640 + s * 62, 632, 40, 20, LOOK.skin);
+    for (let i = 0; i < 5; i++) part(640 + s * (46 + i * 13), 645 - i * 2.5, 9 - i, 9 - i, LOOK.skin);
+  }
+  for (const s of [-1, 1]) {
+    const hx = 640 + s * 160, hy = 508 + b;
+    limb(640 + s * 66, 415 + b, 640 + s * 138, 436 + b, hx, hy, 40);
+    crease(640 + s * 128, 450 + b, 11, 0.1, 0.7);
+    // hand: palm, thumb and three fingers
+    for (let i = -1; i <= 1; i++) limb(hx, hy + 8, hx + i * 12, hy + 22, hx + i * 14 + s * 4, hy + 34 - Math.abs(i) * 4, 12);
+    limb(hx - s * 8, hy, hx - s * 22, hy + 2, hx - s * 25, hy + 16, 12);
+    part(hx, hy + 6, 24, 22, LOOK.skin);
+  }
   part(640, 470 + b, 85, 100, LOOK.shirt);
+  // sleeves
+  for (const s of [-1, 1]) for (const [c, w] of [[INK, 54], [LOOK.shirt, 46]]) {
+    ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(640 + s * 68, 416 + b); ctx.quadraticCurveTo(640 + s * 84, 420 + b, 640 + s * 100, 430 + b); ctx.stroke();
+  }
   part(640, 535 + b, 82, 45, LOOK.diaper);
   // head
   const y = 270 + b;
