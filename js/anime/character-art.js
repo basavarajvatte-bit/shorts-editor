@@ -491,7 +491,26 @@ function segment(ctx, length, top, bottom, fill) {
 
 
 // A hand at the wrist, in one of five gestures.
-function hand(ctx, x, y, look, mode) {
+// A tapered finger with a soft tip and a knuckle crease.
+function finger(ctx, x, y, w, h) {
+  const half = w / 2;
+  const tip = half;
+  ctx.beginPath();
+  ctx.moveTo(x - half, y);
+  ctx.lineTo(x - half * 0.92, y + h - tip);
+  ctx.quadraticCurveTo(x - half * 0.92, y + h, x, y + h);
+  ctx.quadraticCurveTo(x + half * 0.92, y + h, x + half * 0.92, y + h - tip);
+  ctx.lineTo(x + half, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x - half * 0.55, y + h * 0.45);
+  ctx.lineTo(x + half * 0.55, y + h * 0.45);
+  ctx.stroke();
+}
+
+export function hand(ctx, x, y, look, mode) {
   const skin = look.skinTone;
   const line = rgba(shade(skin, -80), 0.4);
   ctx.save();
@@ -501,70 +520,66 @@ function hand(ctx, x, y, look, mode) {
   ctx.lineWidth = 1;
 
   if (mode === 'fist') {
+    // A rounded fist with four knuckle bumps along the top.
     ctx.beginPath();
     ctx.roundRect(-9, -2, 18, 15, 6);
     ctx.fill();
     ctx.stroke();
-    // Knuckle lines, so a fist reads as a fist.
-    for (let index = 0; index < 3; index++) {
+    for (let index = 0; index < 3; index += 1) {
       ctx.beginPath();
       ctx.moveTo(-6 + index * 6, 2);
       ctx.lineTo(-6 + index * 6, 10);
       ctx.stroke();
     }
+    // The thumb folds across the front of the fist.
     ctx.beginPath();
-    ctx.roundRect(-12, 0, 5, 8, 2);
+    ctx.roundRect(-11, 4, 12, 6, 3);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
     return;
   }
 
-  // The palm.
+  // The palm, with a slightly narrower wrist at the top.
   ctx.beginPath();
-  ctx.roundRect(-8, -2, 16, 16, 5);
+  ctx.moveTo(-7, -2);
+  ctx.quadraticCurveTo(-9, 8, -8, 14);
+  ctx.quadraticCurveTo(0, 17, 8, 14);
+  ctx.quadraticCurveTo(9, 8, 7, -2);
+  ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
   if (mode === 'point') {
-    // One long index finger, the rest curled.
-    ctx.beginPath();
-    ctx.roundRect(-6, 12, 4.4, 20, 2);
-    ctx.fill();
-    ctx.stroke();
-    for (let index = 1; index < 4; index++) {
-      ctx.beginPath();
-      ctx.roundRect(-6 + index * 5, 12, 4, 7, 2);
-      ctx.fill();
-      ctx.stroke();
-    }
+    finger(ctx, -3.8, 12, 4.4, 20);      // the long index finger
+    finger(ctx, 1.4, 12, 3.6, 7);
+    finger(ctx, 5.6, 12, 3.6, 7);
+    finger(ctx, 9.4, 12, 3.4, 6);
   } else if (mode === 'palm') {
-    for (let index = 0; index < 4; index++) {
-      ctx.beginPath();
-      ctx.roundRect(-7 + index * 4, 11, 3.6, 12, 1.8);
-      ctx.fill();
-      ctx.stroke();
-    }
+    finger(ctx, -6.2, 11, 3.6, 12);
+    finger(ctx, -2.2, 11, 3.6, 13.5);
+    finger(ctx, 1.8, 11, 3.6, 13);
+    finger(ctx, 5.6, 11, 3.4, 11.5);
   } else if (mode === 'grip') {
-    for (let index = 0; index < 4; index++) {
-      ctx.beginPath();
-      ctx.roundRect(-7 + index * 4, 11, 3.6, 8, 1.8);
-      ctx.fill();
-      ctx.stroke();
-    }
+    finger(ctx, -6.2, 11, 3.6, 8);
+    finger(ctx, -2.2, 11, 3.6, 8.6);
+    finger(ctx, 1.8, 11, 3.6, 8.4);
+    finger(ctx, 5.6, 11, 3.4, 8);
   } else {
-    for (let index = 0; index < 4; index++) {
-      ctx.beginPath();
-      ctx.roundRect(-7 + index * 4, 11, 3.6, 9, 1.8);
-      ctx.fill();
-      ctx.stroke();
-    }
+    finger(ctx, -6.2, 11, 3.6, 9);
+    finger(ctx, -2.2, 11, 3.6, 10);
+    finger(ctx, 1.8, 11, 3.6, 9.6);
+    finger(ctx, 5.6, 11, 3.4, 9);
   }
-  // The thumb.
+  // The thumb sits on the side and points a little outward.
+  ctx.save();
+  ctx.translate(-9, 3);
+  ctx.rotate(-0.45);
   ctx.beginPath();
-  ctx.roundRect(-12, 1, 5, 9, 2.2);
+  ctx.roundRect(-4, 0, 6.5, 12, 3);
   ctx.fill();
   ctx.stroke();
+  ctx.restore();
   ctx.restore();
 }
 
