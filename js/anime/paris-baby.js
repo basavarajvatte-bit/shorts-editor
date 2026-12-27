@@ -17,11 +17,21 @@ function renderAnime(ctx, time, api) {
     ctx.stroke();
   };
 
+  // emissive glow (bloom): light is added on top of what is already drawn
+  const glow = (x, y, r, rgb, a) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, PI * 2); ctx.fill(); ctx.restore();
+  };
+
   // ---- evening sky, clouds, city, grass ----
   const sky = ctx.createLinearGradient(0, 0, 0, 600);
   sky.addColorStop(0, '#5b5fc7'); sky.addColorStop(0.6, '#f29ac0'); sky.addColorStop(1, '#ffd9a0');
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  glow(1080, 140, 230, '255,220,150', 0.6);
   oval(1080, 140, 55, 55, '#fff3c4');
+  glow(1080, 140, 85, '255,245,200', 0.5);
   for (let i = 0; i < 5; i++) {
     const cx = (i * 300 + t * 18) % 1500 - 100, cy = 80 + (i % 3) * 55;
     oval(cx, cy, 70, 24, 'rgba(255,255,255,0.8)'); oval(cx + 40, cy - 14, 44, 22, 'rgba(255,255,255,0.8)');
@@ -54,8 +64,25 @@ function renderAnime(ctx, time, api) {
   line([TX, 70, TX, 24], IRON, 6);
   for (let i = 0; i < 12; i++) {
     const y = 90 + (i * 47) % 500;
-    if (Math.sin(t * 5 + i * 1.9) > 0.5) oval(TX + (i % 2 ? 1 : -1) * half(y), y, 5, 5, '#fff7b0');
+    if (Math.sin(t * 5 + i * 1.9) > 0.2) {
+      const lx = TX + (i % 2 ? 1 : -1) * half(y);
+      glow(lx, y, 28, '255,230,120', 0.85); oval(lx, y, 5, 5, '#ffffff');
+    }
   }
+  glow(TX, 24, 50 + Math.sin(t * 4) * 8, '255,240,180', 0.9);
+
+  // ---- volumetric light: soft sun rays that slowly sway ----
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 6; i++) {
+    const a = PI * 0.56 + i * 0.13 + Math.sin(t * 0.5 + i) * 0.03, w = 0.022 + (i % 3) * 0.012;
+    const ray = ctx.createRadialGradient(1080, 140, 40, 1080, 140, 900);
+    ray.addColorStop(0, 'rgba(255,230,170,0.17)'); ray.addColorStop(1, 'rgba(255,230,170,0)');
+    ctx.fillStyle = ray; ctx.beginPath(); ctx.moveTo(1080, 140);
+    ctx.lineTo(1080 + Math.cos(a - w) * 900, 140 + Math.sin(a - w) * 900);
+    ctx.lineTo(1080 + Math.cos(a + w) * 900, 140 + Math.sin(a + w) * 900);
+    ctx.fill();
+  }
+  ctx.restore();
 
   // ---- where the baby is ----
   // 0-2.5 waves on the tower, 2.5-4.5 jumps, then dances
@@ -78,7 +105,28 @@ function renderAnime(ctx, time, api) {
   }
 
   // shadow on the ground
-  if (t >= 3.6) oval(x, 668, 75 * sc, 14 * sc, 'rgba(0,0,0,0.22)');
+  if (t >= 3.2) {
+    const near = Math.max(0, 1 - (660 - y) / 320);   // higher baby = wider edge, fainter
+    const R = sc * (130 - near * 30);
+    ctx.save(); ctx.translate(x, 668); ctx.scale(1, 0.22);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+    g.addColorStop(0, 'rgba(40,20,30,' + 0.5 * near + ')'); g.addColorStop(0.55, 'rgba(40,20,30,' + 0.28 * near + ')'); g.addColorStop(1, 'rgba(40,20,30,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, PI * 2); ctx.fill(); ctx.restore();
+  }
+
+  // ---- particles: sparkle trail behind the jump ----
+  if (t > 2.5 && t < 5.4) {
+    for (let i = 0; i < 45; i++) {
+      const born = 2.5 + i * 2 / 45, age = t - born;
+      if (age < 0 || age > 0.9) continue;
+      const k = (born - 2.5) / 2;
+      const px = mix(startX, 820, k) + Math.sin(i * 7.3) * (20 + age * 50);
+      const py = mix(startY, 660, k * k) - Math.sin(k * PI) * 190 - 70 + Math.cos(i * 5.1) * 30 + age * age * 90;
+      const fade = 1 - age / 0.9;
+      glow(px, py, 18 * fade + 2, '255,220,100', fade);
+      oval(px, py, 3 * fade, 3 * fade, '#ffffff');
+    }
+  }
 
   // ---- baby (0,0 is at the feet) ----
   const SKIN = '#ffd1ad', SHADE = '#eeb08a', SHIRT = '#4fb6e8';
@@ -154,6 +202,19 @@ function renderAnime(ctx, time, api) {
       const cx = 480 + (i * 131) % 760 + Math.sin(t * 2 + i) * 20;
       const cy = ((t - 4.9) * (90 + (i % 5) * 25) + i * 53) % 640;
       ctx.fillStyle = colors[i % 4]; ctx.fillRect(cx, cy, 9, 15);
+    }
+    // fireworks particles
+    const rgbs = ['255,92,122', '255,224,102', '92,225,230'];
+    for (let b = 0; b < 5; b++) {
+      const age = t - (5.3 + b * 0.95);
+      if (age < 0 || age > 1.3) continue;
+      const fx = [640, 960, 540, 1150, 780][b], fy = [170, 250, 110, 340, 140][b], fade = 1 - age / 1.3;
+      for (let i = 0; i < 26; i++) {
+        const a = i / 26 * PI * 2, d = (i % 2 ? 130 : 90) * (1 - Math.pow(1 - age / 1.3, 3));
+        const px = fx + Math.cos(a) * d, py = fy + Math.sin(a) * d + age * age * 35;
+        glow(px, py, 11, rgbs[b % 3], fade * 0.6);
+        oval(px, py, 4 * fade + 1, 4 * fade + 1, 'rgba(' + rgbs[b % 3] + ',' + fade + ')');
+      }
     }
   }
 }
