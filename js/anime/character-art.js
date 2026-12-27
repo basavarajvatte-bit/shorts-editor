@@ -85,6 +85,10 @@ function ears(ctx, look, turn) {
     ctx.beginPath();
     ctx.arc(x + side * 1.5, -96, 5, -1.2, 1.2);
     ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + side * 1.5, -92, 3, -0.6, 1.4);
+    ctx.strokeStyle = rgba(shade(skin, -50), 0.45);
+    ctx.stroke();
   }
 }
 
@@ -204,6 +208,11 @@ function nose(ctx, look, turn) {
   ctx.beginPath();
   ctx.ellipse(x - 7, -58, 3, 2, 0, 0, Math.PI * 2);
   ctx.fillStyle = rgba(shade(look.skinTone, -80), 0.5);
+  ctx.fill();
+  // A soft shadow under the nose, so it sits on the face.
+  ctx.beginPath();
+  ctx.ellipse(x, -52, 9, 3, 0, 0, Math.PI * 2);
+  ctx.fillStyle = rgba(shade(look.skinTone, -40), 0.22);
   ctx.fill();
 }
 
@@ -388,6 +397,13 @@ function mouth(ctx, pose, look) {
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.stroke();
+    // A soft lower lip, so the mouth is not just one line.
+    ctx.beginPath();
+    ctx.moveTo(-7, 4.5);
+    ctx.quadraticCurveTo(0, 6.5 + 2 * curve, 7, 4.5);
+    ctx.strokeStyle = rgba(shade(look.skinTone, -30), 0.55);
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
   } else {
     const height = 5 + open * 18;
     ctx.beginPath();
@@ -397,6 +413,12 @@ function mouth(ctx, pose, look) {
     ctx.closePath();
     ctx.fillStyle = '#6e2a34';
     ctx.fill();
+    ctx.strokeStyle = '#4a1a22';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-12, 0);
+    ctx.quadraticCurveTo(0, -4, 12, 0);
+    ctx.stroke();
     ctx.beginPath();
     ctx.ellipse(0, height * 0.55, 7, height * 0.3, 0, 0, Math.PI * 2);
     ctx.fillStyle = '#c4576a';
