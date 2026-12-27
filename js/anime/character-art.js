@@ -35,13 +35,14 @@ function faceShape(ctx, look, turn) {
   const jaw = 1.08 * (Number(look.jawWidth) || 1);
   const near = 1 - Math.abs(turn) * 0.3;           // the far side narrows
   ctx.beginPath();
+  // Wider cheeks, a narrower jaw and a soft chin point: an anime face, not an oval.
   ctx.moveTo(-4 + turn * 6, -188);
-  ctx.bezierCurveTo(40, -186, 58 * near, -150, 58 * near, -104);
-  ctx.bezierCurveTo(58 * near, -78, 50 * near, -52, 34 * jaw, -26);
-  ctx.bezierCurveTo(26 * jaw, -14, 14, -6, 2 + turn * 4, -4);
-  ctx.bezierCurveTo(-12, -6, -26 * jaw, -14, -34 * jaw, -26);
-  ctx.bezierCurveTo(-50, -52, -58, -78, -58, -104);
-  ctx.bezierCurveTo(-58, -150, -44, -186, -4 + turn * 6, -188);
+  ctx.bezierCurveTo(42, -187, 60 * near, -152, 60 * near, -106);
+  ctx.bezierCurveTo(60 * near, -80, 46 * near, -50, 30 * jaw, -26);
+  ctx.bezierCurveTo(22 * jaw, -14, 10, -5, 2 + turn * 4, -2);
+  ctx.bezierCurveTo(-6, -5, -20 * jaw, -14, -30 * jaw, -26);
+  ctx.bezierCurveTo(-46 * near, -50, -60 * near, -80, -60 * near, -106);
+  ctx.bezierCurveTo(-60 * near, -152, -42, -187, -4 + turn * 6, -188);
   ctx.closePath();
 }
 
