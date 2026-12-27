@@ -35,9 +35,20 @@ function renderAnime(ctx, time, api) {
   else if (scene <= 9) { skyTop = '#7b4bb3'; skyMid = '#ff8fa3'; skyBot = '#ffc870'; }
   else { skyTop = '#0b1440'; skyMid = '#2a2d6b'; skyBot = '#3b3f86'; }
 
-  // ---------- camera ----------
-  var camX = Math.sin(T * 0.08) * 34 + ease(seg(T, 0, 5)) * 26;
-  var zoom = 1 + 0.05 * Math.sin(T * 0.11) + (scene === 2 ? 0.05 * beatPulse : 0);
+  // ---------- camera: zoom and focus for every scene ----------
+  var k0 = st / 5;
+  var shots = [
+    [1, 1.12, 640, 400, 720, 420], [1.15, 1.25, 610, 420, 600, 400], [1.05, 1.15, 640, 410, 640, 400], [1.12, 1.12, 560, 430, 760, 430],
+    [1.1, 1.18, 640, 330, 640, 420], [1.05, 1.3, 640, 420, 660, 440], [1.08, 1.08, 560, 440, 720, 440], [1.25, 1, 640, 420, 640, 360],
+    [1.2, 1.38, 640, 370, 650, 350], [1.02, 1.1, 640, 370, 640, 390], [1.2, 1, 640, 450, 640, 360], [1, 1.14, 640, 360, 640, 380]
+  ][scene];
+  var zoom = lerp(shots[0], shots[1], ease(k0)) + (scene === 2 || scene === 9 ? 0.04 * beatPulse : 0);
+  var fx = clamp(lerp(shots[2], shots[4], ease(k0)), W / 2 / zoom, W - W / 2 / zoom);
+  var fy = clamp(lerp(shots[3], shots[5], ease(k0)), H / 2 / zoom, H - H / 2 / zoom);
+  var shake = (T > 22.3 - 0.4 && T < 22.3) || (T > 28.8 && T < 29.3) ? Math.sin(T * 90) * 8 : 0;
+  var camX = (fx - 640) * 0.5;
+  ctx.save();
+  ctx.translate(W / 2 + shake, H / 2); ctx.scale(zoom, zoom); ctx.translate(-fx, -fy);
 
   // ============================================================
   // LAYER 1: sky, sun, clouds
@@ -209,335 +220,285 @@ function renderAnime(ctx, time, api) {
   }
   ctx.restore();
 
-  // thali with gulal heaps (centre-left)
-  ctx.save();
-  ctx.translate(470 - camX * 0.8, 566);
-  ctx.fillStyle = '#c9ced6';
-  ctx.beginPath(); ctx.ellipse(0, 0, 78, 22, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#aab2bc';
-  ctx.beginPath(); ctx.ellipse(0, 4, 66, 16, 0, 0, Math.PI * 2); ctx.fill();
-  for (var gh = 0; gh < 7; gh++) {
-    var gx = -54 + gh * 18;
-    ctx.fillStyle = COLS[gh % COLS.length];
-    ctx.beginPath(); ctx.arc(gx, -2 - (gh % 2) * 2, 9, Math.PI, 0); ctx.fill();
-  }
-  ctx.restore();
-
-  // copper tub with rippling water
-  ctx.save();
-  ctx.translate(300 - camX * 0.8, 590);
-  ctx.fillStyle = '#b5643a';
-  ctx.beginPath(); ctx.ellipse(0, 0, 66, 20, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#8f4a28';
-  ctx.beginPath(); ctx.ellipse(0, 10, 66, 20, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = BLU;
-  ctx.beginPath(); ctx.ellipse(0, -4, 54, 14, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2;
-  for (var rp = 0; rp < 3; rp++) {
-    ctx.beginPath();
-    ctx.ellipse(0, -4, 20 + rp * 14 + Math.sin(T * 3 + rp) * 3, 6 + rp * 4, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // pichkari (water gun) lying near the tub
-  ctx.save();
-  ctx.translate(392 - camX * 0.8, 596);
-  ctx.rotate(-0.2);
-  ctx.fillStyle = RED;
-  ctx.beginPath(); ctx.roundRect(-40, -12, 80, 24, 10); ctx.fill();
-  ctx.fillStyle = YEL;
-  ctx.beginPath(); ctx.roundRect(34, -8, 26, 16, 8); ctx.fill();
-  ctx.fillStyle = '#8f4a28';
-  ctx.beginPath(); ctx.roundRect(-14, 6, 18, 26, 8); ctx.fill();
-  ctx.restore();
-
-  // gujiya plate on a low table
-  ctx.save();
-  ctx.translate(880 - camX * 0.8, 590);
-  ctx.fillStyle = '#a86b3c';
-  ctx.beginPath(); ctx.roundRect(-56, -6, 112, 14, 6); ctx.fill();
-  ctx.fillStyle = '#e8d5b5';
-  ctx.beginPath(); ctx.ellipse(0, -10, 44, 12, 0, 0, Math.PI * 2); ctx.fill();
-  for (var gj = 0; gj < 5; gj++) {
-    ctx.fillStyle = '#e2a54a';
-    ctx.beginPath(); ctx.ellipse(-28 + gj * 14, -14, 11, 8, 0.2, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
-
-  // dhol (drum) with rope lacing
-  ctx.save();
-  ctx.translate(1090 - camX * 0.8, 592);
-  ctx.fillStyle = '#c0392b';
-  ctx.beginPath(); ctx.roundRect(-52, -58, 104, 64, 16); ctx.fill();
-  ctx.fillStyle = '#f2e2c4';
-  ctx.beginPath(); ctx.ellipse(0, -58, 52, 16, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 3;
-  for (var rp2 = 0; rp2 < 6; rp2++) {
-    ctx.beginPath();
-    ctx.moveTo(-44 + rp2 * 18, -56); ctx.lineTo(-34 + rp2 * 16, -4);
-    ctx.stroke();
-  }
-  ctx.restore();
-
   // ============================================================
-  // BABY (the star)
+  // ACTORS: who is where at this moment
   // ============================================================
-  var babyX = 640;
-  if (scene === 0) babyX = lerp(1010, 700, ease(seg(st, 2.5, 4.2)));
-  else if (scene === 1) babyX = lerp(700, 560, ease(seg(st, 0, 2.4)));
-  else if (scene === 6) babyX = 640 + Math.sin(st * 2.2) * 190;
-  var babyY = 540;                              // feet on the ground
-  var hop = 0;
-  if (scene === 0) hop = Math.sin(seg(st, 3.0, 3.6) * Math.PI) * 46;
-  if (scene === 2) hop = Math.abs(Math.sin(st * 6)) * 24;
-  if (scene === 7) hop = Math.sin(seg(st, 2.0, 3.6) * Math.PI) * 90;
-  var squash = hop > 6 ? 1 + Math.sin(st * 9) * 0.05 : 1;
-  var breathe = Math.sin(T * 2.4) * 3;
-  var tilt = Math.sin(T * 3.1) * 0.05 + (scene === 2 ? Math.sin(st * 5) * 0.1 : 0);
-  var armSwing = Math.sin(T * 4.2) * 0.5;
-  var blink = (T % 2.4) < 0.12 ? 0.12 : 1;
-  var happy = (scene === 2 || scene === 9 || scene === 11) ? 1 : 0;
-  var mouthOpen = happy ? 0.55 + 0.25 * Math.sin(T * 7) : 0.25 + 0.2 * Math.sin(T * 3.4);
+  var PI = Math.PI;
+  function oval(x, y, rx, ry, c, rot) { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), rot || 0, 0, PI * 2); ctx.fill(); }
+  function inked(x, y, rx, ry, c) { oval(x, y, rx, ry, c); ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.stroke(); }
+  function limb(pts, c, w) {
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    [[INK, w + 7], [c, w]].forEach(function (s) {
+      ctx.strokeStyle = s[0]; ctx.lineWidth = s[1]; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+      ctx.quadraticCurveTo(pts[2], pts[3], pts[4], pts[5]); ctx.stroke();
+    });
+  }
+  function word(str, x, y, size, c) {
+    ctx.font = 'bold ' + size + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = INK; ctx.lineWidth = size / 6; ctx.strokeText(str, x, y); ctx.fillStyle = c; ctx.fillText(str, x, y);
+  }
+  function powder(x, y, age, c, seed, n, reach) {
+    if (age < 0 || age > 1.8) return;
+    var fade = 1 - age / 1.8, out = 1 - Math.pow(1 - age / 1.8, 3);
+    ctx.save();
+    for (var i = 0; i < n; i++) {
+      var a = rnd(seed + i) * PI * 2, d = rnd(seed + i + 71) * reach * out;
+      ctx.globalAlpha = fade * 0.8;
+      oval(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.75 + age * age * 45, 6 + rnd(i + 3) * 16 * (0.4 + out), 6 + rnd(i + 3) * 16 * (0.4 + out), c || COLS[i % 8]);
+    }
+    ctx.restore();
+  }
 
-  // colour patches that stay for good
+  var dance = Math.sin(T * PI / beat), hopBeat = Math.abs(Math.sin(T * PI / beat));
+  var P = { x: 640, y: 645, hop: 0, sc: 1.1, turn: 1, tilt: 0, sway: 0, sq: 1, mood: 'smile', hands: [[-96, -96], [96, -96]], feet: [[-34, -6], [34, -6]] };
+  var dog = { x: 900, y: 650, hop: 0, face: -1, up: 0 };
+  function groove(power) {
+    P.hop = hopBeat * 26 * power; P.sway = dance * 22 * power; P.tilt = dance * 0.09 * power;
+    P.hands = [[-108, -190 - dance * 70 * power], [108, -190 + dance * 70 * power]];
+    P.feet = [[-36 - Math.max(0, dance) * 30 * power, -6 - Math.max(0, dance) * 34 * power], [36 + Math.max(0, -dance) * 30 * power, -6 - Math.max(0, -dance) * 34 * power]];
+  }
+  if (scene === 0) {
+    P.x = lerp(1120, 660, ease(seg(st, 1.2, 3.6)));
+    var w = Math.sin(st * 9);
+    if (st < 3.6) { P.feet = [[-34 + w * 30, -6 - Math.max(0, w) * 30], [34 - w * 30, -6 - Math.max(0, -w) * 30]]; P.hop = Math.abs(w) * 10; }
+    else P.hands = [[-96, -96], [118 + Math.sin(st * 12) * 26, -290]];
+    dog.x = lerp(-120, 420, ease(seg(st, 2, 4))); dog.face = 1;
+  } else if (scene === 1) {
+    P.x = lerp(660, 590, ease(seg(st, 0, 1.2)));
+    if (st > 1.2 && st < 2.2) { P.sq = 0.86; P.hands = [[-90, -40], [-30, -40]]; P.mood = 'wow'; }
+    if (st >= 2.2) { P.hands = [[-120, -340], [120, -340]]; P.hop = Math.sin(seg(st, 2.2, 3.0) * PI) * 70; P.mood = st > 3 ? 'laugh' : 'wow'; }
+  } else if (scene === 2) {
+    groove(1.3); P.mood = 'laugh';
+    if (st > 3 && st < 4.2) P.turn = Math.cos(seg(st, 3, 4.2) * PI * 4);
+    dog.up = 1; dog.hop = hopBeat * 30;
+  } else if (scene === 3) {
+    P.x = 500; P.tilt = st > 1.6 && st < 3.4 ? -0.06 : 0;
+    P.hands = [[60, -130], [150, -140]];
+    if (st > 3.6) { P.mood = 'laugh'; P.hands = [[-90, -200], [90, -200]]; P.hop = hopBeat * 20; }
+    dog.x = 930; dog.hop = st > 3.4 ? hopBeat * 46 : 0;
+  } else if (scene === 4) {
+    P.hands = [[-80, -330], [80, -330]]; P.mood = 'wow';
+    if (st > 1.8 && st < 3.2) { P.mood = 'puff'; P.sq = 1 - Math.sin(seg(st, 1.8, 2.3) * PI) * 0.18; P.tilt = Math.sin(st * 30) * 0.08; P.hands = [[-105, -150], [105, -150]]; }
+    if (st >= 3.8) { P.mood = 'laugh'; P.hands = [[-40, -300], [40, -300]]; P.hop = hopBeat * 30; }
+  } else if (scene === 5) {
+    P.x = 540; var hit = Math.sin(st * (4 + st * 1.6));
+    P.hands = [[70, -120 - Math.max(0, hit) * 90], [150, -120 - Math.max(0, -hit) * 90]];
+    P.mood = st > 3 ? 'laugh' : 'smile'; P.hop = hopBeat * 12; P.tilt = hit * 0.05;
+    dog.x = 1100; dog.up = 1; dog.hop = hopBeat * 34;
+  } else if (scene === 6) {
+    var a = st * 2.4;
+    P.x = 640 + Math.sin(a) * 300; dog.x = 640 + Math.sin(a - 1.1) * 300; dog.face = Math.cos(a - 1.1) > 0 ? 1 : -1; dog.hop = hopBeat * 22;
+    var r = Math.sin(st * 13);
+    P.feet = [[-34 + r * 42, -6 - Math.max(0, r) * 44], [34 - r * 42, -6 - Math.max(0, -r) * 44]];
+    P.hands = [[-110, -170 - r * 50], [110, -170 + r * 50]]; P.tilt = Math.cos(a) * 0.14; P.mood = 'laugh';
+    if (st > 3.6) { P.x = 610; dog.x = 730; dog.hop = 0; dog.face = -1; P.tilt = 0.1; P.sq = 0.9; P.hands = [[-60, -110], [130, -120]]; P.feet = [[-70, -14], [60, -14]]; }
+  } else if (scene === 7) {
+    P.turn = Math.cos(st * 9); P.hop = Math.sin(seg(st, 0.8, 4.2) * PI) * 110; P.hands = [[-135, -230], [135, -230]]; P.mood = 'laugh';
+    if (st > 4.2) { P.turn = 1; P.hands = [[-70, -110], [130, -330]]; P.feet = [[-60, -6], [60, -6]]; }
+    dog.x = 1050; dog.up = 1;
+  } else if (scene === 8) {
+    var s8 = st * 0.3; P.hop = Math.sin(s8 * 1.6) * 40; P.tilt = Math.sin(s8) * 0.08;
+    P.hands = [[-110, -150], [140, -270]]; P.mood = st > 3.2 ? 'puff' : 'wow'; P.sc = 1.25;
+    dog.x = 990;
+  } else if (scene === 9) {
+    var mv = Math.floor(st / 1.25) % 4;
+    groove(1.4); P.mood = 'laugh';
+    if (mv === 1) { P.turn = Math.cos((st % 1.25) / 1.25 * PI * 2); P.hands = [[-135, -230], [135, -230]]; }
+    if (mv === 2) { P.hop = Math.sin((st % 1.25) / 1.25 * PI) * 130; P.hands = [[-90, -340], [90, -340]]; }
+    if (mv === 3) { var cl = hopBeat * 70; P.hands = [[-12 - cl, -190], [12 + cl, -190]]; }
+    dog.x = 940; dog.up = 1; dog.hop = hopBeat * 50;
+  } else if (scene === 10) {
+    P.x = 600; P.mood = st > 2.8 ? 'sleepy' : 'smile'; P.sq = 0.92; P.feet = [[-74, -10], [74, -10]];
+    P.hands = st < 2.8 ? [[-80, -90], [24, -190 + Math.sin(st * 7) * 12]] : [[-130, -270 + seg(st, 3.8, 5) * 170], [130, -270 + seg(st, 3.8, 5) * 170]];
+    dog.x = 760;
+  } else {
+    P.hands = [[-96, -96], [125 + Math.sin(st * 10) * 30, -300]]; P.mood = st > 2.6 ? 'wink' : 'laugh';
+    if (st > 1.2 && st < 2) P.hands = [[-96, -96], [40, -180]];
+    dog.x = 880; dog.hop = hopBeat * 18;
+  }
+
+  // permanent colour patches
   var patches = [];
-  if (T >= 8.3) patches.push({ part: 'face', x: -26, y: -196, r: 16, c: PINK });
-  if (T >= 8.3) patches.push({ part: 'face', x: 26, y: -196, r: 16, c: PINK });
-  if (T >= 8.6) patches.push({ part: 'body', x: 0, y: -104, r: 20, c: PINK });
-  if (T >= 13.4) patches.push({ part: 'arm', x: -44, y: -132, r: 12, c: YEL });
-  if (T >= 18.2) patches.push({ part: 'leg', x: 20, y: -26, r: 12, c: BLU });
-  if (T >= 22.5) patches.push({ part: 'face', x: -12, y: -252, r: 14, c: GRN });
-  if (T >= 27.6) patches.push({ part: 'body', x: 8, y: -84, r: 18, c: ORG });
-  if (T >= 32.6) patches.push({ part: 'body', x: -18, y: -72, r: 16, c: PUR });
-  if (T >= 37.4) patches.push({ part: 'body', x: 20, y: -120, r: 16, c: RED });
-  if (T >= 37.6) patches.push({ part: 'arm', x: 44, y: -126, r: 12, c: TUR });
-  if (T >= 42.5) patches.push({ part: 'face', x: 0, y: -186, r: 8, c: YEL });
+  [[8.0, 'face', -44, -228, 20, PINK], [8.4, 'body', 0, -130, 26, PINK], [8.8, 'face', 46, -224, 16, PINK], [13.0, 'body', -30, -165, 18, YEL],
+    [18.2, 'body', 26, -90, 20, BLU], [22.4, 'face', -10, -316, 24, GRN], [23.0, 'body', 38, -168, 18, GRN], [27.6, 'body', 4, -100, 24, ORG],
+    [32.8, 'body', -34, -110, 18, PUR], [36.6, 'body', 30, -140, 20, RED], [37.4, 'body', -12, -176, 16, TUR], [42.6, 'face', 2, -240, 9, YEL]
+  ].forEach(function (q) { if (T >= q[0]) patches.push({ part: q[1], x: q[2], y: q[3], r: q[4], c: q[5] }); });
 
-  ctx.save();
-  ctx.translate(babyX, babyY - hop);
-  ctx.rotate(tilt * 0.5);
-  ctx.scale(1 / squash, squash);
-  ctx.translate(0, -breathe);
-
-  // shadow on the ground
-  ctx.save();
-  ctx.translate(0, hop);
-  ctx.fillStyle = 'rgba(60, 30, 70, 0.18)';
-  ctx.beginPath(); ctx.ellipse(0, 4, 78 - hop * 0.3, 18 - hop * 0.08, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-
-  var skin = '#ffd1ad', skinSh = '#eeb08a';
-
-  // legs
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = INK; ctx.lineWidth = 4;
-  for (var lg = -1; lg <= 1; lg += 2) {
-    ctx.beginPath(); ctx.roundRect(lg * 26 - 16, -70, 32, 60, 12); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = skin;
-    ctx.beginPath(); ctx.ellipse(lg * 26, -4, 20, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-  }
-
-  // body (white kurta)
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.roundRect(-56, -186, 112, 126, 34); ctx.fill(); ctx.stroke();
-  // kurta sleeves
-  ctx.beginPath(); ctx.roundRect(-74, -176, 30, 56, 16); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.roundRect(44, -176, 30, 56, 16); ctx.fill(); ctx.stroke();
-
-  // arms
-  for (var sd = -1; sd <= 1; sd += 2) {
-    var ang = sd * (0.35 + armSwing * 0.35);
+  function drawBaby() {
+    var skin = '#ffd1ad', sh = '#eeb08a';
+    oval(P.x, P.y + 4, (86 - P.hop * 0.25) * P.sc, 18 - P.hop * 0.08, 'rgba(60,30,70,0.25)');
     ctx.save();
-    ctx.translate(sd * 62, -150);
-    ctx.rotate(ang);
-    ctx.fillStyle = skin;
-    ctx.beginPath(); ctx.roundRect(-14, 0, 28, 62, 14); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.arc(0, 68, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.translate(P.x, P.y - P.hop); ctx.rotate(P.tilt);
+    var turn = Math.abs(P.turn) < 0.12 ? 0.12 : P.turn;
+    ctx.scale(P.sc * turn * (2 - P.sq), P.sc * P.sq);
+    var sw = P.sway;
+    P.feet.forEach(function (f, i) { var s = i ? 1 : -1; limb([s * 24 + sw, -78, s * 44 + sw * 0.5, -42, f[0], f[1]], '#ffffff', 30); inked(f[0] + s * 8, f[1] + 3, 22, 13, skin); });
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = INK; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.roundRect(-56 + sw, -190, 112, 126, 36); ctx.fill(); ctx.stroke();
+    patches.forEach(function (q) { if (q.part === 'body') { oval(q.x + sw, q.y, q.r, q.r * 0.8, q.c); oval(q.x + sw + q.r, q.y + q.r * 0.6, q.r * 0.3, q.r * 0.3, q.c); } });
+    P.hands.forEach(function (h, i) { var s = i ? 1 : -1; limb([s * 48 + sw, -164, (s * 48 + h[0]) / 2 + s * 30, (-164 + h[1]) / 2 + 18, h[0], h[1]], skin, 25); inked(h[0], h[1], 19, 19, skin); });
+    var hx = sw * 0.5, hy = -258 + Math.sin(T * 6) * 2;
+    inked(hx - 82, hy + 8, 17, 20, sh); inked(hx + 82, hy + 8, 17, 20, sh);
+    inked(hx, hy, 86, 82, skin);
+    if (P.turn > 0) {
+      var tuft = Math.sin(T * 9 - 1) * 14 + P.sway * -0.6;
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(hx - 18, hy - 78); ctx.quadraticCurveTo(hx - 6 + tuft, hy - 134, hx + 28 + tuft, hy - 108); ctx.quadraticCurveTo(hx + 8 + tuft, hy - 104, hx + 16, hy - 76); ctx.fill();
+      var blink = (T % 2.4) < 0.12 || P.mood === 'laugh' || P.mood === 'sleepy';
+      [-1, 1].forEach(function (s) {
+        var ex = hx + s * 33, ey = hy - 4;
+        if (blink || (P.mood === 'wink' && s > 0)) { ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(ex, ey + (P.mood === 'sleepy' ? -10 : 8), 16, P.mood === 'sleepy' ? 0.15 * PI : 1.15 * PI, P.mood === 'sleepy' ? 0.85 * PI : 1.85 * PI); ctx.stroke(); }
+        else { var k = P.mood === 'wow' ? 1.18 : 1; inked(ex, ey, 21 * k, 23 * k, '#ffffff'); oval(ex, ey + 2, 13 * k, 15 * k, '#2b1b12'); oval(ex - 5, ey - 6, 5, 5, '#ffffff'); oval(ex + 4, ey + 8, 3, 3, '#ffffff'); }
+        ctx.strokeStyle = '#5a3a22'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(ex - 16, ey - 34); ctx.quadraticCurveTo(ex, ey - (P.mood === 'wow' ? 52 : 43), ex + 16, ey - 34); ctx.stroke();
+        oval(hx + s * (P.mood === 'puff' ? 56 : 52), hy + 30, P.mood === 'puff' ? 27 : 17, P.mood === 'puff' ? 22 : 11, 'rgba(255,120,145,0.55)');
+      });
+      patches.forEach(function (q) { if (q.part === 'face') { ctx.globalAlpha = 0.82; oval(q.x + hx, q.y + Math.sin(T * 6) * 2, q.r, q.r * 0.7, q.c, -0.4); ctx.globalAlpha = 1; } });
+      oval(hx, hy + 20, 8, 6, sh);
+      if (P.mood === 'laugh') { ctx.fillStyle = '#8a3b46'; ctx.beginPath(); ctx.arc(hx, hy + 36, 28, 0, PI); ctx.closePath(); ctx.fill(); ctx.stroke(); oval(hx, hy + 55, 15, 7, '#ff8c9c'); }
+      else if (P.mood === 'wow' || P.mood === 'sleepy') inked(hx, hy + 46, 13, 17 + (P.mood === 'sleepy' ? Math.sin(seg(st, 2.8, 4.6) * PI) * 10 : 0), '#8a3b46');
+      else { ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(hx, hy + 30, P.mood === 'puff' ? 8 : 22, 0.15 * PI, 0.85 * PI); ctx.stroke(); }
+    } else {
+      ctx.strokeStyle = INK; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(hx, hy - 20, 26, 0, PI * 1.6); ctx.stroke();
+    }
     ctx.restore();
   }
 
-  // colour patches on the clothes and face
-  for (var pi = 0; pi < patches.length; pi++) {
-    var pa = patches[pi];
-    if (pa.part === 'leg' || pa.part === 'arm') continue;
-    ctx.fillStyle = pa.c;
-    ctx.globalAlpha = 0.8;
-    ctx.beginPath(); ctx.arc(pa.x, pa.y, pa.r, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-
-  // head (45% of the height, round)
-  ctx.fillStyle = skin;
-  ctx.beginPath(); ctx.arc(0, -250, 82, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // cheeks
-  ctx.fillStyle = 'rgba(255, 140, 160, 0.55)';
-  ctx.beginPath(); ctx.ellipse(-46, -226, 16, 11, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(46, -226, 16, 11, 0, 0, Math.PI * 2); ctx.fill();
-  // face patches
-  for (var pj = 0; pj < patches.length; pj++) {
-    var pb = patches[pj];
-    if (pb.part !== 'face') continue;
-    ctx.fillStyle = pb.c; ctx.globalAlpha = 0.75;
-    ctx.beginPath(); ctx.arc(pb.x, pb.y, pb.r, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-  // hair tuft (follows with delay)
-  var tuft = Math.sin(T * 3.2 - 0.6) * 8;
-  ctx.fillStyle = '#3a2418';
-  ctx.beginPath();
-  ctx.moveTo(-18, -322);
-  ctx.quadraticCurveTo(-6 + tuft, -372, 22 + tuft, -340);
-  ctx.quadraticCurveTo(6 + tuft, -338, 16, -318);
-  ctx.closePath(); ctx.fill();
-  // eyes: big and glossy, two highlights each
-  for (var ey = -1; ey <= 1; ey += 2) {
-    ctx.save();
-    ctx.translate(ey * 32, -256);
-    ctx.scale(1, blink);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.ellipse(0, 0, 21, 22, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#2b1b12';
-    ctx.beginPath(); ctx.ellipse(0, 2, 13, 14, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
-    ctx.beginPath(); ctx.arc(-5, -6, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(4, 7, 2.6, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = INK; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.ellipse(0, 0, 21, 22, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
-    ctx.restore();
-  }
-  // eyebrows
-  ctx.strokeStyle = '#5a3a22'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-  for (var br = -1; br <= 1; br += 2) {
-    ctx.beginPath();
-    ctx.moveTo(br * 18, -292);
-    ctx.quadraticCurveTo(br * 32, -300 - (happy ? 6 : 0), br * 46, -292);
-    ctx.stroke();
-  }
-  // mouth
-  ctx.fillStyle = '#8a3b46';
-  ctx.beginPath();
-  ctx.ellipse(0, -206, 18, 6 + mouthOpen * 16, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 3.5;
-  ctx.beginPath(); ctx.ellipse(0, -206, 18, 6 + mouthOpen * 16, 0, 0, Math.PI * 2); ctx.stroke();
-  ctx.restore();
-
-  // ============================================================
-  // PUPPY
-  // ============================================================
-  ctx.save();
-  var puppyX = 800 - camX * 0.8;
-  var puppyY = 556;
-  if (scene === 0) puppyX = lerp(-120, 520, ease(seg(st, 2.5, 3.6)));
-  if (scene === 6) puppyX = 640 + Math.sin(st * 2.2 + 3.14) * 190;
-  ctx.translate(puppyX, puppyY);
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = INK; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.ellipse(0, -34, 46, 32, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.arc(44, -70, 30, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // floppy ear
-  ctx.beginPath(); ctx.ellipse(28, -80, 14, 22, -0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // wagging tail
-  ctx.save();
-  ctx.translate(-44, -46);
-  ctx.rotate(Math.sin(T * 9) * 0.5 - 0.6);
-  ctx.beginPath(); ctx.roundRect(-30, -8, 34, 12, 6); ctx.fill(); ctx.stroke();
-  ctx.restore();
-  // eye and nose
-  ctx.fillStyle = '#2b1b12';
-  ctx.beginPath(); ctx.arc(56, -76, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(74, -64, 5, 0, Math.PI * 2); ctx.fill();
-  // legs
-  for (var pl = -1; pl <= 1; pl += 2) {
-    ctx.beginPath(); ctx.roundRect(pl * 22 - 8, -14, 16, 18, 6); ctx.fill(); ctx.stroke();
-  }
-  ctx.restore();
-
-  // butterflies
-  for (var bf2 = 0; bf2 < 2; bf2++) {
-    var bx2 = 420 + bf2 * 340 + Math.sin(T * 1.6 + bf2 * 2) * 160;
-    var by2 = 300 + Math.sin(T * 2.2 + bf2) * 60;
-    ctx.save();
-    ctx.translate(bx2, by2);
-    ctx.fillStyle = '#ffd400';
-    ctx.beginPath(); ctx.ellipse(-14, 0, 16, 10, -0.4 + Math.sin(T * 14) * 0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(14, 0, 16, 10, 0.4 - Math.sin(T * 14) * 0.3, 0, Math.PI * 2); ctx.fill();
+  function drawDog() {
+    ctx.save(); ctx.translate(dog.x, dog.y);
+    oval(0, 2, 58, 11, 'rgba(60,30,70,0.22)');
+    ctx.translate(0, -dog.hop); ctx.scale(dog.face, 1); ctx.rotate(dog.up ? -0.35 : 0);
+    ctx.save(); ctx.translate(-42, -46); ctx.rotate(Math.sin(T * 14) * 0.6 - 0.8); inked(-20, 0, 24, 8, '#ffffff'); ctx.restore();
+    var run = dog.hop > 0 ? Math.sin(T * 14) * 8 : 0;
+    [-28, -6, 16, 34].forEach(function (x, i) { inked(x + (i % 2 ? run : -run), -6, 9, 15, '#ffffff'); });
+    inked(0, -34, 48, 30, '#ffffff'); inked(42, -72, 32, 30, '#ffffff');
+    inked(22, -82 + Math.sin(T * 8) * 4, 13, 25, '#d9a066');
+    oval(52, -76, 6, 7, '#2b1b12'); oval(54, -79, 2, 2, '#ffffff'); oval(72, -64, 8, 6, '#2b1b12'); oval(60, -50, 8, 5 + hopBeat * 4, '#ff6b8a');
+    if (T >= 18.6) oval(-8, -40, 22, 16, BLU);
+    if (T >= 31) { oval(20, -26, 12, 10, PINK); oval(46, -90, 12, 8, YEL); }
     ctx.restore();
   }
 
-  // ============================================================
-  // PARTICLES (coloured powder, confetti, petals, bokeh)
-  // ============================================================
-  ctx.save();
-  var burst = (scene === 1 && st > 2.5) || (scene === 5 && st > 3.0) || (scene === 7);
-  for (var p = 0; p < 220; p++) {
-    var seed = p + scene * 300;
-    var ang2 = rnd(seed) * Math.PI * 2;
-    var speed = 60 + rnd(seed + 1) * 260;
-    var life = (st * (burst ? 1.4 : 0.7)) % 2.2;
-    var px = 640 + Math.cos(ang2) * speed * life * 0.55;
-    var py = 420 + Math.sin(ang2) * speed * life * 0.45 + life * life * 90;
-    ctx.fillStyle = COLS[p % COLS.length];
-    ctx.globalAlpha = Math.max(0, 0.85 - life * 0.42);
-    ctx.beginPath();
-    ctx.arc(px, py, 3 + rnd(seed + 2) * 6, 0, Math.PI * 2);
-    ctx.fill();
+  function gulalPlate(x, y) {
+    inked(x, y, 78, 22, '#c9ced6');
+    for (var i = 0; i < 7; i++) { ctx.fillStyle = COLS[i]; ctx.beginPath(); ctx.moveTo(x - 66 + i * 19, y + 2); ctx.quadraticCurveTo(x - 54 + i * 19, y - 36, x - 42 + i * 19, y + 2); ctx.fill(); }
   }
-  ctx.globalAlpha = 1;
-  ctx.restore();
+  function tub(x, y) {
+    inked(x, y + 26, 78, 24, '#8f4a28'); ctx.fillStyle = '#a85a32'; ctx.fillRect(x - 78, y, 156, 28); inked(x, y, 78, 24, '#b5643a'); oval(x, y, 64, 17, BLU);
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 3;
+    for (var i = 0; i < 3; i++) { var k = (T * 0.8 + i / 3) % 1; ctx.beginPath(); ctx.ellipse(x, y, 8 + k * 54, 3 + k * 13, 0, 0, PI * 2); ctx.stroke(); }
+  }
+  function balloon(x, y, c, sq) { inked(x, y, 30 * (2 - sq), 36 * sq, c); oval(x - 10, y - 12, 8, 11, 'rgba(255,255,255,0.75)'); oval(x, y + 37 * sq, 6, 6, c); }
+  function dhol(x, y, squeeze) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(1 + squeeze * 0.08, 1 - squeeze * 0.08);
+    ctx.fillStyle = '#c0392b'; ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(-78, -92, 156, 96, 26); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-70, -84);
+    for (var i = 1; i <= 8; i++) ctx.lineTo(-70 + i * 17.5, i % 2 ? -8 : -84);
+    ctx.stroke(); inked(0, -92, 78, 22, '#f2e2c4'); ctx.restore();
+  }
 
-  // ============================================================
-  // TEXT
-  // ============================================================
-  ctx.save();
-  ctx.textAlign = 'center';
-  if (T >= 1.5 && T < 4.2) {
-    var shown = Math.floor(clamp((T - 1.5) / 1.6, 0, 1) * 11);
-    var rise = ease(seg(T, 4.0, 4.2)) * 60;
-    ctx.font = 'bold 86px system-ui, sans-serif';
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = INK; ctx.lineWidth = 8;
-    var title = 'BABY KI HOLI'.slice(0, shown);
-    ctx.strokeText(title, W / 2, 250 - rise);
-    ctx.fillText(title, W / 2, 250 - rise);
-  }
-  var labels = [
-    [6.8, 8.2, 'Wow!'], [12.0, 13.4, 'Nacho!'], [17.5, 18.9, 'SPLASH!'],
-    [21.7, 22.9, 'Arre!'], [24.0, 25.0, 'Pakad liya!'], [26.7, 28.2, 'DHIN - TAK - DHIN'],
-    [33.0, 34.4, 'Best friends'], [38.0, 39.6, 'RANG BARSE'], [43.0, 44.4, 'Rang pyaar ke']
-  ];
-  ctx.font = 'bold 58px system-ui, sans-serif';
-  for (var lb = 0; lb < labels.length; lb++) {
-    var L = labels[lb];
-    if (T < L[0] || T > L[1]) continue;
-    var pop = 1 + Math.sin((T - L[0]) * 14) * 0.06;
-    ctx.save();
-    ctx.translate(W / 2, 180);
-    ctx.scale(pop, pop);
-    ctx.fillStyle = COLS[lb % COLS.length];
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 8;
-    ctx.strokeText(L[2], 0, 0);
-    ctx.fillText(L[2], 0, 0);
-    ctx.restore();
-  }
-  ctx.restore();
+  // ---- props behind the actors ----
+  if (scene <= 2) gulalPlate(400, 640);
+  if (scene === 3 || scene === 8 || scene === 9) tub(230, 610);
+  if (scene === 10) { inked(960, 660, 90, 18, '#e8d5b5'); for (var gj = 0; gj < 5; gj++) oval(915 + gj * 22, 650, 18, 12, '#e2a54a', 0.3); }
 
-  // ============================================================
-  // VIGNETTE and SCENE FADE
-  // ============================================================
-  ctx.save();
+  // ---- rainbow and night sky ----
+  if (scene >= 10) { ctx.fillStyle = 'rgba(15,15,70,0.45)'; ctx.fillRect(0, 300, W, H); }
+  if (scene === 4) { ctx.save(); ctx.globalAlpha = 0.45; [RED, ORG, YEL, GRN, BLU, PUR].forEach(function (c, i) { ctx.strokeStyle = c; ctx.lineWidth = 16; ctx.beginPath(); ctx.arc(640, 560, 500 - i * 16, PI, PI * 2); ctx.stroke(); }); ctx.restore(); }
+  if (scene >= 10) {
+    for (var sr = 0; sr < 70; sr++) oval(rnd(sr) * W, rnd(sr + 90) * 300, 1.5 + bobAt(T + sr, 4) * 2, 1.5 + bobAt(T + sr, 4) * 2, '#ffffff');
+    for (var fw = 0; fw < 8; fw++) {
+      var age = T - (50.3 + fw * 1.1); if (age < 0 || age > 1.6) continue;
+      for (var f = 0; f < 30; f++) { var an = f / 30 * PI * 2, d = 140 * (1 - Math.pow(1 - age / 1.6, 3)); ctx.globalAlpha = 1 - age / 1.6; oval(160 + rnd(fw) * 960 + Math.cos(an) * d, 110 + rnd(fw + 5) * 190 + Math.sin(an) * d + age * age * 30, 5, 5, COLS[fw % 8]); ctx.globalAlpha = 1; }
+    }
+  }
+
+  if (scene === 7) powder(640, 420, (st * 1.3) % 1.8, null, 900, 60, 420);
+  drawDog();
+  drawBaby();
+
+  // ---- scene actions ----
+  if (scene === 1) {
+    var u = st - 2.4;
+    powder(510, 280, u, PINK, 10, 70, 200); powder(680, 280, u - 0.15, YEL, 20, 50, 190); powder(600, 250, u - 0.6, PINK, 30, 60, 260);
+  }
+  if (scene === 3) {
+    var gunX = P.x + 118 * P.sc, gunY = 645 - 142 * P.sc;
+    ctx.fillStyle = RED; ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.beginPath(); ctx.roundRect(gunX - 70, gunY - 16, 116, 32, 12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = YEL; ctx.beginPath(); ctx.roundRect(gunX + 44, gunY - 10, 34, 20, 8); ctx.fill(); ctx.stroke();
+    if (st > 1.6 && st < 3.6) {
+      var reach = seg(st, 1.6, 2.1);
+      for (var wd = 0; wd < 46; wd++) { var k = (wd / 46 + T * 2.2) % 1; if (k > reach) continue; var wx = lerp(gunX + 80, 920, k), wy = lerp(gunY, 585, k) - Math.sin(k * PI) * 120; oval(wx, wy, 11 - k * 3, 11 - k * 3, BLU); oval(wx - 3, wy - 3, 3, 3, '#ffffff'); }
+      if (st > 2.1) for (var sp = 0; sp < 18; sp++) { var k2 = (T * 2 + rnd(sp)) % 1, an2 = PI + rnd(sp + 3) * PI; oval(920 + Math.cos(an2) * k2 * 120, 585 + Math.sin(an2) * k2 * 100 + k2 * k2 * 90, 7 * (1 - k2) + 2, 7 * (1 - k2) + 2, BLU); }
+    }
+  }
+  if (scene === 4) {
+    for (var bl = 0; bl < 9; bl++) { var k3 = (st * 0.45 + rnd(bl)) % 1; balloon(90 + bl * 140 + (bl === 4 || bl === 5 ? 260 : 0), -60 + k3 * 660, COLS[bl % 8], 1 + Math.sin(T * 8 + bl) * 0.06); }
+    if (st < 1.8) balloon(P.x, lerp(-60, 290, ease(seg(st, 0.6, 1.8))), GRN, 1.1);
+    powder(P.x, 300, st - 1.8, GRN, 44, 55, 220);
+    if (st > 3 && st < 3.8) balloon(P.x, lerp(-60, 300, seg(st, 3, 3.8)), PINK, 1);
+    if (st >= 3.8) balloon(P.x, 645 - P.hop - 305 * P.sc, PINK, 0.95);
+  }
+  if (scene === 5) {
+    var squeeze = hopBeat; dhol(P.x + 122, 655, squeeze);
+    P.hands.forEach(function (h) { var x = P.x + h[0] * P.sc, y = 645 - P.hop + h[1] * P.sc; limb([x, y, x + 20, y + 20, x + 36, y + 52], '#d9a066', 9); });
+    ctx.lineWidth = 10;
+    for (var rg = 0; rg < 3; rg++) { var k4 = (T / beat + rg / 3) % 1; ctx.strokeStyle = COLS[(Math.floor(T / beat) + rg * 2) % 8]; ctx.globalAlpha = 1 - k4; ctx.beginPath(); ctx.ellipse(P.x + 122, 560, 40 + k4 * 420, 20 + k4 * 190, 0, 0, PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
+    powder(660, 420, st - 3.8, null, 60, 110, 460);
+  }
+  if (scene === 6) {
+    for (var fp = 0; fp < 16; fp++) { var back = st - fp * 0.14; if (back > 0 && st < 3.6) oval(640 + Math.sin(back * 2.4) * 300, 662 + (fp % 2) * 14, 16, 8, COLS[fp % 8]); }
+    powder(dog.x, 560, st - 1.8, PUR, 81, 40, 170);
+    if (st > 3.6) for (var ht = 0; ht < 6; ht++) { var k5 = (st * 0.8 + ht / 6) % 1; word('❤', 560 + ht * 44 + Math.sin(k5 * 7) * 18, 320 - k5 * 190, 34 + ht % 3 * 10, PINK); }
+  }
+  if (scene === 7) for (var tw = 0; tw < 150; tw++) {
+    var k6 = (tw / 150 + st * 0.35) % 1, an3 = k6 * 22 + T * 7 + tw, rad = 70 + k6 * 260;
+    oval(640 + Math.cos(an3) * rad, 660 - k6 * 560 + Math.sin(an3) * rad * 0.22, 5 + (tw % 5) * 2, 5 + (tw % 5) * 2, COLS[tw % 8]);
+  }
+  if (scene === 8) {
+    ctx.fillStyle = 'rgba(40,10,70,0.35)'; ctx.fillRect(0, 0, W, H); drawBaby();
+    var form = ease(seg(st, 2.2, 4.2));
+    for (var hp = 0; hp < 90; hp++) {
+      var q = hp / 90 * PI * 2, hxp = 16 * Math.pow(Math.sin(q), 3) * 15, hyp = -(13 * Math.cos(q) - 5 * Math.cos(2 * q) - 2 * Math.cos(3 * q) - Math.cos(4 * q)) * 15;
+      oval(lerp(rnd(hp) * W, 640 + hxp, form) + Math.sin(st + hp) * 8, lerp(rnd(hp + 7) * H, 330 + hyp, form) + st * 4, 9, 9, COLS[hp % 8]);
+    }
+  }
+  if (scene === 9) {
+    [[80, 1], [1200, -1]].forEach(function (s, n) { for (var i = 0; i < 40; i++) { var k = (i / 40 + T * 1.3) % 1; oval(s[0] + s[1] * k * 320, 660 - Math.sin(k * PI) * 420, 9, 9, COLS[(n * 3 + Math.floor(T * 2)) % 8]); } });
+    for (var bu = 0; bu < 8; bu++) balloon(100 + bu * 155, 780 - ((st * 130 + bu * 97) % 850), COLS[bu], 1);
+    for (var cf = 0; cf < 130; cf++) { ctx.fillStyle = COLS[cf % 8]; ctx.fillRect((rnd(cf) * W + Math.sin(T * 3 + cf) * 30), (rnd(cf + 4) * H + st * 170) % H, 10, 17); }
+  }
+  if (scene === 10) {
+    if (st < 2.8) oval(P.x + 26, 645 - 196 * P.sc, 24 * (1 - st * 0.2), 17 * (1 - st * 0.2), '#e2a54a', 0.4);
+    else for (var z = 0; z < 3; z++) { var kz = (st * 0.6 + z / 3) % 1; word('z', 720 + kz * 90, 320 - kz * 130, 30 + kz * 30, '#ffffff'); }
+    for (var ff = 0; ff < 24; ff++) oval(rnd(ff) * W + Math.sin(T + ff) * 40, 380 + rnd(ff + 2) * 300 + Math.cos(T * 1.4 + ff) * 25, 4, 4, 'rgba(220,255,120,0.9)');
+  }
+  if (scene === 11) {
+    powder(640, 360, (st - 2) * 0.8, PINK, 5, 90, 700); powder(640, 360, (st - 2.15) * 0.8, YEL, 15, 90, 650); powder(640, 360, (st - 2.3) * 0.8, TUR, 25, 90, 600);
+  }
+  // loose gulal in the air on the dance scenes
+  if (scene === 2 || scene === 9) { var b1 = Math.floor(T / (beat * 2)); powder(170 + rnd(b1) * 940, 220 + rnd(b1 + 1) * 200, T - b1 * beat * 2, COLS[b1 % 8], b1, 40, 170); }
+
+  // ---- words ----
+  var labels = [[7.6, 9.2, 'Wow!'], [11, 13.6, 'Nacho!'], [17, 19, 'SPLASH!'], [21.8, 23, 'Arre!'], [23.8, 25, 'Pakad liya!'], [25.4, 29.4, 'DHIN - TAK - DHIN'],
+    [33.6, 35, 'Best friends'], [36.2, 39.4, 'RANG BARSE'], [42.6, 45, 'Rang pyaar ke'], [45.6, 49.4, 'HOLI HAI!'], [52.8, 54.8, 'Thak gaya chhota sa star']];
+  ctx.restore(); // camera ends here, words stay steady
+  labels.forEach(function (L, n) {
+    if (T < L[0] || T > L[1]) return;
+    var pop = Math.min(1, (T - L[0]) * 5);
+    word(L[2], W / 2, 90, (L[2] === 'HOLI HAI!' ? 120 : 62) * (0.4 + 0.6 * pop) + hopBeat * 5, COLS[n % 8]);
+  });
+  if (T >= 1.2 && T < 4.6) 'BABY KI HOLI'.split('').forEach(function (c, i) {
+    var k = ease(seg(T, 1.2 + i * 0.1, 1.6 + i * 0.1)); if (k > 0) word(c, 300 + i * 62, 90 + (1 - k) * -90 + Math.sin(T * 6 + i) * 6, 80, COLS[i % 8]);
+  });
+  if (T >= 58) { ctx.globalAlpha = ease(seg(T, 58, 58.5)); ctx.fillStyle = 'rgba(60,10,60,0.55)'; ctx.fillRect(0, 0, W, H); word('Shubh Holi!', 640, 150, 110, YEL); word('Khushiyon ke rang', 640, 250, 48, '#ffffff'); ctx.globalAlpha = 1; }
+
+  // ---- vignette, colour wipe between scenes, fades ----
   var vg = ctx.createRadialGradient(W / 2, H / 2, 260, W / 2, H / 2, 760);
-  vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(40,20,60,0.30)');
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(40,20,60,0.30)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
-  // fade in from black at the start, and a soft dip between scenes
-  var fadeIn = 1 - ease(seg(T, 0, 1.0));
-  var dip = Math.max(0, 1 - Math.min(seg(T, 0, 0.3), 1) * 0) * 0;
-  var edge = Math.max(fadeIn, dip);
-  if (edge > 0.001) { ctx.fillStyle = 'rgba(0,0,0,' + edge.toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
-  ctx.restore();
+  var near = Math.round(T / 5) * 5, gap = Math.abs(T - near);
+  if (near > 0 && near < 60 && gap < 0.3) { var cover = 1 - gap / 0.3; for (var wp = 0; wp < 40; wp++) oval(rnd(wp + near) * W, rnd(wp + near + 9) * H, 190 * cover, 190 * cover, COLS[wp % 8]); }
+  var black = Math.max(1 - ease(seg(T, 0, 1)), ease(seg(T, 59.2, 60)));
+  if (black > 0.001) { ctx.fillStyle = 'rgba(0,0,0,' + black.toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
 }
 `;
 
