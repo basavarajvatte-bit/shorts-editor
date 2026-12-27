@@ -288,20 +288,82 @@ function classroomDesks(ctx, W, H) {
 }
 
 function livingRoom(ctx, W, H) {
-  ctx.fillStyle = '#e8d8c0';
-  ctx.fillRect(0, 0, W, H * 0.70);
-  ctx.fillStyle = '#9a7a5a';
-  ctx.fillRect(0, H * 0.70, W, H * 0.30);
-  ctx.fillStyle = '#6a5a8a';
-  ctx.fillRect(W * 0.10, H * 0.54, W * 0.32, H * 0.14);
-  ctx.fillRect(W * 0.10, H * 0.44, W * 0.05, H * 0.24);
-  ctx.fillStyle = '#8a7a5a';
-  ctx.fillRect(W * 0.55, H * 0.30, W * 0.22, H * 0.20);
-  ctx.fillStyle = '#8ec8f0';
-  ctx.fillRect(W * 0.58, H * 0.33, W * 0.16, H * 0.14);
+  const floorY = H * 0.70;
+  // wall with a soft gradient, and a baseboard
+  const wall = ctx.createLinearGradient(0, 0, 0, floorY);
+  wall.addColorStop(0, '#efe2cd'); wall.addColorStop(1, '#e2d0b6');
+  ctx.fillStyle = wall; ctx.fillRect(0, 0, W, floorY);
+  ctx.fillStyle = '#c8b69c'; ctx.fillRect(0, floorY - 10, W, 10);
+  // wooden floor with plank lines
+  ctx.fillStyle = '#9a7a5a'; ctx.fillRect(0, floorY, W, H - floorY);
+  ctx.strokeStyle = 'rgba(70,50,30,0.25)'; ctx.lineWidth = 1.5;
+  for (let i = 1; i < 8; i += 1) {
+    const y = floorY + (H - floorY) * Math.pow(i / 8, 1.6);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  // a rug under the sofa
+  ctx.fillStyle = 'rgba(150,90,80,0.55)';
+  ctx.beginPath(); ctx.ellipse(W * 0.42, H * 0.86, W * 0.28, H * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(190,130,110,0.5)';
+  ctx.beginPath(); ctx.ellipse(W * 0.42, H * 0.86, W * 0.2, H * 0.045, 0, 0, Math.PI * 2); ctx.fill();
+
+  // window: frame, glass, cross bars, curtains and a light shaft
+  const wx = W * 0.55, wy = H * 0.18, ww = W * 0.24, wh = H * 0.30;
+  ctx.fillStyle = '#f5efe2'; ctx.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
+  const glass = ctx.createLinearGradient(0, wy, 0, wy + wh);
+  glass.addColorStop(0, '#a9d8f5'); glass.addColorStop(1, '#dff1fb');
+  ctx.fillStyle = glass; ctx.fillRect(wx, wy, ww, wh);
+  ctx.strokeStyle = '#e6dccb'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(wx + ww / 2, wy); ctx.lineTo(wx + ww / 2, wy + wh); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(wx, wy + wh / 2); ctx.lineTo(wx + ww, wy + wh / 2); ctx.stroke();
+  ctx.fillStyle = '#c98f7a';
+  ctx.beginPath(); ctx.moveTo(wx - 14, wy - 14); ctx.lineTo(wx + 10, wy - 14);
+  ctx.quadraticCurveTo(wx - 4, wy + wh * 0.6, wx - 12, wy + wh + 12); ctx.lineTo(wx - 22, wy + wh + 12);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(wx + ww + 14, wy - 14); ctx.lineTo(wx + ww - 10, wy - 14);
+  ctx.quadraticCurveTo(wx + ww + 4, wy + wh * 0.6, wx + ww + 12, wy + wh + 12); ctx.lineTo(wx + ww + 22, wy + wh + 12);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,250,220,0.18)';
+  ctx.beginPath(); ctx.moveTo(wx, wy + wh); ctx.lineTo(wx + ww, wy + wh);
+  ctx.lineTo(wx + ww * 1.5, floorY + 20); ctx.lineTo(wx - ww * 0.2, floorY + 20); ctx.closePath(); ctx.fill();
+
+  // a framed picture on the wall
+  ctx.fillStyle = '#8a6a4a'; ctx.fillRect(W * 0.20, H * 0.14, W * 0.14, H * 0.16);
+  ctx.fillStyle = '#bfe0c8'; ctx.fillRect(W * 0.215, H * 0.155, W * 0.11, H * 0.13);
+  ctx.fillStyle = '#6ea86a';
+  ctx.beginPath(); ctx.moveTo(W * 0.215, H * 0.285); ctx.lineTo(W * 0.27, H * 0.21); ctx.lineTo(W * 0.325, H * 0.285); ctx.closePath(); ctx.fill();
+
+  // sofa: shadow, backrest, seat, armrests, legs
+  const sx = W * 0.08, sy = H * 0.50, sw = W * 0.34, sh = H * 0.20;
+  ctx.fillStyle = 'rgba(60,40,30,0.18)';
+  ctx.beginPath(); ctx.ellipse(sx + sw / 2, sy + sh + 8, sw * 0.55, H * 0.02, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#6a5a8a'; ctx.fillRect(sx, sy, sw, sh * 0.55);
+  ctx.fillStyle = '#7d6ba2'; ctx.fillRect(sx + sw * 0.04, sy + sh * 0.55, sw * 0.92, sh * 0.45);
+  ctx.fillStyle = '#5b4b78'; ctx.fillRect(sx - sw * 0.03, sy + sh * 0.30, sw * 0.07, sh * 0.7);
+  ctx.fillRect(sx + sw * 0.96, sy + sh * 0.30, sw * 0.07, sh * 0.7);
+  ctx.strokeStyle = 'rgba(40,30,60,0.35)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(sx + sw * 0.5, sy + sh * 0.56); ctx.lineTo(sx + sw * 0.5, sy + sh); ctx.stroke();
+  ctx.fillStyle = '#3a2f4f';
+  ctx.fillRect(sx + sw * 0.06, sy + sh, sw * 0.06, sh * 0.12);
+  ctx.fillRect(sx + sw * 0.88, sy + sh, sw * 0.06, sh * 0.12);
+
+  // floor lamp with a shade and a warm glow
+  ctx.fillStyle = 'rgba(255,235,170,0.25)';
+  ctx.beginPath(); ctx.arc(W * 0.925, H * 0.25, 60, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#d8b060';
-  ctx.beginPath(); ctx.arc(W * 0.86, H * 0.22, 26, 0, Math.PI * 2); ctx.fill();
-  ctx.fillRect(W * 0.86 - 4, H * 0.24, 8, H * 0.4);
+  ctx.beginPath(); ctx.moveTo(W * 0.90, H * 0.20); ctx.lineTo(W * 0.95, H * 0.20);
+  ctx.lineTo(W * 0.945, H * 0.30); ctx.lineTo(W * 0.905, H * 0.30); ctx.closePath(); ctx.fill();
+  ctx.fillRect(W * 0.923, H * 0.30, 5, H * 0.40);
+
+  // a potted plant in the corner
+  ctx.fillStyle = '#a05a3a'; ctx.fillRect(W * 0.035, H * 0.60, W * 0.05, H * 0.08);
+  ctx.fillStyle = '#4a9a5a';
+  for (let i = 0; i < 5; i += 1) {
+    const a = -1.6 + i * 0.55;
+    ctx.beginPath();
+    ctx.ellipse(W * 0.06 + Math.cos(a) * 18, H * 0.58 + Math.sin(a) * 16, 9, 20, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function bedroom(ctx, W, H) {
