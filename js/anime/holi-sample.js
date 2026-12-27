@@ -324,6 +324,29 @@ function renderAnime(ctx, time, api) {
     [32.8, 'body', -34, -110, 18, PUR], [36.6, 'body', 30, -140, 20, RED], [37.4, 'body', -12, -176, 16, TUR], [42.6, 'face', 2, -240, 9, YEL]
   ].forEach(function (q) { if (T >= q[0]) patches.push({ part: q[1], x: q[2], y: q[3], r: q[4], c: q[5] }); });
 
+  function shape(p, c, edge) {
+    ctx.beginPath(); ctx.moveTo(p[0], p[1]);
+    for (var i = 2; i < p.length; i += 4) ctx.quadraticCurveTo(p[i], p[i + 1], p[i + 2], p[i + 3]);
+    ctx.closePath(); ctx.fillStyle = c; ctx.fill();
+    if (edge) { ctx.strokeStyle = INK; ctx.lineWidth = edge; ctx.lineJoin = 'round'; ctx.stroke(); }
+  }
+  function animeEye(ex, ey, side, k) {
+    ctx.save(); ctx.translate(ex, ey); ctx.scale(side * k, k);
+    var white = [-23, -12, -4, -34, 22, -22, 30, 4, 18, 26, 0, 36, -18, 26, -28, 8, -23, -12];
+    shape(white, '#ffffff');
+    ctx.save(); ctx.clip();
+    var iris = ctx.createLinearGradient(0, -24, 0, 30);
+    iris.addColorStop(0, '#1b1440'); iris.addColorStop(0.5, '#3552b8'); iris.addColorStop(1, '#6fe0ff');
+    oval(1, 3, 18, 27, iris); oval(1, 0, 8, 13, '#0c0822'); oval(1, 20, 11, 6, 'rgba(190,250,255,0.75)');
+    oval(0, -22, 30, 9, 'rgba(30,15,50,0.35)');
+    ctx.restore();
+    oval(-7, -9, 8, 10, '#ffffff', -0.3); oval(10, 14, 4, 5, '#ffffff'); oval(11, -12, 2.5, 2.5, '#ffffff');
+    // thick upper lash with a flick, thin lower line
+    shape([-27, -10, -6, -38, 24, -25, 34, -12, 39, -16, 34, -4, 29, 0, 20, -20, -2, -23, -16, -20, -27, -10], INK);
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-10, 33); ctx.quadraticCurveTo(2, 38, 16, 29); ctx.stroke();
+    ctx.restore();
+  }
+
   function drawBaby() {
     var skin = '#ffd1ad', sh = '#eeb08a';
     oval(P.x, P.y + 4, (86 - P.hop * 0.25) * P.sc, 18 - P.hop * 0.08, 'rgba(60,30,70,0.25)');
@@ -338,26 +361,41 @@ function renderAnime(ctx, time, api) {
     patches.forEach(function (q) { if (q.part === 'body') { oval(q.x + sw, q.y, q.r, q.r * 0.8, q.c); oval(q.x + sw + q.r, q.y + q.r * 0.6, q.r * 0.3, q.r * 0.3, q.c); } });
     P.hands.forEach(function (h, i) { var s = i ? 1 : -1; limb([s * 48 + sw, -164, (s * 48 + h[0]) / 2 + s * 30, (-164 + h[1]) / 2 + 18, h[0], h[1]], skin, 25); inked(h[0], h[1], 19, 19, skin); });
     var hx = sw * 0.5, hy = -258 + Math.sin(T * 6) * 2;
+    var lag = Math.sin(T * 9 - 1) * 7 - P.sway * 0.35;
+    var HAIR = '#3b2a63', HAIR_LIGHT = '#8a6fd1';
+    shape([hx - 70, hy - 62, hx - 128, hy - 40, hx - 124 + lag, hy + 26, hx - 100, hy + 4, hx - 104 + lag, hy + 70, hx - 66, hy + 36,
+      hx, hy + 20, hx + 66, hy + 36, hx + 104 + lag, hy + 70, hx + 100, hy + 4, hx + 124 + lag, hy + 26, hx + 128, hy - 40, hx + 70, hy - 62,
+      hx, hy - 116, hx - 70, hy - 62], HAIR, 4);
     inked(hx - 82, hy + 8, 17, 20, sh); inked(hx + 82, hy + 8, 17, 20, sh);
-    inked(hx, hy, 86, 82, skin);
+    // anime face: round top, soft small chin, shadow under the fringe
+    shape([hx - 86, hy - 6, hx - 90, hy - 90, hx, hy - 88, hx + 90, hy - 90, hx + 86, hy - 6, hx + 84, hy + 50, hx + 40, hy + 70, hx + 12, hy + 86, hx, hy + 86,
+      hx - 12, hy + 86, hx - 40, hy + 70, hx - 84, hy + 50, hx - 86, hy - 6], skin, 4);
     if (P.turn > 0) {
-      var tuft = Math.sin(T * 9 - 1) * 14 + P.sway * -0.6;
-      ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(hx - 18, hy - 78); ctx.quadraticCurveTo(hx - 6 + tuft, hy - 134, hx + 28 + tuft, hy - 108); ctx.quadraticCurveTo(hx + 8 + tuft, hy - 104, hx + 16, hy - 76); ctx.fill();
       var blink = (T % 2.4) < 0.12 || P.mood === 'laugh' || P.mood === 'sleepy';
       [-1, 1].forEach(function (s) {
         var ex = hx + s * 33, ey = hy - 4;
         if (blink || (P.mood === 'wink' && s > 0)) { ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(ex, ey + (P.mood === 'sleepy' ? -10 : 8), 16, P.mood === 'sleepy' ? 0.15 * PI : 1.15 * PI, P.mood === 'sleepy' ? 0.85 * PI : 1.85 * PI); ctx.stroke(); }
-        else { var k = P.mood === 'wow' ? 1.18 : 1; inked(ex, ey, 21 * k, 23 * k, '#ffffff'); oval(ex, ey + 2, 13 * k, 15 * k, '#2b1b12'); oval(ex - 5, ey - 6, 5, 5, '#ffffff'); oval(ex + 4, ey + 8, 3, 3, '#ffffff'); }
-        ctx.strokeStyle = '#5a3a22'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(ex - 16, ey - 34); ctx.quadraticCurveTo(ex, ey - (P.mood === 'wow' ? 52 : 43), ex + 16, ey - 34); ctx.stroke();
+        else animeEye(ex, ey + 4, s, P.mood === 'wow' ? 1.18 : 1.05);
+        ctx.strokeStyle = HAIR; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(ex - 15, ey - 38); ctx.quadraticCurveTo(ex, ey - (P.mood === 'wow' ? 58 : 46), ex + 15, ey - 38); ctx.stroke();
         oval(hx + s * (P.mood === 'puff' ? 56 : 52), hy + 30, P.mood === 'puff' ? 27 : 17, P.mood === 'puff' ? 22 : 11, 'rgba(255,120,145,0.55)');
+        ctx.strokeStyle = 'rgba(225,70,110,0.7)'; ctx.lineWidth = 2.5;
+        for (var bl = -1; bl <= 1; bl++) { ctx.beginPath(); ctx.moveTo(hx + s * 56 + bl * 9 + 3, hy + 25); ctx.lineTo(hx + s * 56 + bl * 9 - 3, hy + 35); ctx.stroke(); }
       });
+      // spiky fringe, shine band and the one curl on top
+      shape([hx - 92, hy + 8, hx - 108, hy - 80, hx - 20, hy - 108, hx + 80, hy - 112, hx + 92, hy + 8,
+        hx + 74, hy - 14, hx + 66, hy - 54, hx + 52, hy - 28, hx + 34 + lag, hy - 30, hx + 28, hy - 62, hx + 10, hy - 36, hx - 8 + lag, hy - 24, hx - 12, hy - 64,
+        hx - 30, hy - 34, hx - 52 + lag, hy - 28, hx - 52, hy - 56, hx - 68, hy - 30, hx - 74, hy - 14, hx - 92, hy + 8], HAIR, 4);
+      ctx.strokeStyle = HAIR_LIGHT; ctx.lineWidth = 9; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(hx, hy + 14, 98, 1.27 * PI, 1.44 * PI); ctx.stroke();
+      ctx.beginPath(); ctx.arc(hx, hy + 14, 98, 1.5 * PI, 1.56 * PI); ctx.stroke();
+      shape([hx - 8, hy - 98, hx - 4 + lag, hy - 160, hx + 46 + lag, hy - 138, hx + 14 + lag, hy - 132, hx + 14, hy - 100], HAIR, 4);
       patches.forEach(function (q) { if (q.part === 'face') { ctx.globalAlpha = 0.82; oval(q.x + hx, q.y + Math.sin(T * 6) * 2, q.r, q.r * 0.7, q.c, -0.4); ctx.globalAlpha = 1; } });
-      oval(hx, hy + 20, 8, 6, sh);
-      if (P.mood === 'laugh') { ctx.fillStyle = '#8a3b46'; ctx.beginPath(); ctx.arc(hx, hy + 36, 28, 0, PI); ctx.closePath(); ctx.fill(); ctx.stroke(); oval(hx, hy + 55, 15, 7, '#ff8c9c'); }
-      else if (P.mood === 'wow' || P.mood === 'sleepy') inked(hx, hy + 46, 13, 17 + (P.mood === 'sleepy' ? Math.sin(seg(st, 2.8, 4.6) * PI) * 10 : 0), '#8a3b46');
-      else { ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(hx, hy + 30, P.mood === 'puff' ? 8 : 22, 0.15 * PI, 0.85 * PI); ctx.stroke(); }
+      ctx.strokeStyle = '#d98f6c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(hx + 2, hy + 24); ctx.lineTo(hx - 3, hy + 29); ctx.stroke();
+      if (P.mood === 'laugh') { ctx.fillStyle = '#8a3b46'; ctx.beginPath(); ctx.arc(hx, hy + 42, 21, 0, PI); ctx.closePath(); ctx.fill(); ctx.stroke(); oval(hx, hy + 56, 11, 5, '#ff8c9c'); }
+      else if (P.mood === 'wow' || P.mood === 'sleepy') inked(hx, hy + 52, 9, 13 + (P.mood === 'sleepy' ? Math.sin(seg(st, 2.8, 4.6) * PI) * 10 : 0), '#8a3b46');
+      else { ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(hx, hy + 40, P.mood === 'puff' ? 7 : 14, 0.15 * PI, 0.85 * PI); ctx.stroke(); }
     } else {
-      ctx.strokeStyle = INK; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(hx, hy - 20, 26, 0, PI * 1.6); ctx.stroke();
+      shape([hx - 90, hy - 10, hx - 94, hy - 96, hx, hy - 96, hx + 94, hy - 96, hx + 90, hy - 10, hx + 98, hy + 46, hx + 56, hy + 56, hx + 34, hy + 86, hx, hy + 62, hx - 34, hy + 86, hx - 56, hy + 56, hx - 98, hy + 46, hx - 90, hy - 10], HAIR, 4);
     }
     ctx.restore();
   }
