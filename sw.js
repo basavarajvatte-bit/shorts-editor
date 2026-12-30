@@ -12,7 +12,7 @@
 
 // The meSpeak voice engine (vendor/mespeak, ~3 MB) is NOT precached: it loads on
 // first use only, so installs stay small.
-const CACHE_VERSION = 'v136';
+const CACHE_VERSION = 'v137';
 const APP_CACHE = 'shorts-editor-app-' + CACHE_VERSION;
 const VENDOR_CACHE = 'shorts-editor-vendor-v1'; // do NOT bump with the app version
 
@@ -155,6 +155,30 @@ const APP_FILES = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
+  // Added in v137: modules the pages already import, which were missing here,
+  // so those pages could not open offline. tests/anime-sw-precache.test.mjs
+  // walks the imports of every page and fails if any of them is not in this list.
+  './js/anime/art/rig-studio.js',
+  './js/anime/art/rig-gallery.js',
+  './js/anime/art/environment-studio.js',
+  './js/anime/art/cinematic-gallery.js',
+  './js/anime/art/transitions.js',
+  './js/anime/dialogue/voice-test.js',
+  './js/anime/dialogue/diagnostic.js',
+  // The ComfyUI adapter is not wired into a page yet. It is small and kept
+  // precached so the optional backend can be turned on offline.
+  './js/comfyui/client.js',
+  './js/comfyui/config.js',
+  './js/comfyui/job-manager.js',
+  './js/comfyui/prompt-mapping.js',
+  './js/comfyui/ui-state.js',
+  './js/comfyui/websocket.js',
+  './js/comfyui/workflow-builder.js',
+  './js/comfyui/workflow-templates.js',
+  // Anime Studio 2.0 Phase 1: production foundation (pure modules).
+  './js/anime/manifest.js',
+  './js/anime/shot-spec.js',
+  './js/anime/shot-graph.js',
 ];
 
 // Large, never-changing files from vendor/. NOT downloaded at install time:
@@ -179,17 +203,20 @@ self.addEventListener('install', (event) => {
 
 // --- activate ---------------------------------------------------------
 
+// Which old caches may be deleted. The current app cache and the vendor cache
+// are never touched; every older app cache and the very old names go.
+function oldCachesToDelete(names, appCache) {
+  return names.filter((name) => {
+    if (name === appCache) return false;
+    if (name.startsWith('shorts-editor-app-')) return true;
+    return name === 'shorts-editor-v7' || name === 'shorts-editor-v6' || name === 'shorts-editor-v5';
+  });
+}
+
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const names = await caches.keys();
-    await Promise.all(names.map((name) => {
-      // Old app caches go. The vendor cache stays.
-      if (name.startsWith('shorts-editor-app-') && name !== APP_CACHE) return caches.delete(name);
-      if (name === 'shorts-editor-v7' || name === 'shorts-editor-v6' || name === 'shorts-editor-v5') {
-        return caches.delete(name);
-      }
-      return undefined;
-    }));
+    const stale = oldCachesToDelete(await caches.keys(), APP_CACHE);
+    await Promise.all(stale.map((name) => caches.delete(name)));
     await self.clients.claim();
   })());
 });
