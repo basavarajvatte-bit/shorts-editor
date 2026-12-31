@@ -154,3 +154,56 @@ $('make').onclick = async () => {
     lock(false);
   }
 };
+
+// Saved characters: a name and a shrunken photo, kept on this device.
+const CKEY = 'anime-studio.photo-characters.v1';
+const readChars = () => { try { return JSON.parse(localStorage.getItem(CKEY)) || []; } catch (error) { return []; } };
+const writeChars = (list) => {
+  try { localStorage.setItem(CKEY, JSON.stringify(list)); return true; } catch (error) { say('Save nahi hua: storage full ya band hai.'); return false; }
+};
+
+function showChars() {
+  $('chars').replaceChildren(...readChars().map((c) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const img = new Image();
+    img.src = c.src; img.alt = c.name;
+    const use = document.createElement('button');
+    use.textContent = c.name + ' — story mein jodo';
+    use.style.cssText = 'flex:1;width:auto';
+    use.onclick = async () => { await add(c.src, c.name + ': '); show(); };
+    const del = document.createElement('button');
+    del.textContent = '✕';
+    del.onclick = () => {
+      if (!confirm('"' + c.name + '" delete karein?')) return;
+      writeChars(readChars().filter((x) => x.name !== c.name));
+      showChars();
+    };
+    row.append(img, use, del);
+    return row;
+  }));
+}
+
+$('cpick').onchange = async () => {
+  const file = $('cpick').files[0];
+  const name = $('cname').value.trim();
+  $('cpick').value = '';
+  if (!file) return;
+  if (!name) { say('Pehle character ka naam likho.'); return; }
+  try {
+    const img = new Image();
+    img.src = URL.createObjectURL(file);
+    await img.decode();
+    const k = Math.min(1, 900 / Math.max(img.width, img.height));
+    const small = document.createElement('canvas');
+    small.width = Math.round(img.width * k); small.height = Math.round(img.height * k);
+    small.getContext('2d').drawImage(img, 0, 0, small.width, small.height);
+    const src = small.toDataURL('image/jpeg', 0.85);
+    if (writeChars([...readChars().filter((x) => x.name !== name), { name, src }])) {
+      showChars();
+      say('Saved: ' + name);
+    }
+  } catch (error) { say('Yeh photo nahi khuli.'); }
+};
+
+showChars();
