@@ -1,0 +1,36 @@
+body { padding: 0; background: #1b1b30; }
+.ui-top { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #171a33; border-bottom: 1px solid #38346a; }
+.ui-logo { font-size: 36px; }
+.ui-top h1 { margin: 0; font-size: 24px; font-style: italic; line-height: 1.1; }
+.ui-top h1 em { color: #ffd21f; }
+.ui-top small { color: #c7c4e8; font-size: 12px; }
+.ui-ver { margin-left: auto; padding: 4px 10px; border: 1px solid #5b4bb0; border-radius: 20px; font-size: 13px; color: #6ee79a; white-space: nowrap; }
+#uiGear { background: none; font-size: 22px; padding: 4px; }
+.ui-shell { display: flex; align-items: flex-start; }
+.ui-nav { position: sticky; top: 0; flex: 0 0 150px; display: flex; flex-direction: column; gap: 4px; padding: 10px 8px; }
+.ui-nav button { display: flex; align-items: center; gap: 8px; background: transparent; color: #e6e4f5; font-size: 14px; padding: 10px; text-align: left; }
+.ui-nav button.on { background: #1f7cf0; color: #fff; }
+.ui-main { flex: 1; min-width: 0; padding: 12px; }
+.ui-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.ui-head h2 { margin: 0; font-size: 20px; }
+.ui-head p { margin: 0; font-size: 13px; color: #b9b3d0; }
+#uiAdd { background: #1f7cf0; color: #fff; white-space: nowrap; }
+.ui-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; align-items: start; }
+.ui-card { position: relative; margin: 0; border-radius: 12px; overflow: hidden; }
+.ui-card img { display: block; width: 100%; height: auto; }
+.ui-view { position: absolute; top: 64%; height: 9%; width: 22%; right: 2%; min-height: 0; min-width: 0; padding: 0; background: transparent; }
+.ui-details { background: #232344; border: 1px solid #38346a; border-radius: 12px; padding: 12px; }
+.ui-details h3 { margin: 0 0 8px; font-size: 16px; }
+.ui-details dl { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; margin: 0; padding: 8px; border-top: 1px solid #45427a; font-size: 14px; border-radius: 8px; }
+.ui-details dl.on { background: #34346a; }
+.ui-details dt { color: #b9b3d0; }
+.ui-details dd { margin: 0; }
+.ui-ok { color: #4ade80; }
+.ui-bar { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 14px; }
+#uiMsg { flex: 1 1 240px; padding: 10px 14px; border: 1px solid #2fbf5f; border-radius: 12px; background: #14532d; font-size: 13px; }
+#uiStart { flex: 1 0 180px; background: #7b2ff7; color: #fff; }
+@media (max-width: 600px) {
+  .ui-shell { display: block; }
+  .ui-nav { position: static; flex-direction: row; overflow-x: auto; }
+  .ui-nav button { flex: 0 0 auto; flex-direction: column; gap: 2px; font-size: 12px; }
+}

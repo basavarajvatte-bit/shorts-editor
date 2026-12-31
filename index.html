@@ -20,10 +20,18 @@
   canvas, video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; display: block; }
   video { display: none; }
 </style>
+<link rel="stylesheet" href="css/studio-ui.css" />
 </head>
 <body>
-<h1>Anime Studio</h1>
-<p style="margin:0 0 10px;font-size:13px"><a href="art.html" style="color:#8ab4ff">Art test scene</a> · <a href="identity.html" style="color:#8ab4ff">Identity gallery</a> · <a href="design.html" style="color:#8ab4ff">Design studio</a> · <a href="quality.html" style="color:#8ab4ff">Quality gallery</a> · <a href="rig.html" style="color:#8ab4ff">Rig studio</a> · <a href="rig-gallery.html" style="color:#8ab4ff">Rig gallery</a> · <a href="environment.html" style="color:#8ab4ff">Environment studio</a> · <a href="cinematic.html" style="color:#8ab4ff">Cinematic gallery</a> · <a href="director.html" style="color:#8ab4ff">AI Story Director</a></p>
+<header class="ui-top" id="top"><span class="ui-logo">🎬</span><div><h1>Anime <em>Studio</em></h1><small>AI + Code = Anime Magic</small></div><span class="ui-ver">● v2.0.0</span><button id="uiGear" aria-label="Settings">⚙️</button></header>
+<div class="ui-shell"><nav class="ui-nav" aria-label="Menu"><button data-go="top"><span>🏠</span>Home</button><button data-go="library"><span>🎨</span>Characters</button><button data-href="environment.html"><span>🖼️</span>Backgrounds</button><button data-href="director.html"><span>🎞️</span>Scenes</button><button data-go="code"><span>▶️</span>Editor</button><button data-click="run"><span>🚀</span>RUN</button><button data-click="download"><span>⬇️</span>Export</button><button data-go="charName"><span>📊</span>Projects</button><button data-about><span>ℹ️</span>About</button></nav>
+<main class="ui-main">
+
+<section id="library" class="ui-library" aria-label="Saved character library">
+<div class="ui-head"><div><h2>👥 Character Library</h2><p>Your Anime Characters</p></div><button id="uiAdd">＋ Add Character</button></div>
+<div class="ui-cards"><figure class="ui-card"><img src="images/card-aarav.jpg" alt="Aarav, saved character, 6 expressions"><button class="ui-view ui-view-aarav" data-view="aarav" aria-label="View Aarav"></button></figure><figure class="ui-card"><img src="images/card-meera.jpg" alt="Meera, saved character, 6 expressions"><button class="ui-view ui-view-meera" data-view="meera" aria-label="View Meera"></button></figure><aside class="ui-details"><h3>👤 Character Details</h3><dl id="detail-aarav"><dt>Name</dt><dd>Aarav</dd><dt>Gender</dt><dd>Male</dd><dt>Traits</dt><dd>Calm, Brave, Determined</dd><dt>Status</dt><dd class="ui-ok">✅ Ready</dd></dl><dl id="detail-meera"><dt>Name</dt><dd>Meera</dd><dt>Gender</dt><dd>Female</dd><dt>Traits</dt><dd>Kind, Strong, Emotional</dd><dt>Status</dt><dd class="ui-ok">✅ Ready</dd></dl></aside></div>
+<div class="ui-bar"><div id="uiMsg">✅ <b>Characters Loaded Successfully!</b><br>Ready to create your anime video</div><button id="uiStart">▶ Start Animation</button></div>
+</section>
 <div style="border:1px solid #3a3550;border-radius:10px;padding:10px;margin-bottom:12px">
   <b>AI se Anime banao (Gemini free)</b>
   <input id="aiKey" type="password" autocomplete="off" placeholder="Gemini key yahan daalo (ek baar)" style="width:100%;padding:10px;margin-bottom:8px;border-radius:10px;border:1px solid #3a3550;background:#1d1a26;color:#eee;font-size:16px" />
@@ -36,12 +44,7 @@
   </div>
   <div id="aiStatus" style="font-size:13px;color:#b9b3d0;margin-top:6px"></div>
 </div>
-<section aria-label="Saved character library" style="border:1px solid #51466c;border-radius:12px;padding:12px;margin:12px 0;background:#191624">
-  <h2 style="font-size:18px;margin:0 0 4px">Character Library</h2>
-  <p style="font-size:12px;color:#b9b3d0;margin:0 0 10px">Your saved characters · The Last Promise</p>
-  <div id="characterLibrary" style="display:flex;flex-wrap:wrap;gap:10px"></div>
-  <div id="characterLibraryStatus" style="font-size:12px;color:#8fe0a2;margin-top:8px"></div>
-</section>
+
 <textarea id="code" spellcheck="false" placeholder="Paste your anime code here (function createAnime(api) ...) or a JSON production plan"></textarea>
 <button id="hanumanFull" style="width:100%;background:#d96a00;color:#fff;margin-bottom:10px">🙏 HANUMAN JI (FULL BODY)</button>
 <button id="parisBaby" style="width:100%;background:#c2417a;color:#fff;margin-bottom:10px">👶 PARIS DANCING BABY</button>
@@ -74,6 +77,8 @@
 <video id="player" controls playsinline></video>
 <iframe id="sandbox" src="creator-sandbox.html" sandbox="allow-scripts" hidden></iframe>
 <button id="download" disabled>DOWNLOAD VIDEO</button>
+<p id="uiAbout" style="margin:14px 0 10px;font-size:13px"><a href="art.html" style="color:#8ab4ff">Art test scene</a> · <a href="identity.html" style="color:#8ab4ff">Identity gallery</a> · <a href="design.html" style="color:#8ab4ff">Design studio</a> · <a href="quality.html" style="color:#8ab4ff">Quality gallery</a> · <a href="rig.html" style="color:#8ab4ff">Rig studio</a> · <a href="rig-gallery.html" style="color:#8ab4ff">Rig gallery</a> · <a href="environment.html" style="color:#8ab4ff">Environment studio</a> · <a href="cinematic.html" style="color:#8ab4ff">Cinematic gallery</a> · <a href="director.html" style="color:#8ab4ff">AI Story Director</a></p>
+</main></div>
 <script>
   // Without this the executor cannot load offline at all.
   if ('serviceWorker' in navigator) {
@@ -83,7 +88,7 @@
   }
 </script>
 <script type="module" src="js/anime/executor.js"></script>
-<script type="module" src="js/anime/character-library.js"></script>
+<script type="module" src="js/anime/studio-ui.js"></script>
 <script type="module" src="js/anime/saved-characters.js"></script>
 <script type="module" src="js/anime/gemini.js"></script>
 <script type="module" src="js/anime/fox-sample.js"></script>
