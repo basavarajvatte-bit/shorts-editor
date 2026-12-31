@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "demo": true,
+  "characters": [
+    { "id": "CHAR_GABBAR", "name": "Jai", "hair": "black", "outfit": "blue kurta", "skin": "tan", "eye": "brown" },
+    { "id": "CHAR_002", "name": "Veeru", "hair": "red", "outfit": "green kurta", "skin": "fair", "eye": "green" }
+  ],
+  "scenes": [
+    {
+      "id": "S1",
+      "start": 0,
+      "background": "village",
+      "shots": [
+        {
+          "id": "S1A",
+          "shot": "medium",
+          "duration": 2,
+          "characters": [
+            { "characterId": "CHAR_GABBAR", "action": "idle", "expression": "worried", "start": 0, "duration": 2, "dialogue": "Gaon mein kuch theek nahi hai." },
+            { "characterId": "CHAR_002", "action": "idle", "expression": "neutral", "start": 0, "duration": 2 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2",
+      "start": 2,
+      "background": "road",
+      "shots": [
+        {
+          "id": "S2A",
+          "shot": "wide",
+          "duration": 2,
+          "transition": "fade",
+          "characters": [
+            { "characterId": "CHAR_GABBAR", "action": "walk", "expression": "worried", "start": 0, "duration": 2, "from": 220, "to": 560 }
+          ]
+        }
+      ]
+    }
+  ]
+}

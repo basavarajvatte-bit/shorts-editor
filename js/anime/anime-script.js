@@ -92,8 +92,12 @@ function createAnime(api) {
 
   api.camera({ zoom: 1.12, x: 0.5, y: 0.5, start: 5, end: 20 });
   api.drawText('THE LAST PROMISE', 0.5, 0.08);
-},
+}
 
+function renderAnime(ctx, time, api) {
+  api.drawScene(ctx, time);
+}
+`,
   flying: HANUMAN_SAMPLE,
   monster: `// Sample 3 - a character walks, meets a monster and reacts
 function createAnime(api) {

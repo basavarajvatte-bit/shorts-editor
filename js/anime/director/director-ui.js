@@ -1,6 +1,10 @@
 // director-ui.js - the Phase 7 page: write a story, get the plan, preview it
 // and export it as an MP4. Rule-based parsing, no language model.
 import { createStoryPlan } from './story-director.js';
+import { shotsFromStoryPlan } from './story-to-shots.js';
+import { openProjectDb } from '../project-store.js';
+import { createProductionStore } from '../production-store.js';
+import { projectIdForPlan } from '../production.js';
 import { drawStoryFrame } from './story-render.js';
 import { exportMp4, exportMp4WithAudio } from '../art/scene-export.js';
 import { createCharacterStore, CAST } from '../art/character-store.js';
@@ -122,6 +126,19 @@ createBtn.addEventListener('click', async () => {
   say('Plan ready (rule-based parsing, no AI model): ' + plan.scenes.length + ' scenes, '
     + plan.duration.toFixed(1) + ' s, ' + plan.characters.length + ' characters.'
     + (plan.validation.ok ? '' : ' ' + plan.validation.errors[0]));
+  // Story -> shot specification: proposed, validated, then kept. Nothing in the
+  // plan above was changed by the proposal.
+  const shots = shotsFromStoryPlan(plan, { title: plan.title });
+  if (shots.ok) {
+    statusEl.textContent += ' Shot spec validated: ' + shots.spec.scenes.length + ' shots.'
+      + (shots.warnings.length ? ' ' + shots.warnings.length + ' note(s).' : '');
+    try {
+      const store = createProductionStore(await openProjectDb(window.indexedDB));
+      if (store.available) await store.saveSpec(projectIdForPlan({ story: text }), shots.spec);
+    } catch (error) { /* the page keeps working without saving */ }
+  } else {
+    statusEl.textContent += ' Shot spec refused: ' + shots.errors[0];
+  }
 });
 
 previewBtn.addEventListener('click', () => {

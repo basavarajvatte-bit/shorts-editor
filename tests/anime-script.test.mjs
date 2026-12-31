@@ -36,8 +36,12 @@ test('every sample only calls real api functions', () => {
   }
 });
 
-test('there are four samples (three story samples plus the flying one)', () => {
-  assert.equal(sampleNames().length, 4);
+test('there are five samples (talking, conversation, rooftop, flying, monster)', () => {
+  // rooftop was added on main after this test was written.
+  assert.equal(sampleNames().length, 5);
+  for (const name of ['talking', 'conversation', 'rooftop', 'flying', 'monster']) {
+    assert.ok(sampleNames().includes(name), name);
+  }
 });
 
 test('empty code is refused', () => {

@@ -1,9 +1,15 @@
 // project-store.js - saving projects in IndexedDB. The database is passed in,
 // so the whole thing can be tested in Node with a fake one.
 
-export const STORE_VERSION = 2;      // 1 = characters only, 2 = projects as well
+export const STORE_VERSION = 3;      // 1 = characters only, 2 = projects, 3 = production stores
+
 export const PROJECT_STORE = 'projects';
 export const CHARACTER_STORE = 'characters';
+
+// Added in version 3 (Anime Studio 2.0 Phase 2): the production records.
+// One place each: the manifest, the shot specification, the shot graph,
+// the asset registry, the render checkpoint and the encoded shot chunks.
+export const PRODUCTION_STORES = ['manifests', 'manifestBackups', 'shotSpecs', 'shotGraphs', 'assets', 'checkpoints', 'renderChunks'];
 
 // Opens (and upgrades) the database. Resolves null when storage is not
 // available, so the page can carry on without saving.
@@ -19,6 +25,9 @@ export function openProjectDb(factory, name = 'anime-studio', version = STORE_VE
         const db = request.result;
         if (!db.objectStoreNames.contains(CHARACTER_STORE)) db.createObjectStore(CHARACTER_STORE);
         if (!db.objectStoreNames.contains(PROJECT_STORE)) db.createObjectStore(PROJECT_STORE);
+        for (const store of PRODUCTION_STORES) {
+          if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
+        }
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => resolve(null);
@@ -63,6 +72,9 @@ export function migrate(record) {
     out.mappings = out.mappings || {};
     out.settings = out.settings || { fps: 30, aspect: '9:16' };
   }
+  // Version 3 added the production stores. A project record needs nothing new,
+  // it only moves to the current number so it is saved back as version 3.
+  if (out.version < 3) out.version = 3;
   return out;
 }
 

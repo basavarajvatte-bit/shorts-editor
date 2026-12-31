@@ -5,6 +5,12 @@ import { validateProduction } from './production-format.js';
 import { planToScene, demoPlan } from './production-bridge.js';
 import { renderPlanFrame } from './main.js';
 import { validateCode, unknownApiCalls, SAMPLE_CODE } from './anime-script.js';
+import { openProjectDb } from './project-store.js';
+import { createProductionStore } from './production-store.js';
+import {
+  productionFromPlan, productionReport, recoverProduction, reconcileChunks, resumePoint, projectIdForPlan,
+} from './production.js';
+import { runProduction, encoderAvailable } from './production-runner.js';
 
 const code = document.getElementById('code');
 const runButton = document.getElementById('run');
@@ -17,6 +23,34 @@ const FPS = 24;
 
 let playing = null;
 let videoUrl = '';
+
+// The production of the plan that was run last, and the IndexedDB store that
+// keeps it. Everything the production layer needs is in js/anime/production*.js.
+let productionStore = null;
+let currentProduction = null;
+let lastRun = null;
+
+// Opens the database and says if an unfinished production is waiting.
+async function initProduction() {
+  try {
+    const db = await openProjectDb(window.indexedDB);
+    productionStore = createProductionStore(db);
+    if (!productionStore.available) return;
+    for (const item of await productionStore.listProductions()) {
+      const saved = await productionStore.loadProduction(item.projectId);
+      if (!saved.ok || !saved.record || !saved.record.execution) continue;
+      const recovered = recoverProduction(saved.record);
+      if (!recovered.ok) continue;
+      const next = resumePoint(recovered.production.execution);
+      if (next) {
+        say('Unfinished production "' + item.title + '" found: shot ' + next + ' is next. Paste the same plan and tap RUN to resume.');
+        return;
+      }
+    }
+  } catch (error) {
+    productionStore = null;
+  }
+}
 
 function say(text, isError = false) {
   statusLine.textContent = text;
@@ -224,19 +258,88 @@ async function record(plan) {
   return { ok: true, blob, type };
 }
 
-runButton.addEventListener('click', async () => {
-  const check = parse(code.value);
-  if (!check.ok) { say(check.errors.join('\n'), true); return; }
-  if (check.js) { await runJavaScript({ record: true }); return; }
-  if (playing) { cancelAnimationFrame(playing); playing = null; }
-  runButton.disabled = true;
-  downloadButton.disabled = true;
-  say('Rendering ' + check.duration.toFixed(1) + ' s ...');
+// Runs a JSON production plan through the production layer: build the manifest
+// and the shot graph, validate them, restore any saved checkpoint, then render
+// shot by shot. Every shot that finishes is saved before the next one starts.
+async function runPlanProduction(plan) {
+  stopRequested = false;
+  const projectId = projectIdForPlan(plan);
+  const built = productionFromPlan(plan, { projectId, title: 'Anime Studio plan', width: canvas.width, height: canvas.height, fps: FPS });
+  if (!built.ok) {
+    say('This production cannot start:\n' + built.errors.join('\n'), true);
+    runButton.disabled = false;
+    return;
+  }
+  let production = built.production;
+  let chunks = {};
+  let resumed = false;
+  if (productionStore && productionStore.available) {
+    const saved = await productionStore.loadProduction(projectId);
+    if (saved.ok && saved.record && saved.record.execution) {
+      const recovered = recoverProduction(saved.record);
+      if (recovered.ok) {
+        production = recovered.production;
+        chunks = await productionStore.loadShotChunks(projectId);
+        production = reconcileChunks(production, chunks).production;
+        const next = resumePoint(production.execution);
+        resumed = next !== null && production.execution.status !== 'idle' && Object.values(production.execution.shots).some((shot) => shot.status === 'done');
+        if (resumed) say('Resuming production at shot ' + next + ' ...');
+      }
+    }
+  }
+  currentProduction = production;
+  // The whole production record is saved before the first shot: manifest,
+  // shot specification, shot graph, asset registry and the checkpoint.
+  if (productionStore && productionStore.available) {
+    const saved = await productionStore.saveProduction(production);
+    if (!saved.ok) say('The production could not be saved (' + saved.errors[0] + '). Rendering will go on without saving.', true);
+  }
   const blankBox = document.getElementById('blank');
   if (blankBox) blankBox.style.display = 'none';
   canvas.style.display = 'block';
-  playOnce(check.plan);
-  const result = await record(check.plan);
+  player.style.display = 'none';
+
+  if (!encoderAvailable()) {
+    // No WebCodecs: the older real-time recorder, unchanged.
+    return runPlanFallback(plan);
+  }
+
+  const result = await runProduction({
+    canvas,
+    production,
+    drawFrame: (time) => drawFrame(plan, time),
+    fps: FPS,
+    store: productionStore,
+    projectId,
+    savedChunks: chunks,
+    shouldStop: () => stopRequested,
+    onStatus: (text) => say(text),
+    onState: (state) => { currentProduction = state; },
+  });
+  currentProduction = result.production || production;
+  lastRun = { ok: result.ok, restored: result.restored || { shots: [], chunks: 0 } };
+  if (!result.ok) {
+    say(result.error, true);
+    runButton.disabled = false;
+    return;
+  }
+  if (videoUrl) URL.revokeObjectURL(videoUrl);
+  videoUrl = URL.createObjectURL(result.blob);
+  player.src = videoUrl;
+  player.style.display = 'block';
+  canvas.style.display = 'none';
+  downloadButton.disabled = false;
+  runButton.disabled = false;
+  if (productionStore && productionStore.available) await productionStore.saveProduction(currentProduction);
+  const report = productionReport(currentProduction);
+  say('Ready. ' + (result.blob.size / 1024).toFixed(0) + ' KB, ' + report.completedShots + ' of ' + report.shotCount + ' shots.');
+}
+
+// The old path, used only when the browser has no WebCodecs encoder.
+async function runPlanFallback(plan) {
+  say('Rendering ' + validateProduction(plan).duration.toFixed(1) + ' s ...');
+  playOnce(plan);
+  const result = await record(plan);
   if (!result.ok) {
     say(result.error, true);
     runButton.disabled = false;
@@ -251,7 +354,17 @@ runButton.addEventListener('click', async () => {
   if (blank) blank.style.display = 'none';
   downloadButton.disabled = false;
   runButton.disabled = false;
-  say('Ready. ' + (result.blob.size / 1024).toFixed(0) + ' KB, ' + check.duration.toFixed(1) + ' s.');
+  say('Ready. ' + (result.blob.size / 1024).toFixed(0) + ' KB, ' + validateProduction(plan).duration.toFixed(1) + ' s.');
+}
+
+runButton.addEventListener('click', async () => {
+  const check = parse(code.value);
+  if (!check.ok) { say(check.errors.join('\n'), true); return; }
+  if (check.js) { await runJavaScript({ record: true }); return; }
+  if (playing) { cancelAnimationFrame(playing); playing = null; }
+  runButton.disabled = true;
+  downloadButton.disabled = true;
+  await runPlanProduction(check.plan);
 });
 
 downloadButton.addEventListener('click', () => {
@@ -266,8 +379,16 @@ downloadButton.addEventListener('click', () => {
 code.value = SAMPLE_CODE.rooftop;
 // The preview hook lets a test compare the same run's canvas against the
 // recorded video. It only draws; it decides nothing.
-window.executor = { parse, drawFrame, demoPlan, canvas };
+window.executor = {
+  parse, drawFrame, demoPlan, canvas,
+  production: () => currentProduction,
+  productionReport: () => (currentProduction ? productionReport(currentProduction) : null),
+  lastRun: () => lastRun,
+  store: () => productionStore,
+};
 say('The Last Promise sample is ready. Tap RUN to render and export it.');
+
+initProduction();
 
 
 // ---- extra buttons: load the Hanuman sample, preview, stop ----

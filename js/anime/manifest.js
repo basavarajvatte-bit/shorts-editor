@@ -330,7 +330,11 @@ export function manifestFromPlan(plan, options = {}) {
   manifest.scenes = (plan.scenes || []).map((scene, sceneIndex) => ({
     id: scene.id,
     order: sceneIndex,
-    background: scene.background || null,
+    // background = an asset id (a picture); preset = the built-in environment
+    // name the renderer draws itself (village, road, ...). A preset is not an
+    // asset, so it is kept out of the asset references.
+    background: scene.backgroundAsset || null,
+    preset: scene.background || '',
     shots: (scene.shots || []).map((shot, shotIndex) => ({
       id: shot.id,
       order: shotIndex,
