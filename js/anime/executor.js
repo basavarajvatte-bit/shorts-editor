@@ -262,11 +262,12 @@ downloadButton.addEventListener('click', () => {
   link.click();
 });
 
-// The code box starts empty, so the user never has to delete old code first.
-code.value = '';
+// Start with the rooftop story sample so the first run has a visible example.
+code.value = SAMPLE_CODE.rooftop;
 // The preview hook lets a test compare the same run's canvas against the
 // recorded video. It only draws; it decides nothing.
 window.executor = { parse, drawFrame, demoPlan, canvas };
+say('The Last Promise sample is ready. Tap RUN to render and export it.');
 
 
 // ---- extra buttons: load the Hanuman sample, preview, stop ----
