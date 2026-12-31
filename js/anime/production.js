@@ -134,12 +134,38 @@ export function graphFromPlan(plan, options = {}) {
 // The full production from a plan. Nothing is written anywhere here.
 export function productionFromPlan(plan, options = {}) {
   const title = options.title || 'Untitled';
+  // The Character Library profiles, if the caller loaded them: a plan
+  // character whose id is a saved profile takes that profile's locked identity.
+  const profileList = Array.isArray(options.profiles)
+    ? options.profiles
+    : (options.profiles && typeof options.profiles === 'object' ? Object.values(options.profiles) : []);
+  const profileOf = (id) => profileList.find((profile) => profile && profile.id === id) || null;
+  // The reference images the profiles point at, as manifest assets.
+  const referenceAssets = options.referenceAssets || {};
+  const assets = [];
+  for (const profile of profileList) {
+    for (const assetId of (profile && profile.referenceImageIds) || []) {
+      const info = referenceAssets[assetId] || {};
+      assets.push({
+        id: assetId,
+        kind: 'reference',
+        version: 1,
+        status: info.status || 'available',
+        evidence: { hash: info.hash || '', size: info.size || 0, mime: info.mime || '' },
+        note: 'reference image of ' + profile.name,
+      });
+    }
+  }
   // The locked identity of every plan character: the caller's hash if given,
-  // otherwise the app's own default design for that id.
+  // then the library profile, otherwise the app's own default design for that id.
   const identities = {};
   for (const character of (plan && plan.characters) || []) {
-    const hash = identityFor(character, options.identities || {});
-    if (hash) identities[character.id] = hash;
+    const profile = profileOf(character.id);
+    if (profile && profile.identityHash) identities[character.id] = profile.identityHash;
+    else {
+      const hash = identityFor(character, options.identities || {});
+      if (hash) identities[character.id] = hash;
+    }
   }
   const built = manifestFromPlan(plan, {
     title,
@@ -148,18 +174,20 @@ export function productionFromPlan(plan, options = {}) {
     height: options.height || 720,
     fps: options.fps || 24,
     identities,
+    profiles: profileList,
+    assets,
   });
   if (!built.ok) return { ok: false, production: null, errors: built.errors };
   const manifest = built.manifest;
   const manifestCheck = validateManifest(manifest);
   if (!manifestCheck.ok) return { ok: false, production: null, errors: manifestCheck.errors };
 
-  const assets = registryFromManifest(manifest);
+  const assetRegistry = registryFromManifest(manifest);
   // A reference is checked against every asset the registry knows; whether an
   // asset is usable is judged separately by the shot graph (availableIds).
-  const known = allAssetIds(assets);
+  const known = allAssetIds(assetRegistry);
 
-  const graph = graphFromPlan(plan, { identities: options.identities, knownAssets: known, fps: manifest.project.fps });
+  const graph = graphFromPlan(plan, { identities, knownAssets: known, fps: manifest.project.fps });
   if (!graph.ok) return { ok: false, production: null, errors: graph.errors };
 
   const spec = specFromPlan(plan, { title });
@@ -170,7 +198,7 @@ export function productionFromPlan(plan, options = {}) {
     manifest,
     spec: spec.ok ? spec.spec : null,
     graph: graph.graph,
-    assets,
+    assets: assetRegistry,
     execution: startExecution(graph.graph, manifest),
   };
   const blocked = blockedShots(production);

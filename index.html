@@ -32,6 +32,11 @@
 <div class="ui-cards"><figure class="ui-card"><img src="images/card-aarav.jpg" alt="Aarav, saved character, 6 expressions"><button class="ui-view ui-view-aarav" data-view="aarav" aria-label="View Aarav"></button></figure><figure class="ui-card"><img src="images/card-meera.jpg" alt="Meera, saved character, 6 expressions"><button class="ui-view ui-view-meera" data-view="meera" aria-label="View Meera"></button></figure><aside class="ui-details"><h3>👤 Character Details</h3><dl id="detail-aarav"><dt>Name</dt><dd>Aarav</dd><dt>Gender</dt><dd>Male</dd><dt>Traits</dt><dd>Calm, Brave, Determined</dd><dt>Status</dt><dd class="ui-ok">✅ Ready</dd></dl><dl id="detail-meera"><dt>Name</dt><dd>Meera</dd><dt>Gender</dt><dd>Female</dd><dt>Traits</dt><dd>Kind, Strong, Emotional</dd><dt>Status</dt><dd class="ui-ok">✅ Ready</dd></dl></aside></div>
 <div class="ui-bar"><div id="uiMsg">✅ <b>Characters Loaded Successfully!</b><br>Ready to create your anime video</div><button id="uiStart">▶ Start Animation</button></div>
 </section>
+<section aria-label="Saved character profiles" style="margin:10px 0 14px">
+<div style="font-size:13px;color:#b9b3d0;margin-bottom:6px">Saved profiles · reference photos (stored on this device)</div>
+<div id="characterLibrary" style="display:flex;flex-wrap:wrap;gap:10px"></div>
+<div id="characterLibraryStatus" style="font-size:12px;color:#8fe0a2;margin-top:8px"></div>
+</section>
 <div style="border:1px solid #3a3550;border-radius:10px;padding:10px;margin-bottom:12px">
   <b>AI se Anime banao (Gemini free)</b>
   <input id="aiKey" type="password" autocomplete="off" placeholder="Gemini key yahan daalo (ek baar)" style="width:100%;padding:10px;margin-bottom:8px;border-radius:10px;border:1px solid #3a3550;background:#1d1a26;color:#eee;font-size:16px" />
@@ -46,6 +51,7 @@
 </div>
 
 <textarea id="code" spellcheck="false" placeholder="Paste your anime code here (function createAnime(api) ...) or a JSON production plan"></textarea>
+<button id="lastPromise" style="width:100%;background:#c2452f;color:#fff;margin-bottom:10px">🎬 THE LAST PROMISE (Aarav &amp; Meera)</button>
 <button id="hanumanFull" style="width:100%;background:#d96a00;color:#fff;margin-bottom:10px">🙏 HANUMAN JI (FULL BODY)</button>
 <button id="parisBaby" style="width:100%;background:#c2417a;color:#fff;margin-bottom:10px">👶 PARIS DANCING BABY</button>
 <button id="parisMega" style="width:100%;background:#7a3fc2;color:#fff;margin-bottom:10px">✨ PARIS BABY 97 EFFECTS</button>
@@ -89,6 +95,8 @@
 </script>
 <script type="module" src="js/anime/executor.js"></script>
 <script type="module" src="js/anime/studio-ui.js"></script>
+<script type="module" src="js/anime/last-promise.js"></script>
+<script type="module" src="js/anime/character-library.js"></script>
 <script type="module" src="js/anime/saved-characters.js"></script>
 <script type="module" src="js/anime/gemini.js"></script>
 <script type="module" src="js/anime/fox-sample.js"></script>

@@ -94,7 +94,8 @@ const db = await page.evaluate(async () => {
   database.close();
   return out;
 });
-check('the database is version 3 with the production stores', db.version === 3 && ['manifests', 'shotSpecs', 'shotGraphs', 'assets', 'checkpoints', 'renderChunks'].every((s) => db.stores.includes(s)), db.stores);
+check('the database is version 4 with the production and character stores', db.version === 4
+  && ['manifests', 'shotSpecs', 'shotGraphs', 'assets', 'checkpoints', 'renderChunks', 'characterProfiles', 'characterImages'].every((s) => db.stores.includes(s)), db.stores);
 check('manifest, spec, graph, assets and checkpoint are saved', db.manifests === 1 && db.graphs === 1 && db.specs === 1 && db.assets === 1 && db.checkpoints === 1, db);
 check('the chunks are cleared after a finished production', db.chunksLeft === 0);
 

@@ -12,7 +12,7 @@
 
 // The meSpeak voice engine (vendor/mespeak, ~3 MB) is NOT precached: it loads on
 // first use only, so installs stay small.
-const CACHE_VERSION = 'v144';
+const CACHE_VERSION = 'v145';
 const APP_CACHE = 'shorts-editor-app-' + CACHE_VERSION;
 const VENDOR_CACHE = 'shorts-editor-vendor-v1'; // do NOT bump with the app version
 
@@ -196,6 +196,12 @@ const APP_FILES = [
   './js/anime/production-store.js',
   './js/anime/production-runner.js',
   './js/anime/director/story-to-shots.js',
+  // Anime Studio 2.0 Phase 3: permanent character identity + reference images.
+  './js/anime/character-profile.js',
+  './js/anime/character-store.js',
+  './js/anime/character-continuity.js',
+  './js/anime/character-expressions.js',
+  './js/anime/last-promise.js',
 ];
 
 // Large, never-changing files from vendor/. NOT downloaded at install time:

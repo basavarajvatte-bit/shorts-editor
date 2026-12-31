@@ -7,6 +7,8 @@ import { renderPlanFrame } from './main.js';
 import { validateCode, unknownApiCalls, SAMPLE_CODE } from './anime-script.js';
 import { openProjectDb } from './project-store.js';
 import { createProductionStore } from './production-store.js';
+import { createCharacterStore } from './character-store.js';
+import { checkContinuity, continuitySummary } from './character-continuity.js';
 import {
   productionFromPlan, productionReport, recoverProduction, reconcileChunks, resumePoint, projectIdForPlan,
 } from './production.js';
@@ -27,6 +29,7 @@ let videoUrl = '';
 // The production of the plan that was run last, and the IndexedDB store that
 // keeps it. Everything the production layer needs is in js/anime/production*.js.
 let productionStore = null;
+let characterStore = null;
 let currentProduction = null;
 let lastRun = null;
 
@@ -35,7 +38,10 @@ async function initProduction() {
   try {
     const db = await openProjectDb(window.indexedDB);
     productionStore = createProductionStore(db);
+    characterStore = createCharacterStore(db);
     if (!productionStore.available) return;
+    // Aarav and Meera are written the first time the Character Library is empty.
+    if (characterStore.available) await characterStore.ensureInitialProfiles();
     for (const item of await productionStore.listProductions()) {
       const saved = await productionStore.loadProduction(item.projectId);
       if (!saved.ok || !saved.record || !saved.record.execution) continue;
@@ -264,9 +270,28 @@ async function record(plan) {
 async function runPlanProduction(plan) {
   stopRequested = false;
   const projectId = projectIdForPlan(plan);
-  const built = productionFromPlan(plan, { projectId, title: 'Anime Studio plan', width: canvas.width, height: canvas.height, fps: FPS });
+  // The Character Library: saved profiles and their reference images.
+  let profiles = [];
+  const referenceAssets = {};
+  if (characterStore && characterStore.available) {
+    profiles = await characterStore.listProfiles();
+    for (const image of await characterStore.listImages()) {
+      referenceAssets[image.assetId] = { hash: image.hash, size: image.size, mime: image.mime, status: await characterStore.imageStatus(image.assetId) };
+    }
+  }
+  const built = productionFromPlan(plan, {
+    projectId, title: 'Anime Studio plan', width: canvas.width, height: canvas.height, fps: FPS,
+    profiles, referenceAssets,
+  });
   if (!built.ok) {
     say('This production cannot start:\n' + built.errors.join('\n'), true);
+    runButton.disabled = false;
+    return;
+  }
+  // Character identity continuity: metadata must match the library profiles.
+  const continuity = checkContinuity({ manifest: built.production.manifest, graph: built.production.graph, profiles, assets: built.production.assets });
+  if (!continuity.ok) {
+    say('Character identity check failed:\n' + continuity.errors.join('\n'), true);
     runButton.disabled = false;
     return;
   }
@@ -278,12 +303,17 @@ async function runPlanProduction(plan) {
     if (saved.ok && saved.record && saved.record.execution) {
       const recovered = recoverProduction(saved.record);
       if (recovered.ok) {
-        production = recovered.production;
-        chunks = await productionStore.loadShotChunks(projectId);
-        production = reconcileChunks(production, chunks).production;
-        const next = resumePoint(production.execution);
-        resumed = next !== null && production.execution.status !== 'idle' && Object.values(production.execution.shots).some((shot) => shot.status === 'done');
-        if (resumed) say('Resuming production at shot ' + next + ' ...');
+        // The saved checkpoint is only reused while the character identities
+        // still match the Character Library (a changed identity starts again).
+        const savedContinuity = checkContinuity({ manifest: recovered.production.manifest, graph: recovered.production.graph, profiles, assets: recovered.production.assets });
+        if (savedContinuity.ok) {
+          production = recovered.production;
+          chunks = await productionStore.loadShotChunks(projectId);
+          production = reconcileChunks(production, chunks).production;
+          const next = resumePoint(production.execution);
+          resumed = next !== null && production.execution.status !== 'idle' && Object.values(production.execution.shots).some((shot) => shot.status === 'done');
+          if (resumed) say('Resuming production at shot ' + next + ' ...');
+        }
       }
     }
   }
@@ -294,6 +324,7 @@ async function runPlanProduction(plan) {
     const saved = await productionStore.saveProduction(production);
     if (!saved.ok) say('The production could not be saved (' + saved.errors[0] + '). Rendering will go on without saving.', true);
   }
+  if (continuity.warnings.length) say('Note: ' + continuity.warnings.join(' '));
   const blankBox = document.getElementById('blank');
   if (blankBox) blankBox.style.display = 'none';
   canvas.style.display = 'block';
@@ -332,7 +363,9 @@ async function runPlanProduction(plan) {
   runButton.disabled = false;
   if (productionStore && productionStore.available) await productionStore.saveProduction(currentProduction);
   const report = productionReport(currentProduction);
-  say('Ready. ' + (result.blob.size / 1024).toFixed(0) + ' KB, ' + report.completedShots + ' of ' + report.shotCount + ' shots.');
+  say('Ready. ' + (result.blob.size / 1024).toFixed(0) + ' KB, ' + report.completedShots + ' of ' + report.shotCount + ' shots.'
+    + ' Characters: ' + (currentProduction.manifest.characters || []).map((c) => c.name).join(', ') + '. '
+    + continuitySummary(continuity));
 }
 
 // The old path, used only when the browser has no WebCodecs encoder.
@@ -385,6 +418,7 @@ window.executor = {
   productionReport: () => (currentProduction ? productionReport(currentProduction) : null),
   lastRun: () => lastRun,
   store: () => productionStore,
+  characters: () => characterStore,
 };
 say('The Last Promise sample is ready. Tap RUN to render and export it.');
 

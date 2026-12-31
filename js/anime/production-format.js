@@ -18,7 +18,9 @@ export const SUPPORTED_ACTIONS = [
   'idle', 'walk', 'run', 'sit', 'stand_up', 'turn', 'look_left', 'look_right',
   'look_up', 'look_down', 'talk', 'gesture',
 ];
-export const SUPPORTED_EXPRESSIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'worried', 'laugh'];
+// 'crying' was added in Anime Studio 2.0 Phase 3: the face renderer already
+// draws it (expression-system.js) and the character library lists it.
+export const SUPPORTED_EXPRESSIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'worried', 'laugh', 'crying'];
 export const SUPPORTED_SHOTS = ['close', 'medium', 'wide', 'establishing'];
 export const SUPPORTED_TRANSITIONS = ['cut', 'fade'];
 

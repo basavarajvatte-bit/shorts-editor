@@ -1,7 +1,7 @@
 // project-store.js - saving projects in IndexedDB. The database is passed in,
 // so the whole thing can be tested in Node with a fake one.
 
-export const STORE_VERSION = 3;      // 1 = characters only, 2 = projects, 3 = production stores
+export const STORE_VERSION = 4;      // 1 = characters, 2 = projects, 3 = production stores, 4 = character profiles + images
 
 export const PROJECT_STORE = 'projects';
 export const CHARACTER_STORE = 'characters';
@@ -10,6 +10,9 @@ export const CHARACTER_STORE = 'characters';
 // One place each: the manifest, the shot specification, the shot graph,
 // the asset registry, the render checkpoint and the encoded shot chunks.
 export const PRODUCTION_STORES = ['manifests', 'manifestBackups', 'shotSpecs', 'shotGraphs', 'assets', 'checkpoints', 'renderChunks'];
+
+// Added in version 4 (Anime Studio 2.0 Phase 3): the character library.
+export const CHARACTER_LIBRARY_STORES = ['characterProfiles', 'characterImages'];
 
 // Opens (and upgrades) the database. Resolves null when storage is not
 // available, so the page can carry on without saving.
@@ -26,6 +29,9 @@ export function openProjectDb(factory, name = 'anime-studio', version = STORE_VE
         if (!db.objectStoreNames.contains(CHARACTER_STORE)) db.createObjectStore(CHARACTER_STORE);
         if (!db.objectStoreNames.contains(PROJECT_STORE)) db.createObjectStore(PROJECT_STORE);
         for (const store of PRODUCTION_STORES) {
+          if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
+        }
+        for (const store of CHARACTER_LIBRARY_STORES) {
           if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
         }
       };
@@ -72,9 +78,10 @@ export function migrate(record) {
     out.mappings = out.mappings || {};
     out.settings = out.settings || { fps: 30, aspect: '9:16' };
   }
-  // Version 3 added the production stores. A project record needs nothing new,
-  // it only moves to the current number so it is saved back as version 3.
+  // Version 3 added the production stores and version 4 the character library.
+  // A project record needs nothing new, it only moves to the current number.
   if (out.version < 3) out.version = 3;
+  if (out.version < 4) out.version = 4;
   return out;
 }
 

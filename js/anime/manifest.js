@@ -20,7 +20,7 @@ export const MANIFEST_VERSION = 1;
 
 export const RENDER_STATUS = ['draft', 'ready', 'rendering', 'done', 'failed'];
 export const QUALITY_STATUS = ['not-checked', 'pass', 'warn', 'fail'];
-export const ASSET_KINDS = ['character', 'background', 'prop', 'image', 'video', 'audio', 'voice', 'music', 'sfx'];
+export const ASSET_KINDS = ['character', 'background', 'prop', 'image', 'video', 'audio', 'voice', 'music', 'sfx', 'reference'];
 export const AUDIO_KINDS = ['dialogue', 'music', 'sfx'];
 export const ASPECTS = ['9:16', '1:1', '16:9'];
 
@@ -143,6 +143,9 @@ export function validateManifest(manifest) {
     if (!isText(character.name)) errors.push('Character ' + character.id + ' has no name.');
     if (character.identityHash !== undefined && character.identityHash !== null && !isText(character.identityHash)) {
       errors.push('Character ' + character.id + ' has a bad identity hash.');
+    }
+    if (character.identityVersion !== undefined && (!Number.isInteger(character.identityVersion) || character.identityVersion < 1)) {
+      errors.push('Character ' + character.id + ' has a bad identity version.');
     }
   }
 
@@ -321,12 +324,31 @@ export function manifestFromPlan(plan, options = {}) {
       updatedAt: options.updatedAt || '',
     },
   });
-  manifest.characters = (plan.characters || []).map((character) => ({
-    id: character.id,
-    name: character.name,
-    identityHash: identities[character.id] || character.identityHash || null,
-    reference: character.reference || null,
-  }));
+  // Character Library profiles (Phase 3): a plan character whose id is a saved
+  // profile takes that profile's locked identity, identity version and its
+  // reference image. A plan character that is not in the library is left as
+  // the plan described it.
+  const profiles = options.profiles || {};
+  const profileOf = (id) => (Array.isArray(profiles) ? profiles.find((p) => p && p.id === id) : profiles[id]) || null;
+  manifest.assets = JSON.parse(JSON.stringify(options.assets || []));
+  manifest.characters = (plan.characters || []).map((character) => {
+    const profile = profileOf(character.id);
+    const reference = profile && Array.isArray(profile.referenceImageIds) && profile.referenceImageIds.length
+      ? profile.referenceImageIds[0]
+      : (character.reference || null);
+    const out = {
+      id: character.id,
+      name: character.name,
+      identityHash: identities[character.id] || (profile && profile.identityHash) || character.identityHash || null,
+      reference,
+    };
+    const version = character.identityVersion !== undefined
+      ? character.identityVersion
+      : (profile ? profile.identityVersion : undefined);
+    if (version !== undefined) out.identityVersion = version;
+    if (profile) out.library = true;
+    return out;
+  });
   manifest.scenes = (plan.scenes || []).map((scene, sceneIndex) => ({
     id: scene.id,
     order: sceneIndex,
