@@ -58,6 +58,42 @@ function renderAnime(ctx, time, api) {
   api.drawScene(ctx, time);
 }
 `,
+  rooftop: `// Built-in sample: The Last Promise — rooftop at sunset (20 seconds)
+function createAnime(api) {
+  api.createScene('LastPromise', { start: 0, end: 20 });
+  api.createBackground({
+    sky: ['#ffbd78', '#d97868', '#342b58'],
+    ground: '#30334d',
+    hills: true
+  });
+
+  api.createCharacter({
+    name: 'Aarav', skin: '#d9a078', hair: '#171421',
+    shirt: '#253e70', pants: '#202b40', x: 0.30, scale: 1.2
+  });
+  api.createCharacter({
+    name: 'Meera', skin: '#f5d1b8', hair: '#38251e',
+    shirt: '#9b456c', pants: '#30263d', x: 0.70, scale: 1.15
+  });
+
+  api.setPose('Aarav', 'standing');
+  api.setPose('Meera', 'standing');
+  api.setExpression('Aarav', 'sad');
+  api.setExpression('Meera', 'sad');
+
+  api.speakDialogue('Meera', 'Aarav... mujhe jaana hoga.', 1, 4);
+  api.speakDialogue('Aarav', 'Please Meera, ek baar ruk jao.', 4.5, 8);
+  api.moveCharacter('Aarav', {
+    fromX: 0.30, toX: 0.42, start: 8, end: 10
+  });
+  api.setPose('Aarav', 'talking');
+  api.speakDialogue('Meera', 'Kuch vaade waqt ke saath nahi badalte.', 10.5, 15);
+  api.speakDialogue('Aarav', 'Toh phir ek naya vaada karte hain.', 15.5, 19);
+
+  api.camera({ zoom: 1.12, x: 0.5, y: 0.5, start: 5, end: 20 });
+  api.drawText('THE LAST PROMISE', 0.5, 0.08);
+},
+
   flying: HANUMAN_SAMPLE,
   monster: `// Sample 3 - a character walks, meets a monster and reacts
 function createAnime(api) {
