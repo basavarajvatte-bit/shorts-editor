@@ -156,6 +156,7 @@ $('make').onclick = async () => {
 };
 
 // Saved characters: a name and a shrunken photo, kept on this device.
+const BUILT_IN = [{ name: 'Chhatrapati Shivaji Maharaj', src: 'images/shivaji-maharaj.jpg' }];
 const CKEY = 'anime-studio.photo-characters.v1';
 const readChars = () => { try { return JSON.parse(localStorage.getItem(CKEY)) || []; } catch (error) { return []; } };
 const writeChars = (list) => {
@@ -163,7 +164,7 @@ const writeChars = (list) => {
 };
 
 function showChars() {
-  $('chars').replaceChildren(...readChars().map((c) => {
+  $('chars').replaceChildren(...[...BUILT_IN, ...readChars()].map((c) => {
     const row = document.createElement('div');
     row.className = 'row';
     const img = new Image();
@@ -179,7 +180,8 @@ function showChars() {
       writeChars(readChars().filter((x) => x.name !== c.name));
       showChars();
     };
-    row.append(img, use, del);
+    row.append(img, use);
+    if (!BUILT_IN.includes(c)) row.append(del);
     return row;
   }));
 }
